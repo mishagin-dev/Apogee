@@ -41,11 +41,22 @@ git worktree add -q --detach ../wt/gone && rm -rf ../wt/gone
 git worktree add -q --detach ../wt/locked-gone && git worktree lock ../wt/locked-gone
 mv ../wt/locked-gone ../wt/moved-away
 printf '[package]\nname="c"\n' > core/Cargo.toml && mkdir core/target
+mkdir -p worktrees/export/src && git worktree add -q --detach worktrees/real
 mkdir -p notes/target
 
 # Back-date every index so only the activity case below counts as recent.
 find "$sb" -name index -path '*.git*' -exec touch -t 202001010000 {} +
 git worktree add -q --detach ../wt/active
+# Owners: this session's own worktree, fresh index and all; a live and an idle other session.
+mkdir -p "$sb/cfg/projects/p"
+for w in mine other-live other-idle; do git worktree add -q --detach "../wt/$w"; done
+echo me    > "$(git -C ../wt/mine rev-parse --absolute-git-dir)/apogee-owner"
+echo alive > "$(git -C ../wt/other-live rev-parse --absolute-git-dir)/apogee-owner"
+echo idle  > "$(git -C ../wt/other-idle rev-parse --absolute-git-dir)/apogee-owner"
+touch "$sb/cfg/projects/p/alive.jsonl"
+touch -t 202001010000 "$sb/cfg/projects/p/idle.jsonl" \
+  "$(git -C ../wt/other-idle rev-parse --absolute-git-dir)/index"
+export CLAUDE_CONFIG_DIR="$sb/cfg" CLAUDE_CODE_SESSION_ID=me
 
 out=$(/bin/bash "$inv" --no-size "$sb/super/core")   # started from inside a submodule
 check REMOVE wt/clean "clean, merged or pushed"
@@ -55,7 +66,12 @@ check KEEP core-wt-ahead "1 commit(s) on no base branch"
 check PRUNE wt/gone
 check KEEP wt/locked-gone "locked"
 check KEEP wt/active "active in the last"
+check REMOVE wt/mine "this session"
+check KEEP wt/other-live "session alive active"
+check REMOVE wt/other-idle "owner idle"
 check BUILD super/core/target
+check STRAY super/worktrees/export "not a worktree"
+grep -qF "STRAY	-	$sb/super/worktrees/real" <<<"$out" && { echo "FAIL: a worktree reported STRAY"; fail=1; }
 grep -qF "$sb/super/notes/target" <<<"$out" && { echo "FAIL: notes/target reported as BUILD"; fail=1; }
 
 [ "$fail" = 0 ] && echo "cleanup-inventory: ok"

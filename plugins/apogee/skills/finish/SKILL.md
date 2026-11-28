@@ -104,9 +104,11 @@ tree, a failing gate, open steps), STOP and surface it.
    `br comments add <epicId> --message "finish: merged <branch> into develop"`.
 10. **Report:** branch, commit count, one-line summary, docs touched, worktrees removed, pushed or
     not, anything carried forward (low-severity review notes, skipped docs and why). Then run
-    `bash "${CLAUDE_PLUGIN_ROOT}/skills/cleanup/scripts/inventory.sh" --no-size`; if it lists
-    `PRUNE` or `REMOVE` entries, add one line with their counts and offer `/apogee:cleanup`.
-    Delete nothing else here: other worktrees may belong to agents still at work.
+    `bash "${CLAUDE_PLUGIN_ROOT}/skills/cleanup/scripts/inventory.sh" --no-size`. Remove the
+    `REMOVE` entries noted `this session` (the session's own worktrees, now merged) as
+    `apogee:cleanup` step 3 does, and name them in the report. If other `PRUNE` or `REMOVE`
+    entries remain, add one line with their counts and offer `/apogee:cleanup`; delete none of
+    them here: other worktrees may belong to agents still at work.
 
 ---
 

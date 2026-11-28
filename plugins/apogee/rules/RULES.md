@@ -29,6 +29,14 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
   superproject's. The production branch and tags are not yours: no push to `main`, no `--tags`, no
   `git tag`, no merge into `main`, no `git flow release|hotfix finish`. A hook refuses all of these;
   no phrasing or workaround unlocks them, by design.
+- **Worktrees you make are yours to remove.** A worktree you create by hand (`git worktree add`,
+  in the repo or a submodule) gets its owner written at once:
+  `echo "$CLAUDE_CODE_SESSION_ID" > "$(git -C <path> rev-parse --absolute-git-dir)/apogee-owner"`
+  (`/apogee:start` does it for a zone). Once its branch is merged, remove it yourself through
+  `apogee:cleanup`; a worktree another session owns is not yours to remove or to ask about.
+  A revision to read or build (a review, a comparison) is a `git worktree add --detach`, owned the
+  same way, which git removes; not a tree exported with `git archive` or `cp`, which only `rm`
+  deletes. Scratch files go to `.scratch/` or `$TMPDIR`, never into `worktrees/`.
 
 ## Files
 

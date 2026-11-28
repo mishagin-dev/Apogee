@@ -31,10 +31,21 @@ tab-separated line per entry: `VERDICT SIZE PATH REF NOTE`.
 |---|---|---|
 | `PRUNE` | git records a worktree whose directory is gone | prune the record |
 | `REMOVE` | clean, every commit on `develop`/`main`/`master` or a remote, not used recently | remove |
-| `KEEP` | uncommitted changes, unpushed commits (its own, a submodule's inside it, or a nested worktree's), locked, or used recently: another session may be in it | leave; the note says why |
+| `KEEP` | uncommitted changes, unpushed commits (its own, a submodule's inside it, or a nested worktree's), locked, used recently, or owned by another session still active | leave; the note says why |
 | `NESTED` | a submodule worktree inside another listed worktree | goes with its parent, which already accounts for it |
 | `ORPHAN` | a directory in the repo whose `.git` file points at a gitdir that no longer exists | remove on request |
+| `STRAY` | a directory in `<root>/worktrees/` that is not a worktree (an exported tree, scratch files): git cannot remove it | remove on request, by `rm` |
 | `BUILD` | a Rust `target/` (next to a `Cargo.toml`) or `DerivedData/` of the main checkout | report only |
+
+The note also names the owner, when the worktree's gitdir records one (`apogee-owner`, written
+by `/apogee:start` for a zone and by an agent that makes a worktree by hand): `this session`, or
+`owner <id>` for another. A worktree of this session is judged without its own recent activity, so
+it is `REMOVE` right after its merge; one of another session is `KEEP` while that session's
+transcript was written in the last two hours. Without an owner, recent activity is the only sign.
+
+**Your own leftovers need no question.** `REMOVE` entries noted `this session` are this session's
+merged, clean worktrees: remove them (step 3) without asking, and report them. The rest of this
+skill, the question included, is for everything else.
 
 Show the user a summary, not the raw output: `PRUNE` as one count, then every other entry with
 its size, ref and note, largest first, and the total that the default actions would free. The
@@ -50,6 +61,8 @@ One `AskUserQuestion`, multi-select, built from what the inventory found (omit e
 - Remove the `ORPHAN` directories.
 - Specific `KEEP` worktrees, each named with what would be lost (its note). Offer one only after
   the user has seen its untracked files or unpushed commits; never recommend one.
+- The `STRAY` directories. They carry no owner; name the ones this session made (from its own
+  commands) and leave the others to the user.
 - `BUILD` directories: deleting one costs a full rebuild, and a concurrent agent may be building
   into it. Offer only when the user asked for space beyond the worktrees.
 
@@ -66,8 +79,12 @@ One state-changing command per step, each path named in full.
   `REMOVE`, then delete the directory by its path and prune the superproject's gitdir and every
   submodule gitdir that listed a worktree inside it.
 - **Orphans and build directories**: delete the directory by its path.
-- A deletion the permission layer refuses stays refused: report the path and give the user the
-  exact command to run.
+- `git worktree remove` and `git worktree prune` delete through git and are yours to run; a plain
+  `rm -rf` (a worktree with submodules, an orphan, a build directory) may be refused. A refused
+  deletion stays refused: do everything git can do first, then give the user every refused path
+  in one command (`rm -rf <path> <path> …`, followed by the prunes it needs).
+- Leave `/tmp` and `$TMPDIR` alone and out of the report: the system empties them, and a few MB
+  there are not worth the user's time.
 
 ## 4. Report
 

@@ -9,11 +9,19 @@
 # VERDICT:
 #   PRUNE    git still records a worktree whose directory is gone
 #   REMOVE   clean, and every commit is on a base branch or a remote
-#   KEEP     uncommitted changes, unpushed commits, locked, or used in the last 2 hours
+#   KEEP     uncommitted changes, unpushed commits, locked, used in the last 2 hours, or
+#            owned by another session that is still active
 #   NESTED   a submodule worktree inside another listed worktree (goes with it)
 #   ORPHAN   a directory in the repo whose .git file points at a gitdir that is gone
+#   STRAY    a directory in <root>/worktrees/ that git knows nothing about (an exported tree,
+#            scratch files): only rm deletes it
 #   BUILD    a Rust target/ or Xcode DerivedData/ of the main checkout
 #            (rebuildable, never removed by the skill unless asked)
+#
+# Owner: the session id an Apogee script or agent wrote to <worktree gitdir>/apogee-owner when
+# it created the worktree. A worktree of the session running this scan ($CLAUDE_CODE_SESSION_ID)
+# is noted "this session" and its own recent activity does not keep it; one of another session
+# is kept while that session's transcript was written in the last 2 hours.
 #
 # Exit 0 on success, 1 when the path is not inside a git repository.
 # Runs on bash 3.2 (macOS /bin/bash): no empty-array expansion under set -u.
@@ -32,6 +40,8 @@ for arg in "$@"; do
 done
 # Keep 'git status' from rewriting the index, so this scan does not mark a worktree active.
 export GIT_OPTIONAL_LOCKS=0
+ME=${CLAUDE_CODE_SESSION_ID:-}
+PROJECTS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
 
 git -C "$START" rev-parse --git-dir >/dev/null 2>&1 || {
   echo "not inside a git repository: $START" >&2; exit 1; }
@@ -60,18 +70,34 @@ unique_commits() {
 # Reasons a worktree must stay, separated by "; ". Empty means safe to remove.
 # $1 = path, $2 = porcelain flags, $3 = label prefix for nested entries.
 assess() {
-  local path=$1 flags=$2 label=$3 out="" n index
+  local path=$1 flags=$2 label=$3 out="" n index owner
   add() { out="${out:+$out; }$label$1"; }
   n=$(git -C "$path" status --porcelain --ignore-submodules=none 2>/dev/null | wc -l | tr -d ' ')
   [ "$n" != 0 ] && add "$n uncommitted"
   n=$(unique_commits "$path")
   [ "$n" != 0 ] && add "$n commit(s) on no base branch or remote"
   case "$flags" in *locked*) add "locked" ;; esac
-  # Another session may be working there: git touches the index on every status or commit.
-  index=$(git -C "$path" rev-parse --path-format=absolute --git-path index 2>/dev/null)
-  [ -n "$index" ] && [ -n "$(find "$index" -mmin -"$ACTIVE_MIN" 2>/dev/null)" ] \
-    && add "active in the last $ACTIVE_MIN min"
+  owner=$(owner_of "$path")
+  if [ -n "$owner" ] && [ "$owner" = "$ME" ]; then
+    :   # this session's own activity is no reason to keep its worktree
+  elif [ -n "$owner" ] && [ -n "$(find "$PROJECTS" -maxdepth 2 -name "$owner.jsonl" \
+      -mmin -"$ACTIVE_MIN" 2>/dev/null)" ]; then
+    add "session ${owner:0:8} active in the last $ACTIVE_MIN min"
+  else
+    # Another session may be working there: git touches the index on every status or commit.
+    index=$(git -C "$path" rev-parse --path-format=absolute --git-path index 2>/dev/null)
+    [ -n "$index" ] && [ -n "$(find "$index" -mmin -"$ACTIVE_MIN" 2>/dev/null)" ] \
+      && add "active in the last $ACTIVE_MIN min"
+  fi
   echo "$out"
+}
+
+# Session id recorded in the worktree's gitdir by whoever created it, or empty.
+owner_of() {
+  local gd
+  gd=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) || return 0
+  [ -f "$gd/apogee-owner" ] && head -n1 "$gd/apogee-owner" | tr -d '[:space:]'
+  return 0
 }
 
 # Every git common dir to inspect: the superproject, then each initialised submodule.
@@ -146,6 +172,11 @@ for ((i = 0; i < COUNT; i++)); do
     esac
   done
   if [ -z "$note" ]; then verdict=REMOVE note="clean, merged or pushed"; else verdict=KEEP; fi
+  owner=$(owner_of "$path")
+  if [ -n "$owner" ] && [ "$owner" = "$ME" ]; then note="$note; this session"
+  elif [ -n "$owner" ]; then
+    case "$note" in *"session ${owner:0:8}"*) ;; *) note="$note; owner ${owner:0:8}" ;; esac
+  fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$verdict" "$(size_of "$path")" "$path" "$ref" "$note"
 done
 
@@ -159,6 +190,19 @@ while IFS= read -r gitfile; do
   printf 'ORPHAN\t%s\t%s\t-\tgitdir %s is gone\n' "$(size_of "$dir")" "$dir" "$target"
 done < <(find "$root" -mindepth 2 -maxdepth 3 -name .git -type f \
            -not -path '*/target/*' -not -path '*/node_modules/*' 2>/dev/null)
+
+# Strays: what sits in worktrees/ (the zone directory) without being a worktree or an orphan.
+if [ -d "$root/worktrees" ]; then
+  for dir in "$root"/worktrees/* "$root"/worktrees/.[!.]*; do
+    [ -d "$dir" ] && [ ! -e "$dir/.git" ] || continue
+    known=0
+    for ((i = 0; i < COUNT; i++)); do
+      case "${W_PATH[$i]}" in "$dir"|"$dir"/*) known=1; break ;; esac
+    done
+    [ "$known" = 0 ] || continue
+    printf 'STRAY\t%s\t%s\t-\tnot a worktree; no git command removes it\n' "$(size_of "$dir")" "$dir"
+  done
+fi
 
 # Build directories of the main checkout, recognised by their manifest, not by name alone.
 while IFS= read -r d; do
