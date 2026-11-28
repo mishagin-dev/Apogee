@@ -118,7 +118,8 @@ open_zone() {
   # The owner tells /apogee:cleanup whose worktree this is.
   if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
     for p in "" $wpaths $rpaths; do
-      echo "$CLAUDE_CODE_SESSION_ID" > "$(git -C "$wt/$p" rev-parse --absolute-git-dir)/apogee-owner"
+      { echo "$CLAUDE_CODE_SESSION_ID" > "$(git -C "$wt/$p" rev-parse --absolute-git-dir)/apogee-owner"; } \
+        2>/dev/null || true
     done
   fi
   echo "$wt"

@@ -20,7 +20,8 @@
 #
 # Owner: the session id an Apogee script or agent wrote to <worktree gitdir>/apogee-owner when
 # it created the worktree. A worktree of the session running this scan ($CLAUDE_CODE_SESSION_ID)
-# is noted "this session" and its own recent activity does not keep it; one of another session
+# is noted "this session" and only activity in the last 10 minutes keeps it (a subagent shares
+# the session id); one of another session
 # is kept while that session's transcript was written in the last 2 hours.
 #
 # Exit 0 on success, 1 when the path is not inside a git repository.
@@ -31,6 +32,7 @@ set -uo pipefail
 
 SIZE=1
 ACTIVE_MIN=120
+OWN_ACTIVE_MIN=10
 START=$PWD
 for arg in "$@"; do
   case "$arg" in
@@ -70,33 +72,37 @@ unique_commits() {
 # Reasons a worktree must stay, separated by "; ". Empty means safe to remove.
 # $1 = path, $2 = porcelain flags, $3 = label prefix for nested entries.
 assess() {
-  local path=$1 flags=$2 label=$3 out="" n index owner
+  local path=$1 flags=$2 label=$3 out="" n index owner window
   add() { out="${out:+$out; }$label$1"; }
   n=$(git -C "$path" status --porcelain --ignore-submodules=none 2>/dev/null | wc -l | tr -d ' ')
   [ "$n" != 0 ] && add "$n uncommitted"
   n=$(unique_commits "$path")
   [ "$n" != 0 ] && add "$n commit(s) on no base branch or remote"
   case "$flags" in *locked*) add "locked" ;; esac
-  owner=$(owner_of "$path")
+  owner=$(owner_of "$path") window=$ACTIVE_MIN
   if [ -n "$owner" ] && [ "$owner" = "$ME" ]; then
-    :   # this session's own activity is no reason to keep its worktree
+    # This session's own recent work is no reason to keep it, but a subagent (same session id)
+    # may still be in it: only the last few minutes count.
+    window=$OWN_ACTIVE_MIN
   elif [ -n "$owner" ] && [ -n "$(find "$PROJECTS" -maxdepth 2 -name "$owner.jsonl" \
       -mmin -"$ACTIVE_MIN" 2>/dev/null)" ]; then
     add "session ${owner:0:8} active in the last $ACTIVE_MIN min"
-  else
-    # Another session may be working there: git touches the index on every status or commit.
-    index=$(git -C "$path" rev-parse --path-format=absolute --git-path index 2>/dev/null)
-    [ -n "$index" ] && [ -n "$(find "$index" -mmin -"$ACTIVE_MIN" 2>/dev/null)" ] \
-      && add "active in the last $ACTIVE_MIN min"
   fi
+  # Someone may be working there: git touches the index on every status or commit.
+  index=$(git -C "$path" rev-parse --path-format=absolute --git-path index 2>/dev/null)
+  [ -n "$index" ] && [ -n "$(find "$index" -mmin -"$window" 2>/dev/null)" ] \
+    && add "active in the last $window min"
   echo "$out"
 }
 
 # Session id recorded in the worktree's gitdir by whoever created it, or empty.
 owner_of() {
-  local gd
+  local gd id
   gd=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) || return 0
-  [ -f "$gd/apogee-owner" ] && head -n1 "$gd/apogee-owner" | tr -d '[:space:]'
+  [ -f "$gd/apogee-owner" ] || return 0
+  id=$(head -n1 "$gd/apogee-owner" | tr -d '[:space:]')
+  # A session id, nothing a find pattern could read as a glob.
+  case "$id" in ""|*[!A-Za-z0-9-]*) ;; *) echo "$id" ;; esac
   return 0
 }
 

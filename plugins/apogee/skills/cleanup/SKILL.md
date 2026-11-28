@@ -40,11 +40,13 @@ tab-separated line per entry: `VERDICT SIZE PATH REF NOTE`.
 The note also names the owner, when the worktree's gitdir records one (`apogee-owner`, written
 by `/apogee:start` for a zone and by an agent that makes a worktree by hand): `this session`, or
 `owner <id>` for another. A worktree of this session is judged without its own recent activity, so
-it is `REMOVE` right after its merge; one of another session is `KEEP` while that session's
+it is `REMOVE` right after its merge (only the last 10 minutes of activity count, since a
+subagent shares the session id); one of another session is `KEEP` while that session's
 transcript was written in the last two hours. Without an owner, recent activity is the only sign.
 
 **Your own leftovers need no question.** `REMOVE` entries noted `this session` are this session's
-merged, clean worktrees: remove them (step 3) without asking, and report them. The rest of this
+merged, clean worktrees: remove them (step 3) without asking, except one a subagent of this
+session is still working in, and report them. The rest of this
 skill, the question included, is for everything else.
 
 Show the user a summary, not the raw output: `PRUNE` as one count, then every other entry with

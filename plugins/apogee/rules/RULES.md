@@ -33,7 +33,7 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
   in the repo or a submodule) gets its owner written at once:
   `echo "$CLAUDE_CODE_SESSION_ID" > "$(git -C <path> rev-parse --absolute-git-dir)/apogee-owner"`
   (`/apogee:start` does it for a zone). Once its branch is merged, remove it yourself through
-  `apogee:cleanup`; a worktree another session owns is not yours to remove or to ask about.
+  `apogee:cleanup`; a worktree another session owns is removed only when the user picks it there.
   A revision to read or build (a review, a comparison) is a `git worktree add --detach`, owned the
   same way, which git removes; not a tree exported with `git archive` or `cp`, which only `rm`
   deletes. Scratch files go to `.scratch/` or `$TMPDIR`, never into `worktrees/`.
