@@ -1,17 +1,36 @@
 #!/usr/bin/env python3
 """
-UserPromptSubmit and PreCompact hook: steer a long session towards a handoff.
+UserPromptSubmit, PostToolUse and PreCompact hook: move a long session to a fresh one before it
+compacts.
 
-A hook cannot run a skill, so both modes only shape what the agent does next. Gated on a
+A hook cannot run a skill, so every mode only adds context; none blocks (ADR 0005). Gated on a
 `docs/apogee/` directory at cwd or above, like the rules injection.
 
-- **UserPromptSubmit** (default). Reads the context size from the transcript: the last main-chain
-  assistant turn's input, cache-read and cache-write tokens. At `APOGEE_HANDOFF_TOKENS` (default
-  150000) or more it tells the agent, once per session, to offer `/apogee:handoff` and `/clear` at
-  the next natural break.
+The thresholds hang off one number, the auto-compact window: `CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
+the variable Claude Code itself compacts at (`500k`, `1M`, `400000`), else 200k, which a 200k
+model can reach (a 1M session compacts near 400k by default; set the variable to match). A window
+set only through `/autocompact`, `autoCompactWindow` or `--autocompact` is not visible to a hook;
+set the variable instead. The margin is 100k (a quarter of a smaller window), room for the longest
+autonomous turn plus the handoff itself:
+
+- **soft** = window - 2 margins. UserPromptSubmit (default mode) tells the agent, once per
+  session, to offer `/apogee:handoff` and `/clear` at the next natural break.
+- **hard** = window - 1 margin. PostToolUse (`--tool`) tells the agent mid-turn, once per
+  session, to finish the step in hand, write the handoff and ask for `/clear`. Mid-turn because a
+  long autonomous turn can cross the window before it ends (Claude Code also compacts some 25-30k
+  before the window).
 - **PreCompact** (`--precompact`). Stdout becomes instructions for the compaction summary, so a
-  compaction that happens anyway keeps what a handoff would: goal, state, decisions, dead ends,
-  next step. It never blocks: a blocked automatic compaction leaves the context to overflow.
+  compaction that happens anyway keeps what a handoff would. It never blocks: a blocked
+  automatic compaction leaves the context to overflow.
+
+The context size is the last main-chain assistant turn's input, cache-read and cache-write tokens
+in the transcript; 0 after a compaction.
+
+**Unattended sessions.** Nobody is there to run `/clear`, so a forced handoff would only stop the
+work. The `apogee:unattended` skill marks the session: through PostToolUse when an agent calls it
+with the Skill tool, through UserPromptSubmit when the user types `/apogee:unattended`. In a marked
+session the soft and mid-turn prompts stay silent and auto-compaction runs as usual; only
+the PreCompact shaping remains.
 
 Fail-open: any error exits 0 with no output.
 """
@@ -20,10 +39,17 @@ import json
 import os
 import sys
 
-DEFAULT_THRESHOLD = 150_000
+# Without the variable the hook cannot tell a 1M session from a 200k one, which compacts near
+# 170k; 200k keeps both thresholds reachable there. A 1M user sets the variable.
+DEFAULT_WINDOW = 200_000
+MARGIN = 100_000
+# Rough size of a tool result still on its way into the context; errs towards more tokens.
+CHARS_PER_TOKEN = 3
+# Claude Code truncates large results and images cost little, so one result counts at most this.
+MAX_PENDING_TOKENS = 30_000
 # The transcript can be large; the last turns are at its end.
 TAIL_BYTES = 512 * 1024
-MARKER = "/tmp/apogee-handoff-nudge-{sid}"
+MARKER = "/tmp/apogee-handoff-{mode}-{sid}"
 
 PRECOMPACT_INSTRUCTIONS = (
     "Shape the summary as a handoff to a session that has never seen this conversation: the goal "
@@ -45,11 +71,58 @@ def has_apogee_docs(start: str) -> bool:
         dir_ = parent
 
 
-def threshold() -> int:
+def compact_window() -> int:
+    """The auto-compact window in tokens: CLAUDE_CODE_AUTO_COMPACT_WINDOW, else DEFAULT_WINDOW."""
+    raw = os.environ.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "").strip().lower()
+    scale = {"k": 1_000, "m": 1_000_000}.get(raw[-1:], 1)
     try:
-        return int(os.environ.get("APOGEE_HANDOFF_TOKENS", DEFAULT_THRESHOLD))
+        value = float(raw[:-1] if scale > 1 else raw)
     except ValueError:
-        return DEFAULT_THRESHOLD
+        return DEFAULT_WINDOW
+    tokens = int(value * scale)
+    return tokens if tokens >= 100_000 else DEFAULT_WINDOW
+
+
+def thresholds() -> tuple[int, int]:
+    """(soft, hard) context sizes for the offer and the mid-turn notice."""
+    window = compact_window()
+    margin = min(MARGIN, window // 4)
+    return window - 2 * margin, window - margin
+
+
+UNATTENDED_SKILL = "apogee:unattended"
+
+
+def mark_unattended(sid: str) -> None:
+    try:
+        open(MARKER.format(mode="unattended", sid=sid), "w").close()
+    except OSError:
+        pass
+
+
+def unattended(sid: str) -> bool:
+    return os.path.exists(MARKER.format(mode="unattended", sid=sid))
+
+
+def calls_unattended(payload: dict) -> bool:
+    """True when the payload invokes the unattended skill: a Skill tool call or a typed command."""
+    if payload.get("tool_name") == "Skill":
+        skill = str((payload.get("tool_input") or {}).get("skill", ""))
+        return skill in (UNATTENDED_SKILL, "unattended")
+    words = str(payload.get("prompt", "")).split()
+    return bool(words) and words[0] in ("/" + UNATTENDED_SKILL, "/unattended")
+
+
+def first_time(mode: str, sid: str) -> bool:
+    """True the first time `mode` fires in session `sid`; marks it as fired."""
+    marker = MARKER.format(mode=mode, sid=sid)
+    if os.path.exists(marker):
+        return False
+    try:
+        open(marker, "w").close()
+    except OSError:
+        return False
+    return True
 
 
 def context_tokens(transcript: str) -> int:
@@ -81,25 +154,39 @@ def context_tokens(transcript: str) -> int:
 
 
 def nudge(payload: dict) -> str:
-    """The reminder for this prompt, or '' when it does not apply or already fired."""
-    cwd = payload.get("cwd") or os.getcwd()
-    if not has_apogee_docs(cwd):
+    """The soft reminder for this prompt, or '' when it does not apply or already fired."""
+    if not has_apogee_docs(payload.get("cwd") or os.getcwd()) or unattended(payload.get("session_id", "unknown")):
         return ""
     tokens = context_tokens(payload.get("transcript_path") or "")
-    if tokens < threshold():
-        return ""
-    marker = MARKER.format(sid=payload.get("session_id", "unknown"))
-    if os.path.exists(marker):
-        return ""
-    try:
-        open(marker, "w").close()
-    except OSError:
+    soft, _ = thresholds()
+    if tokens < soft or not first_time("soft", payload.get("session_id", "unknown")):
         return ""
     return (
-        f"The context is about {tokens // 1000}k tokens. Long contexts degrade and cost more on "
-        "every turn. At the next natural break (a step finished, tests green, not mid-edit), tell "
-        "the user in one line and offer /apogee:handoff followed by /clear, so the task continues "
-        "in a fresh session. Do it once; if they decline, carry on."
+        f"The context is about {tokens // 1000}k tokens, of {compact_window() // 1000}k at which "
+        "it compacts. At the next natural break (a step finished, tests green, not mid-edit), "
+        "tell the user in one line and offer /apogee:handoff followed by /clear, so the task "
+        "continues in a fresh session. Do it once; if they decline, carry on."
+    )
+
+
+def tool_notice(payload: dict) -> str:
+    """Mid-turn: the notice to wrap up and hand over, or '' when it does not apply or fired."""
+    sid = payload.get("session_id", "unknown")
+    if (payload.get("agent_id") or os.path.exists(MARKER.format(mode="tool", sid=sid))
+            or unattended(sid) or not has_apogee_docs(payload.get("cwd") or os.getcwd())):
+        return ""  # a subagent's call, or nothing left to say: skip the transcript read
+    # The transcript holds the request that called the tool; its result joins the next one.
+    pending = min(len(json.dumps(payload.get("tool_response", ""))) // CHARS_PER_TOKEN,
+                  MAX_PENDING_TOKENS)
+    tokens = context_tokens(payload.get("transcript_path") or "") + pending
+    _, hard = thresholds()
+    if tokens < hard or not first_time("tool", payload.get("session_id", "unknown")):
+        return ""
+    return (
+        f"The context is about {tokens // 1000}k tokens, close to the {compact_window() // 1000}k "
+        "at which it compacts. Finish the step in hand (do not start a new one), then run the "
+        "apogee:handoff skill and tell the user in one line to run /clear to continue in a fresh "
+        "session."
     )
 
 
@@ -109,6 +196,16 @@ def main() -> None:
     if "--precompact" in sys.argv:
         if has_apogee_docs(payload.get("cwd") or os.getcwd()):
             print(PRECOMPACT_INSTRUCTIONS)
+        return
+    if calls_unattended(payload) and not payload.get("agent_id"):
+        mark_unattended(payload.get("session_id", "unknown"))
+        return
+    if "--tool" in sys.argv:
+        text = tool_notice(payload)
+        if text:
+            print(json.dumps({
+                "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}
+            }))
         return
     text = nudge(payload)
     if text:
@@ -123,7 +220,7 @@ def _run_self_test() -> None:
     import uuid
 
     ok = True
-    os.environ.pop("APOGEE_HANDOFF_TOKENS", None)  # the user's own setting must not skew the test
+    os.environ.pop("CLAUDE_CODE_AUTO_COMPACT_WINDOW", None)  # the user's setting must not skew it
 
     def check(label, got, want):
         nonlocal ok
@@ -137,43 +234,104 @@ def _run_self_test() -> None:
         return json.dumps({"type": kind, "isSidechain": sidechain,
                            "message": {"role": kind, "usage": usage}})
 
+    def window(value):
+        os.environ["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = value
+        return compact_window()
+
+    check("window: suffixes, bare thousands, junk", [window(v) for v in ("500k", "1M", "450000", "500", "junk", "50k")],
+          [500_000, 1_000_000, 450_000, 200_000, 200_000, 200_000])
+    window("500k")
+    check("thresholds at 500k", thresholds(), (300_000, 400_000))
+    window("200k")
+    check("thresholds at 200k: a quarter as margin", thresholds(), (100_000, 150_000))
+    os.environ["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "400k"  # the cases below are written for 400k
+
+    markers = []
+
+    def payload_for(transcript, cwd, **extra):
+        sid = f"test-{uuid.uuid4()}"
+        markers.extend(MARKER.format(mode=m, sid=sid) for m in ("soft", "tool", "unattended"))
+        return {"cwd": cwd, "transcript_path": transcript, "session_id": sid, **extra}
+
     with tempfile.TemporaryDirectory() as tmp:
         transcript = os.path.join(tmp, "t.jsonl")
         with open(transcript, "w") as f:
-            f.write("\n".join([turn(50_000), turn(160_000), turn(900_000, sidechain=True),
+            f.write("\n".join([turn(50_000), turn(250_000), turn(900_000, sidechain=True),
                                json.dumps({"type": "user", "message": "hi"}), "not json"]) + "\n")
-        check("last main-chain turn, sidechains skipped", context_tokens(transcript), 160_000)
+        check("last main-chain turn, sidechains skipped", context_tokens(transcript), 250_000)
         check("missing transcript -> 0", context_tokens(os.path.join(tmp, "none")), 0)
         compacted = os.path.join(tmp, "c.jsonl")
         with open(compacted, "w") as f:
             f.write("\n".join([turn(180_000), json.dumps({"type": "system", "subtype": "compact_boundary"}),
                                json.dumps({"type": "user", "isCompactSummary": True})]) + "\n")
         check("compacted after the last turn -> 0", context_tokens(compacted), 0)
+        big = os.path.join(tmp, "big.jsonl")
+        with open(big, "w") as f:
+            f.write(turn(320_000) + "\n")
 
-        payload = {"cwd": tmp, "transcript_path": transcript, "session_id": f"test-{uuid.uuid4()}"}
-        check("no docs/apogee -> silent", nudge(payload), "")
-        os.makedirs(os.path.join(tmp, "docs", "apogee"))
         try:
-            check("over threshold -> reminder", "/apogee:handoff" in nudge(payload), True)
-            check("second prompt -> silent", nudge(payload), "")
+            check("no docs/apogee -> silent", (nudge(payload_for(transcript, tmp)),
+                                               tool_notice(payload_for(big, tmp))), ("", ""))
+            os.makedirs(os.path.join(tmp, "docs", "apogee"))
+            p = payload_for(transcript, tmp)
+            check("soft: over 200k -> offer, once", ("/apogee:handoff" in nudge(p), nudge(p)), (True, ""))
+            check("tool: under 300k -> silent", tool_notice(payload_for(transcript, tmp)), "")
+            near = os.path.join(tmp, "near.jsonl")
+            with open(near, "w") as f:
+                f.write(turn(280_000) + "\n")
+            check("tool: a pending result counts, up to a cap",
+                  ["apogee:handoff" in tool_notice(payload_for(t, tmp, tool_response={"content": "x" * n}))
+                   for t, n in ((near, 180_000), (transcript, 3_000_000))], [True, False])
+            check("tool: a huge result early in the session does not fire",
+                  tool_notice(payload_for(os.path.join(tmp, "none"), tmp, tool_response={"content": "x" * 3_000_000})), "")
+            check("tool: a subagent's call is skipped",
+                  tool_notice(payload_for(big, tmp, agent_id="a1")), "")
+            p = payload_for(big, tmp)
+            check("tool: over 300k mid-turn -> notice once", ("apogee:handoff" in tool_notice(p), tool_notice(p)),
+                  (True, ""))
+            check("unattended: skill call, typed command, anything else",
+                  [calls_unattended(x) for x in (
+                      {"tool_name": "Skill", "tool_input": {"skill": "apogee:unattended"}},
+                      {"prompt": "  /apogee:unattended"},
+                      {"tool_name": "Skill", "tool_input": {"skill": "apogee:handoff"}},
+                      {"prompt": "what does /apogee:unattended do?"},
+                      {"prompt": "/unattended"}, {"prompt": "/apogee:unattended-x"})],
+                  [True, True, False, False, True, False])
+            u = payload_for(big, tmp)
+            mark_unattended(u["session_id"])
+            check("unattended session: no offer, no notice", (nudge(u), tool_notice(u)), ("", ""))
         finally:
-            try:
-                os.remove(MARKER.format(sid=payload["session_id"]))
-            except OSError:
-                pass
-        os.environ["APOGEE_HANDOFF_TOKENS"] = "200000"
-        payload["session_id"] = f"test-{uuid.uuid4()}"
-        check("under a raised threshold -> silent", nudge(payload), "")
+            for m in markers:
+                try:
+                    os.remove(m)
+                except OSError:
+                    pass
+
         import subprocess
-        precompact = [sys.executable, os.path.abspath(__file__), "--precompact"]
-        inside = subprocess.run(precompact, input=json.dumps({"cwd": tmp, "trigger": "auto"}),
+        hook = [sys.executable, os.path.abspath(__file__)]
+        inside = subprocess.run(hook + ["--precompact"], input=json.dumps({"cwd": tmp, "trigger": "auto"}),
                                 capture_output=True, text=True).stdout
-        outside = subprocess.run(precompact, input=json.dumps({"cwd": "/", "trigger": "auto"}),
+        outside = subprocess.run(hook + ["--precompact"], input=json.dumps({"cwd": "/", "trigger": "auto"}),
                                  capture_output=True, text=True).stdout
         check("precompact: instructions inside docs/apogee, silent outside",
               (inside.strip() == PRECOMPACT_INSTRUCTIONS, outside), (True, ""))
-        os.environ["APOGEE_HANDOFF_TOKENS"] = "junk"
-        check("bad threshold -> default", threshold(), DEFAULT_THRESHOLD)
+        out = subprocess.run(hook + ["--tool"], input=json.dumps(payload_for(big, tmp)),
+                             capture_output=True, text=True).stdout
+        check("tool hook: PostToolUse envelope",
+              json.loads(out or "{}").get("hookSpecificOutput", {}).get("hookEventName"), "PostToolUse")
+        typed = payload_for(big, tmp, prompt="/apogee:unattended")
+        out = subprocess.run(hook, input=json.dumps(typed), capture_output=True, text=True).stdout
+        check("prompt hook on the typed command: marks the session, says nothing",
+              (out, unattended(typed["session_id"])), ("", True))
+        skill_call = payload_for(big, tmp, tool_name="Skill", tool_input={"skill": "apogee:unattended"})
+        out = subprocess.run(hook + ["--tool"], input=json.dumps(skill_call), capture_output=True, text=True).stdout
+        check("tool hook on the skill call: marks the session, says nothing",
+              (out, unattended(skill_call["session_id"])), ("", True))
+        for m in markers:
+            try:
+                os.remove(m)
+            except OSError:
+                pass
 
     print("\n" + ("All tests passed." if ok else "SOME TESTS FAILED."))
     raise SystemExit(0 if ok else 1)

@@ -17,6 +17,11 @@
     ],
     "PostToolUse": [
       {
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/handoff-nudge.py\" --tool" }
+        ]
+      },
+      {
         "matcher": "ExitPlanMode",
         "hooks": [
           { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/br/br-capture-gate.py\"" }
