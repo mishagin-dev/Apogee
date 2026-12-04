@@ -28,13 +28,16 @@ Claude Code already has what is needed: a plugin can ship agents with a fixed `m
 ## Decision
 
 1. **Three plugin agents with fixed tiers.**
-   - `apogee:scout`: Haiku, read-only, no shell.
+   - `apogee:scout`: Haiku, search; no Edit/Write, its shell reads git only.
    - `apogee:worker`: Sonnet, implements a self-contained brief, never touches git state.
-   - `apogee:reviewer`: Opus, read-only review.
+   - `apogee:reviewer`: Opus, review; no Edit/Write, changes nothing.
 
    Each pins its `effort`, because a subagent on another model does not inherit the session's.
    Validate stage 7b enforces the pairing. Tools are restricted with `disallowedTools` rather
-   than an allowlist, so read-only MCP servers such as Context7 stay available.
+   than an allowlist, so read-only MCP servers such as Context7 stay available. Bash stays with
+   all three (scout needs `git diff`/`log`), so "changes nothing" and "never touches git state"
+   are instructions, not a sandbox; the PreToolUse hooks (the wall, the secret scan) still run
+   inside every subagent.
 
 2. **The session model sets the mode** (`RULES.md` "Delegation").
    - On Fable, a task touching more than two files, or code plus tests, goes through the lead
@@ -53,10 +56,11 @@ Claude Code already has what is needed: a plugin can ship agents with a fixed `m
    parameter outranks the definition and would silently undo the tier.
 
 4. **Subagents get the rules.** A subagent does not see what SessionStart injected into the main
-   conversation. A `SubagentStart` hook (`apogee-session-start.py --subagent`, matcher
-   `^apogee:(scout|worker|reviewer)$`) injects `RULES.md` under the same `docs/apogee/` gate.
+   conversation. A `SubagentStart` hook (`apogee-session-start.py --subagent`) injects
+   `RULES.md` under the same `docs/apogee/` gate into the three agents and into
+   `general-purpose`, the type every `context: fork` skill such as `update-docs` runs as.
    Without it a worker writes to `/tmp`, uses `sed -i`, and fails the rules audit, which would
-   be charged to the lead mode.
+   be charged to the lead mode. The rules' Delegation section tells a subagent to skip it.
 
 5. **Only `update-docs` is forked.**
    - `update-docs` runs as `context: fork` on Sonnet. It works from the diff and the docs, and

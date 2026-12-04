@@ -31,10 +31,11 @@ Four jobs:
    worktrees of the repo and its first-level submodules. When one is stale or holds no unpushed
    commit, or there are many, it injects one line pointing at `/apogee:cleanup`. Context only.
 
-With `--subagent` it serves the `SubagentStart` event for Apogee's own agents (`apogee:scout`,
-`worker`, `reviewer`; the matcher is in hooks.json): a subagent does not see what SessionStart
-injected into the main conversation, so it gets `RULES.md` here, under the same `docs/apogee/`
-gate. Nothing else runs in that mode.
+With `--subagent` it serves the `SubagentStart` event for the agents that change files: Apogee's
+own (`apogee:scout`, `worker`, `reviewer`) and `general-purpose`, which also runs every
+`context: fork` skill such as `update-docs` (the matcher is in hooks.json). A subagent does not
+see what SessionStart injected into the main conversation, so it gets `RULES.md` here, under the
+same `docs/apogee/` gate. Nothing else runs in that mode.
 
 Fail-open: any parse/IO error exits 0 with no output, so session start is never blocked.
 """
@@ -214,7 +215,7 @@ def has_apogee_docs(start: str) -> bool:
         dir_ = parent
 
 
-def load_rules(files=RULES_FILES, preamble=RULES_PREAMBLE) -> str:
+def load_rules(files: tuple[str, ...] = RULES_FILES, preamble: str = RULES_PREAMBLE) -> str:
     """The rule files from the plugin, preamble first; '' if none can be read."""
     parts = []
     for name in files:
@@ -341,6 +342,28 @@ def _run_self_test() -> None:
     check("subagent rules: RULES.md only, own preamble",
           (sub_rules.startswith(SUBAGENT_PREAMBLE), "the rules" in sub_rules, "how to be" in sub_rules),
           (True, True, False))
+
+    def run_subagent(cwd):
+        """subagent_main on a fake SubagentStart payload; its stdout, parsed or None."""
+        import contextlib
+        import io
+        out = io.StringIO()
+        saved = sys.stdin
+        sys.stdin = io.StringIO(json.dumps({"cwd": cwd, "agent_type": "apogee:worker"}))
+        try:
+            with contextlib.redirect_stdout(out):
+                subagent_main()
+        finally:
+            sys.stdin = saved
+        return json.loads(out.getvalue()) if out.getvalue().strip() else None
+
+    with tempfile.TemporaryDirectory() as tmp:
+        check("subagent hook: no docs/apogee -> silent", run_subagent(tmp), None)
+        os.makedirs(os.path.join(tmp, "docs", "apogee"))
+        payload = (run_subagent(tmp) or {}).get("hookSpecificOutput", {})
+        check("subagent hook: event name", payload.get("hookEventName"), "SubagentStart")
+        check("subagent hook: injects the subagent rules",
+              payload.get("additionalContext", "").startswith(SUBAGENT_PREAMBLE), True)
     with tempfile.TemporaryDirectory() as tmp:
         check("no docs/apogee -> no rules", has_apogee_docs(tmp), False)
         sub = os.path.join(tmp, "app", "submodule")

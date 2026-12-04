@@ -47,7 +47,7 @@
     ],
     "SubagentStart": [
       {
-        "matcher": "^apogee:(scout|worker|reviewer)$",
+        "matcher": "^(apogee:(scout|worker|reviewer)|general-purpose)$",
         "hooks": [
           { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/apogee-session-start.py\" --subagent" }
         ]
