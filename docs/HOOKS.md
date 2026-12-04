@@ -52,10 +52,12 @@ unattended loop has no such backstop, which is exactly the test ADR 0005 uses fo
 | `SessionStart` | `core/apogee-session-start.py --rules N` (N = 0, 1, 2) | Injects `rules/SOUL.md` + `rules/RULES.md` (every source: startup, resume, clear, compact, fork; ADR 0009), cut at headings into parts of at most 9000 characters, one per command: Claude Code keeps only 10,000 characters of one hook's output in context and shows a 2 KB preview of the rest. The self-test fails when the rules need more parts than hooks.json runs | `docs/apogee/` (here or in an ancestor) |
 | `SessionStart` | `core/apogee-session-start.py` | Re-asserts the AI-tooling exclude list (`config/exclude-list.txt`) in `.git/info/exclude` for the repo root and each first-level submodule, silently; then, on `startup`/`clear`, a directive to run `/apogee:prime` in a managed project, a one-line `/apogee:cleanup` reminder when linked worktrees are prunable, idle with every commit pushed or merged, or five or more (no `du`, no `status`, a 2 s budget), and the handoff `docs/apogee/handoff.md` if one exists, with a warning when the branch or HEAD of the project root has moved since it was written; the file is then moved to `handoff.picked-up.md`, so one session picks it up | `docs/apogee/` (here or in an ancestor) for the excludes; `.beads/` + `docs/apogee/` for the directive; `docs/apogee/` at the repo root for the reminder |
 | `SubagentStart` (`apogee:scout\|worker\|reviewer`, `general-purpose`, which also runs `context: fork` skills) | `core/apogee-session-start.py --subagent --rules N` (N = 0, 1, 2) | `rules/RULES.md` in parts, as for SessionStart, under a subagent preamble (report to the main session, leave commits to it): a subagent does not see what SessionStart injected (ADR 0010) | `docs/apogee/` (here or in an ancestor) |
-| `UserPromptSubmit` | `core/handoff-nudge.py` | Once per session, when the last main-chain turn's context (input + cache tokens, read from the transcript tail) reaches `APOGEE_HANDOFF_TOKENS` (default 150000): offer `/apogee:handoff` and `/clear` at the next natural break | `docs/apogee/` (here or in an ancestor) |
+| `UserPromptSubmit` | `core/handoff-nudge.py` | Once per session, when the context (the last main-chain turn's input + cache tokens, read from the transcript tail) reaches the soft threshold, the auto-compact window minus 200k: offer `/apogee:handoff` and `/clear` at the next natural break | `docs/apogee/` (here or in an ancestor) |
+| `PostToolUse` | `core/handoff-nudge.py --tool` | Once per session, mid-turn, at the hard threshold (window minus 100k), counting the result just returned (characters / 3) on top of the transcript's last request: tells the agent to finish the step in hand, write the handoff and ask for `/clear`. A long autonomous turn would otherwise compact before Stop fires; Claude Code compacts some 25-30k below the window | `docs/apogee/` (here or in an ancestor) |
+| `Stop` | `core/handoff-nudge.py --stop` | Once per session, at the hard threshold (window minus 100k), unless a handoff was written after the mid-turn notice: `decision: block`, so the agent writes the handoff itself before stopping and asks for `/clear`. Stop fires only after the agent finished responding, so no work is cut off; `stop_hook_active` prevents a loop | `docs/apogee/` (here or in an ancestor) |
 | `PreCompact` | `core/handoff-nudge.py --precompact` | Stdout as compaction instructions: shape the summary as a handoff (goal, state, decisions, dead ends, next step). Never blocks: a blocked automatic compaction leaves the context to overflow | `docs/apogee/` (here or in an ancestor) |
 | `SessionStart`, `PreCompact` | `br/br-prime.sh` | `br robot-docs guide --no-db`, so beads context survives compaction | `.beads/` |
-| `SessionEnd` | `core/cleanup-session.sh` | Removes the per-session files in `/tmp`: the unfinished-branch nudge counter and the handoff-nudge marker | — |
+| `SessionEnd` | `core/cleanup-session.sh` | Removes the per-session files in `/tmp`: the unfinished-branch nudge counter and the three handoff-nudge markers | — |
 
 Retired context hooks: `idea/idea-nudge.py` (the JetBrains MCP server and JetBrains' own plugin
 describe their tools themselves; the one rule that mattered — load a schema with `ToolSearch`
@@ -76,7 +78,10 @@ and `TOOL_LANG_OFF` were removed with the gates they disabled; nothing reads the
 
 ## Configuration
 
-One variable: `APOGEE_HANDOFF_TOKENS` (default 150000) sets the context size at which
-`handoff-nudge` offers a handoff; set it in `~/.claude/settings.json` `env`. `hooks/core/config/sensitive-patterns.json` is the scanner's pattern list; the former
+`handoff-nudge` reads Claude Code's own `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (`500k`, `1M`, a token
+count; 400k when unset), so one number sets both the compaction and the handoff: soft offer at
+window − 200k, forced handoff at window − 100k (a quarter of a window under 400k). A window set
+only through `/autocompact` is invisible to hooks; set the variable in `~/.claude/settings.json`
+`env` instead. `hooks/core/config/sensitive-patterns.json` is the scanner's pattern list; the former
 `pipeline.json` is gone — `/apogee:run-plan` takes its cap from `$ARGUMENTS`; tests per epic are the ones covering its
 changes, run the way the project's `CLAUDE.md` Testing section describes.

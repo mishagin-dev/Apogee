@@ -108,8 +108,11 @@ A `SubagentStart` hook gives the agents `RULES.md`. `update-docs` runs as a fork
 - The session-start hook injects that file on `startup` and `/clear`, and warns when the branch or
   HEAD has moved since it was written.
 - The pickup moves the file to `handoff.picked-up.md`, so only one session resumes the task.
-- A `UserPromptSubmit` hook offers the handoff once, past `APOGEE_HANDOFF_TOKENS` of context. A
-  hook cannot run a skill, so the agent proposes it and the user decides.
+- The thresholds hang off the auto-compact window (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, 400k when
+  unset). At window − 200k a `UserPromptSubmit` hook has the agent offer the handoff. At
+  window − 100k a `PostToolUse` hook tells the agent mid-turn to finish the step and hand over,
+  and a `Stop` hook blocks the end of a turn that has not, so the agent writes the handoff itself,
+  with the whole conversation in view, and asks for `/clear`.
 - A compaction that happens anyway gets the same fields as instructions from a `PreCompact` hook.
 
 ## Tracker
