@@ -43,9 +43,9 @@ tree, a failing gate, open steps), STOP and surface it.
    red after two repair rounds. Skip only if it already ran in this session and no code was
    committed after its last commit. Note the commit it ended on.
 3. **Docs.** Skip if `apogee:update-docs` already ran in this session after the last code commit.
-   Otherwise skip it when the branch changed no architecture, capability or structure (a bug fix,
-   a behaviour-preserving refactor, a UI tweak, a single file that fits the existing layout, a
-   performance change with no API change, a comment or doc edit). If the change is substantive, run
+   Otherwise read its "When to Skip" list
+   (`${CLAUDE_PLUGIN_ROOT}/skills/update-docs/SKILL.md`, the section only: invoking the skill
+   starts its agent) and apply it here. If the change is substantive, run
    `apogee:update-docs <base> <note>`, where `<note>` is one to three lines on the decisions taken
    and the blockers left in this session: it runs as a separate agent on Sonnet that sees the diff
    but not this conversation. Then, when any doc under `docs/` declares `sources:` overlapping

@@ -147,15 +147,15 @@ A core doc is **missing** when it does not exist **or** still carries the `apoge
 
 ### Step 6: Index and hand-off
 
-- `docs/apogee/README.md` is the index `/apogee:prime` reads. Every file under
-  `docs/apogee/{domain,design,diagrams,research,prompts,reports}/` (a domain note, a research
-  report, a design file) has one line there: path, what it is, when to read it. Add the line for
-  any that lacks one; a file without an index line is invisible to the next session. `README.md`
-  itself and `ai-context/` are not indexed.
+- `docs/apogee/README.md` is the index `/apogee:prime` reads. Every file under `docs/apogee/`
+  other than `README.md` and `ai-context/` (a domain note, a research report, a design file, in
+  `domain/`, `research/`, `reports/` or any other directory) has one line there: path, what it
+  is, when to read it. Add the line for any that lacks one; a file without an index line is
+  invisible to the next session. A directory of like files may share one line.
 - Human-facing docs under `docs/` are not this skill's: `/apogee:finish` and `/apogee:run-plan`
   run `apogee:public-docs update` themselves, and it commits. Don't invoke it from here; if docs
   there declare `sources:`, say so in the report in one line.
-- Never commit. The caller commits whatever under these files git tracks.
+- Never stage or commit anything.
 
 ## Bloat Check
 
