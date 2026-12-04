@@ -148,7 +148,6 @@ HOOK_SELFTESTS=(
     "python3 ${REPO_ROOT}/plugins/apogee/hooks/git/enforce-git-flow-skill.py"
     "bash ${REPO_ROOT}/plugins/apogee/hooks/core/security-scan.sh"
     "python3 ${REPO_ROOT}/plugins/apogee/hooks/core/apogee-session-start.py"
-    "python3 ${REPO_ROOT}/plugins/apogee/hooks/core/handoff-nudge.py"
 )
 for entry in "${HOOK_SELFTESTS[@]}"; do
     if ${entry} --test > /dev/null 2>&1; then

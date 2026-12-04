@@ -108,15 +108,9 @@ A `SubagentStart` hook gives the agents `RULES.md`. `update-docs` runs as a fork
 - The session-start hook injects that file on `startup` and `/clear`, and warns when the branch or
   HEAD has moved since it was written.
 - The pickup moves the file to `handoff.picked-up.md`, so only one session resumes the task.
-- The thresholds hang off the auto-compact window (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, 200k when
-  unset; a 1M session sets it). At window − 200k a `UserPromptSubmit` hook has the agent offer
-  the handoff. At window − 100k a `PostToolUse` hook tells it mid-turn to finish the step, write
-  the handoff itself, with the whole conversation in view, and ask for `/clear`. Both only add
-  context; nothing blocks (ADR 0005).
-- `/apogee:unattended` marks the session (the hooks see the Skill call or the typed command): both
-  prompts go silent, auto-compaction runs, and the skill has the agent decide and log
-  instead of asking and leave a handoff as the report.
-- A compaction that happens anyway gets the same fields as instructions from a `PreCompact` hook.
+- When to hand over is the user's call: no hook watches the context size.
+- `/apogee:unattended` sets the rules for work without the user (decide and log instead of asking,
+  set aside what is hard to undo) and ends with a handoff as the report.
 
 ## Tracker
 

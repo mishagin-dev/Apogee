@@ -264,7 +264,7 @@ refreshes the ones whose sources changed.
 | `/apogee:lead` | Lead a task on any model: split it, delegate to `worker` agents, verify and commit yourself |
 | `/apogee:review-work` | The review loop `finish` runs: tests of the change, `/code-review` for bugs, a rules audit and an intent check, fixes, tests again |
 | `/apogee:update-docs`, `/apogee:public-docs` | Agent context and human docs, respectively |
-| `/apogee:unattended` | Work on while you are away: no questions, no handoff stops, auto-compaction as usual, a handoff left as the morning report |
+| `/apogee:unattended` | Work on while you are away: no questions, decisions logged, a handoff left as the morning report |
 | `/apogee:handoff` | Hand the current task to a fresh session: goal, state, decisions, dead ends, next step; the next session gets it at start |
 | `/apogee:second-opinion` | An independent model via `agy` for contested decisions |
 | `apogee:research` | The research procedure `start` and `finish` hand over to: a dated note, deep reasoning, a required second opinion from `agy` |

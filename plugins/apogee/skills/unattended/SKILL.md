@@ -1,14 +1,12 @@
 ---
 name: unattended
-description: "Switch this session to unattended work: nobody will answer questions or run /clear until the user is back (overnight, away). The handoff hooks stop interrupting, auto-compaction runs as usual, decisions are taken and logged, and a handoff is left as the report. Invoke when the user says they are leaving, going to sleep, or asks to work on without them, in any language."
+description: "Switch this session to unattended work: nobody will answer questions until the user is back (overnight, away). Decisions are taken and logged, what is hard to undo is set aside, and a handoff is left as the report. Invoke when the user says they are leaving, going to sleep, or asks to work on without them, in any language."
 ---
 
 # Unattended
 
-From now until this session ends, nobody is watching. Invoking this skill already told the
-handoff hooks: they no longer stop the work for a handoff or ask for `/clear`, and auto-compaction
-runs as usual (its summary is shaped as a handoff). Carry on with the work already agreed in this
-session; this skill changes how you work, not what.
+From now until this session ends, nobody is watching. Carry on with the work already agreed in
+this session; this skill changes how you work, not what.
 
 ## How to work
 

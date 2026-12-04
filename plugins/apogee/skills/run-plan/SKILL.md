@@ -86,12 +86,6 @@ review; the regression coverage lives in `enforce-git-flow-skill.py --test` and
 
 ---
 
-## Unattended
-
-Invoke `apogee:unattended` before the first iteration: the run is meant to go on without the user,
-so the handoff hooks must not stop it for a `/clear` nobody will run, and auto-compaction carries
-it through a long plan.
-
 ## The autonomous tag
 
 The `git flow feature|bugfix finish` that `/apogee:finish` issues inside this loop **must** be

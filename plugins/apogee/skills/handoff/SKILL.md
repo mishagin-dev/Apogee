@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: "Hand the current task over to a fresh session: write docs/apogee/handoff.md (goal, state, decisions, dead ends, next step), which the next session receives at start. Use when the user asks for a handoff or a new session, says they are switching model or machine, or when the context-size reminder suggests it."
+description: "Hand the current task over to a fresh session: write docs/apogee/handoff.md (goal, state, decisions, dead ends, next step), which the next session receives at start. Use when the user asks for a handoff or a new session, or says they are switching model or machine."
 argument-hint: "[note]"
 ---
 

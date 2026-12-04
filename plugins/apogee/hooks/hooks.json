@@ -17,11 +17,6 @@
     ],
     "PostToolUse": [
       {
-        "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/handoff-nudge.py\" --tool" }
-        ]
-      },
-      {
         "matcher": "ExitPlanMode",
         "hooks": [
           { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/br/br-capture-gate.py\"" }
@@ -31,16 +26,14 @@
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/git/unfinished-branch-nudge.py\"" },
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/handoff-nudge.py\"" }
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/git/unfinished-branch-nudge.py\"" }
         ]
       }
     ],
     "PreCompact": [
       {
         "hooks": [
-          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/br/br-prime.sh\"" },
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/handoff-nudge.py\" --precompact" }
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/br/br-prime.sh\"" }
         ]
       }
     ],
