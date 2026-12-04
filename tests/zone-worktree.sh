@@ -57,8 +57,10 @@ git -C "$ROOT/b" config gitflow.branch.develop develop
 refused "open refuses to run inside a submodule" "$ROOT/a" open feature/inside a
 refused "close refuses the main checkout" "$ROOT" close
 
-out=$(cd "$ROOT/a" && cd .. && /bin/bash "$ZONE" open feature/zone-test a x --read b)
+out=$(cd "$ROOT/a" && cd .. && CLAUDE_CODE_SESSION_ID=s1 /bin/bash "$ZONE" open feature/zone-test a x --read b)
 check "open prints the worktree" '[ "$out" = "$WT" ]'
+check "open records the owner session" \
+  '[ "$(cat "$(git -C "$WT/a" rev-parse --absolute-git-dir)/apogee-owner")" = s1 ]'
 check "superproject branch" '[ "$(git -C "$WT" branch --show-current)" = feature/zone-test ]'
 check "a on the branch" '[ "$(git -C "$WT/a" branch --show-current)" = feature/zone-test ]'
 check "x/c2 on the branch" '[ "$(git -C "$WT/x/c2" branch --show-current)" = feature/zone-test ]'
