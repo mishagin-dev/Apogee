@@ -6,9 +6,9 @@ A hook cannot run a skill, so every mode only shapes what the agent does next. G
 `docs/apogee/` directory at cwd or above, like the rules injection.
 
 The thresholds hang off one number, the auto-compact window: `CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
-the variable Claude Code itself compacts at (`500k`, `1M`, `400000`), else 400k, Claude Code's
-default on a 1M model. A window set only through `/autocompact` is not visible to a hook; set the
-variable instead. The margin is 100k (a quarter of a smaller window), room for the longest
+the variable Claude Code itself compacts at (`500k`, `1M`, `400000`), else 200k, which a 200k
+model can reach (a 1M session compacts near 400k by default; set the variable to match). A window
+set only through `/autocompact` is not visible to a hook; set the variable instead. The margin is 100k (a quarter of a smaller window), room for the longest
 autonomous turn plus the handoff itself:
 
 - **soft** = window - 2 margins. UserPromptSubmit (default mode) tells the agent, once per
@@ -41,10 +41,14 @@ import json
 import os
 import sys
 
-DEFAULT_WINDOW = 400_000
+# Without the variable the hook cannot tell a 1M session from a 200k one, which compacts near
+# 170k; 200k keeps both thresholds reachable there. A 1M user sets the variable.
+DEFAULT_WINDOW = 200_000
 MARGIN = 100_000
 # Rough size of a tool result still on its way into the context; errs towards more tokens.
 CHARS_PER_TOKEN = 3
+# Claude Code truncates large results and images cost little, so one result counts at most this.
+MAX_PENDING_TOKENS = 30_000
 # The transcript can be large; the last turns are at its end.
 TAIL_BYTES = 512 * 1024
 MARKER = "/tmp/apogee-handoff-{mode}-{sid}"
@@ -109,7 +113,8 @@ def calls_unattended(payload: dict) -> bool:
     if payload.get("tool_name") == "Skill":
         skill = str((payload.get("tool_input") or {}).get("skill", ""))
         return skill in (UNATTENDED_SKILL, "unattended")
-    return str(payload.get("prompt", "")).lstrip().startswith("/" + UNATTENDED_SKILL)
+    words = str(payload.get("prompt", "")).split()
+    return bool(words) and words[0] in ("/" + UNATTENDED_SKILL, "/unattended")
 
 
 def first_time(mode: str, sid: str) -> bool:
@@ -170,10 +175,13 @@ def nudge(payload: dict) -> str:
 
 def tool_notice(payload: dict) -> str:
     """Mid-turn: the notice to wrap up and hand over, or '' when it does not apply or fired."""
-    if not has_apogee_docs(payload.get("cwd") or os.getcwd()) or unattended(payload.get("session_id", "unknown")):
-        return ""
+    sid = payload.get("session_id", "unknown")
+    if (payload.get("agent_id") or os.path.exists(MARKER.format(mode="tool", sid=sid))
+            or unattended(sid) or not has_apogee_docs(payload.get("cwd") or os.getcwd())):
+        return ""  # a subagent's call, or nothing left to say: skip the transcript read
     # The transcript holds the request that called the tool; its result joins the next one.
-    pending = len(json.dumps(payload.get("tool_response", ""))) // CHARS_PER_TOKEN
+    pending = min(len(json.dumps(payload.get("tool_response", ""))) // CHARS_PER_TOKEN,
+                  MAX_PENDING_TOKENS)
     tokens = context_tokens(payload.get("transcript_path") or "") + pending
     _, hard = thresholds()
     if tokens < hard or not first_time("tool", payload.get("session_id", "unknown")):
@@ -226,7 +234,7 @@ def main() -> None:
         if has_apogee_docs(payload.get("cwd") or os.getcwd()):
             print(PRECOMPACT_INSTRUCTIONS)
         return
-    if calls_unattended(payload):
+    if calls_unattended(payload) and not payload.get("agent_id"):
         mark_unattended(payload.get("session_id", "unknown"))
         return
     if "--tool" in sys.argv:
@@ -273,13 +281,12 @@ def _run_self_test() -> None:
         return compact_window()
 
     check("window: suffixes, bare thousands, junk", [window(v) for v in ("500k", "1M", "450000", "500", "junk", "50k")],
-          [500_000, 1_000_000, 450_000, 500_000, DEFAULT_WINDOW, DEFAULT_WINDOW])
+          [500_000, 1_000_000, 450_000, 500_000, 200_000, 200_000])
     window("500k")
     check("thresholds at 500k", thresholds(), (300_000, 400_000))
     window("200k")
     check("thresholds at 200k: a quarter as margin", thresholds(), (100_000, 150_000))
-    os.environ.pop("CLAUDE_CODE_AUTO_COMPACT_WINDOW")
-    check("thresholds by default", thresholds(), (200_000, 300_000))
+    os.environ["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "400k"  # the cases below are written for 400k
 
     markers = []
 
@@ -316,8 +323,16 @@ def _run_self_test() -> None:
                   (True, ""))
             check("hard: already continuing for a stop hook -> lets it stop",
                   stop_block(payload_for(big, tmp, stop_hook_active=True)), "")
-            check("tool: a large pending result counts", "apogee:handoff" in tool_notice(
-                payload_for(transcript, tmp, tool_response={"content": "x" * 180_000})), True)
+            near = os.path.join(tmp, "near.jsonl")
+            with open(near, "w") as f:
+                f.write(turn(280_000) + "\n")
+            check("tool: a pending result counts, up to a cap",
+                  ["apogee:handoff" in tool_notice(payload_for(t, tmp, tool_response={"content": "x" * n}))
+                   for t, n in ((near, 180_000), (transcript, 3_000_000))], [True, False])
+            check("tool: a huge result early in the session does not fire",
+                  tool_notice(payload_for(os.path.join(tmp, "none"), tmp, tool_response={"content": "x" * 3_000_000})), "")
+            check("tool: a subagent's call is skipped",
+                  tool_notice(payload_for(big, tmp, agent_id="a1")), "")
             p = payload_for(big, tmp)
             check("tool: over 300k mid-turn -> notice once", ("apogee:handoff" in tool_notice(p), tool_notice(p)),
                   (True, ""))
@@ -333,8 +348,9 @@ def _run_self_test() -> None:
                       {"tool_name": "Skill", "tool_input": {"skill": "apogee:unattended"}},
                       {"prompt": "  /apogee:unattended"},
                       {"tool_name": "Skill", "tool_input": {"skill": "apogee:handoff"}},
-                      {"prompt": "what does /apogee:unattended do?"})],
-                  [True, True, False, False])
+                      {"prompt": "what does /apogee:unattended do?"},
+                      {"prompt": "/unattended"}, {"prompt": "/apogee:unattended-x"})],
+                  [True, True, False, False, True, False])
             u = payload_for(big, tmp)
             mark_unattended(u["session_id"])
             check("unattended session: no offer, no notice, no block",

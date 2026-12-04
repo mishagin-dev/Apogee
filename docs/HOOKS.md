@@ -79,7 +79,8 @@ and `TOOL_LANG_OFF` were removed with the gates they disabled; nothing reads the
 ## Configuration
 
 `handoff-nudge` reads Claude Code's own `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (`500k`, `1M`, a token
-count; 400k when unset), so one number sets both the compaction and the handoff: soft offer at
+count; 200k when unset, which a 200k model reaches before it compacts near 170k; a 1M session
+should set it, its own default being about 400k), so one number sets both the compaction and the handoff: soft offer at
 window − 200k, forced handoff at window − 100k (a quarter of a window under 400k). A window set
 only through `/autocompact` is invisible to hooks; set the variable in `~/.claude/settings.json`
 `env` instead. In a session marked by the `apogee:unattended` skill (seen as a `Skill` tool call
