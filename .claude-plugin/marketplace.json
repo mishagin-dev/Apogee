@@ -12,7 +12,7 @@
       "name": "apogee",
       "source": "./plugins/apogee",
       "description": "Claude Code workflow machinery: lifecycle hooks (secret scan + the production-branch wall, plus context injectors), workflow skills (update-docs, review-work, second-opinion, public-docs, readme, symfony-cli-workflow, ai-clean-room, research, cleanup, lead, br, git-commit, git-flow), tiered agents (scout on Haiku, worker on Sonnet, reviewer on Opus), and the init/prime/plan-feature/start/finish/release/run-plan entry-point skills. Install once, enable per project.",
-      "version": "4.6.1",
+      "version": "4.7.0",
       "author": {
         "name": "mishagin.dev"
       },
