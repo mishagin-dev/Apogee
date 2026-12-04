@@ -23,6 +23,7 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
 
 Apogee ships three agents with fixed tiers: `apogee:scout` (Haiku, read-only search),
 `apogee:worker` (Sonnet, implements a brief, never commits), `apogee:reviewer` (Opus, review).
+This section is for the main session; a subagent follows its own brief and skips it.
 
 - **The session model sets the mode.** On a Fable model you are the lead: a task that touches
   more than two files, or code plus its tests, goes through `apogee:lead` as the first step; a

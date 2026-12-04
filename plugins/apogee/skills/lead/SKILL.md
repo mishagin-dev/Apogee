@@ -25,8 +25,8 @@ one file) you do yourself.
 ## 2. Scout
 
 Unknowns first: where things live, who calls what, what a large diff contains. Ask `apogee:scout`,
-several in parallel when the questions are independent. Scout has no shell: paste any git output
-it needs into the brief. Read the evidence it returns; it is not a conclusion.
+several in parallel when the questions are independent. Its shell reads git only. Read the
+evidence it returns; it is not a conclusion.
 
 ## 3. Brief and dispatch
 
@@ -41,7 +41,10 @@ alone:
 - **Acceptance**: the checks that prove it, and the test command to run.
 - **Do not commit.**
 
-Dispatch independent units in one message so they run in parallel.
+Dispatch independent units in one message so they run in parallel. Parallel workers share the
+working tree, so a build or a whole-suite run can trip over another worker's file mid-edit: give
+each a test command scoped to its own files, and run the wider suite yourself once all of them
+are back.
 
 ## 4. Verify
 
