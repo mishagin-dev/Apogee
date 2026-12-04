@@ -126,6 +126,8 @@ Repeat until termination (see below). Each iteration:
    - `br update <stepId> --claim --actor "${BR_ACTOR:-assistant}"`.
    - Implement the step (normal Edit/Write flow; keeping the step `in_progress` and the branch
      linked to its epic is discipline, and the finish-time DENY is what catches it if it slips).
+     On a Fable session the step goes through the lead protocol (`apogee:lead`): a brief to an
+     `apogee:worker`, then your own diff review and tests before the commit below.
    - **Commit immediately via the `apogee:git-commit` skill, before moving to the next step.** This
      is what keeps the tree clean when `/apogee:finish` checks it (no autonomous exception, ADR 0006).
    - `br close <stepId> --suggest-next --actor "${BR_ACTOR:-assistant}"`.

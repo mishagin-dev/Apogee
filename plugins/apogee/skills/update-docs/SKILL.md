@@ -1,8 +1,12 @@
 ---
 name: update-docs
 description: Update project documentation after code changes. Maintains the 4 core docs/apogee files (spec, project-structure, progress, deployment-infrastructure) and CLAUDE.md. Run by /apogee:finish (and /apogee:run-plan) at the end of a unit of work, and by /apogee:init for initial creation; standalone only when the user asks. Skips small changes (see When to Skip).
-argument-hint: "[base branch, default: develop]"
+argument-hint: "[base branch, default: develop] [note: decisions taken, blockers left]"
 user-invocable: true
+context: fork
+model: sonnet
+effort: high
+background: false
 ---
 
 # Update Docs — Documentation Maintenance
@@ -55,7 +59,14 @@ Claude Code can read files and grep code. Only document what **cannot be inferre
 
 ### Step 1: Analyze What Changed
 
-Base = `$ARGUMENTS` if given; else `git config gitflow.branch.develop`; else `develop` if it
+This skill runs as a separate agent: it sees the repository, not the conversation that called it.
+Arguments: `$ARGUMENTS`. The first token, if it names a branch, is the base; the rest is the
+caller's note on the decisions taken and the blockers left, which the diff cannot show. Use the
+note for `progress.md` and `CLAUDE.md`; never invent rationale it does not give. In a beads project
+(`.beads/` at the root), also read the epic linked to the branch (`br list --json`, its
+`external_ref`) for the same purpose.
+
+Base = the first argument if given; else `git config gitflow.branch.develop`; else `develop` if it
 exists; else the merge-base with the default branch. Check what the branch changed, committed or
 not:
 
@@ -136,13 +147,15 @@ A core doc is **missing** when it does not exist **or** still carries the `apoge
 
 ### Step 6: Index and hand-off
 
-- `docs/apogee/README.md` is the index `/apogee:prime` reads. Any file created under
-  `docs/apogee/` outside `ai-context/` in this session (a domain note, a research report, a design
-  file) gets one line there: path, what it is, when to read it. A file without an index line is
-  invisible to the next session.
-- If the project has human-facing docs under `docs/` that declare `sources:` frontmatter, invoke
-  `apogee:public-docs update` now; it refreshes only the docs whose sources changed. A project
-  without such docs gets a one-line no-op; don't generate public docs unasked.
+- `docs/apogee/README.md` is the index `/apogee:prime` reads. Every file under `docs/apogee/`
+  other than `README.md` and `ai-context/` (a domain note, a research report, a design file, in
+  `domain/`, `research/`, `reports/` or any other directory) has one line there: path, what it
+  is, when to read it. Add the line for any that lacks one; a file without an index line is
+  invisible to the next session. A directory of like files may share one line.
+- Human-facing docs under `docs/` are not this skill's: `/apogee:finish` and `/apogee:run-plan`
+  run `apogee:public-docs update` themselves, and it commits. Don't invoke it from here; if docs
+  there declare `sources:`, say so in the report in one line.
+- Never stage or commit anything.
 
 ## Bloat Check
 
