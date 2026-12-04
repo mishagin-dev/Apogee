@@ -107,6 +107,8 @@ tree, a failing gate, open steps), STOP and surface it.
    superproject's `develop` now pins those commits. Never `main`, never tags.
 9. **Close the epic** (beads): `br epic close-eligible`; log
    `br comments add <epicId> --message "finish: merged <branch> into develop"`.
+   Then delete `docs/apogee/handoff.md` if its `branch:` is the branch just finished: the task it
+   handed over is closed.
 10. **Report:** branch, commit count, one-line summary, docs touched, worktrees removed, pushed or
     not, anything carried forward (low-severity review notes, skipped docs and why). Then run
     `bash "${CLAUDE_PLUGIN_ROOT}/skills/cleanup/scripts/inventory.sh" --no-size`. Remove the

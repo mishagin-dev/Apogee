@@ -31,6 +31,10 @@ Four jobs:
    worktrees of the repo and its first-level submodules. When one is stale or holds no unpushed
    commit, or there are many, it injects one line pointing at `/apogee:cleanup`. Context only.
 
+4. **Handoff pickup.** `/apogee:handoff` writes `docs/apogee/handoff.md` for the next session. On
+   `startup` and `clear` this injects that file, with a warning when the branch or HEAD has moved
+   since it was written. `/apogee:finish` deletes it when the task closes.
+
 With `--subagent` it serves the `SubagentStart` event for the agents that change files: Apogee's
 own (`apogee:scout`, `worker`, `reviewer`) and `general-purpose`, which also runs every
 `context: fork` skill such as `update-docs` (the matcher is in hooks.json). A subagent does not
@@ -74,6 +78,8 @@ LIVE_WORKTREE_THRESHOLD = 5
 IDLE_MINUTES = 120
 # Session start must stay fast; counting stops refining past this.
 SCAN_BUDGET_SECONDS = 2
+# A handoff is meant to be about 40 lines; anything past this is cut, not injected whole.
+HANDOFF_MAX_CHARS = 12000
 
 
 def _git(args, cwd, timeout=3):
@@ -215,6 +221,66 @@ def has_apogee_docs(start: str) -> bool:
         dir_ = parent
 
 
+def apogee_docs_dir(start: str) -> str:
+    """The nearest `docs/apogee/` at `start` or above; '' if none."""
+    dir_ = os.path.abspath(start)
+    while True:
+        candidate = os.path.join(dir_, "docs", "apogee")
+        if os.path.isdir(candidate):
+            return candidate
+        parent = os.path.dirname(dir_)
+        if parent == dir_:
+            return ""
+        dir_ = parent
+
+
+def _frontmatter(text: str) -> dict[str, str]:
+    """`key: value` pairs of a leading `---` block; {} if there is none."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    fields = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return fields
+        key, sep, value = line.partition(":")
+        if sep:
+            fields[key.strip()] = value.strip()
+    return {}
+
+
+def handoff_context(cwd: str) -> str:
+    """The handoff file for a fresh session, with a staleness warning; '' if there is none."""
+    docs = apogee_docs_dir(cwd)
+    path = os.path.join(docs, "handoff.md") if docs else ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read(HANDOFF_MAX_CHARS + 1)
+    except OSError:
+        return ""
+    if not text.strip():
+        return ""
+    meta = _frontmatter(text)
+    notes = []
+    branch = _git(["branch", "--show-current"], cwd)
+    head = _git(["rev-parse", "--short", "HEAD"], cwd)
+    if meta.get("branch") and branch and meta["branch"] != branch:
+        notes.append(f"It was written on branch {meta['branch']}; this session is on {branch}.")
+    if meta.get("head") and head and not head.startswith(meta["head"]) and not meta["head"].startswith(head):
+        notes.append(f"HEAD moved since ({meta['head']} -> {head}): read `git log --oneline "
+                     f"{meta['head']}..HEAD` before trusting its State section.")
+    if len(text) > HANDOFF_MAX_CHARS:
+        text = text[:HANDOFF_MAX_CHARS]
+        notes.append(f"The file is longer than {HANDOFF_MAX_CHARS} characters; read the rest from it.")
+    written = meta.get("written", "at an unknown time")
+    header = (
+        f"A previous session handed this task over in {path} (written {written}). Tell the user "
+        "in one line that you picked it up, then continue from its Next step unless they ask for "
+        "something else."
+    )
+    return "\n".join([header, *notes, "", text.strip()])
+
+
 def load_rules(files: tuple[str, ...] = RULES_FILES, preamble: str = RULES_PREAMBLE) -> str:
     """The rule files from the plugin, preamble first; '' if none can be read."""
     parts = []
@@ -280,6 +346,9 @@ def main() -> None:
         reminder = cleanup_reminder(cwd)
         if reminder:
             context.append(reminder)
+        handoff = handoff_context(cwd)
+        if handoff:
+            context.append(handoff)
     if not context:
         return
 
@@ -402,6 +471,32 @@ def _run_self_test() -> None:
         g("worktree", "add", "-q", "--detach", os.path.join(tmp, "gone"))
         subprocess.run(["rm", "-rf", os.path.join(tmp, "gone")], check=True)
         check("counts live, prunable, idle", worktree_counts(repo), (2, 1, 1))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
+               "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        for args in (["init", "-q", "-b", "develop"], ["commit", "-q", "--allow-empty", "-m", "c0"]):
+            subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True, env=env)
+        docs = os.path.join(tmp, "docs", "apogee")
+        os.makedirs(docs)
+        sub = os.path.join(tmp, "src")
+        os.makedirs(sub)
+        check("handoff: no file -> nothing", handoff_context(sub), "")
+        head = _git(["rev-parse", "--short", "HEAD"], tmp)
+        with open(os.path.join(docs, "handoff.md"), "w", encoding="utf-8") as f:
+            f.write(f"---\nwritten: 2026-12-04 10:00\nbranch: develop\nhead: {head}\n---\n\n# Handoff: x\n")
+        fresh = handoff_context(sub)
+        check("handoff: injected from a subdirectory", "# Handoff: x" in fresh, True)
+        check("handoff: current -> no warning", ("HEAD moved" in fresh, "this session is on" in fresh),
+              (False, False))
+        subprocess.run(["git", "-C", tmp, "commit", "-q", "--allow-empty", "-m", "c1"], check=True,
+                       capture_output=True, env=env)
+        subprocess.run(["git", "-C", tmp, "checkout", "-q", "-b", "feature/y"], check=True,
+                       capture_output=True, env=env)
+        moved = handoff_context(sub)
+        check("handoff: moved -> both warnings", ("HEAD moved" in moved, "this session is on feature/y" in moved),
+              (True, True))
 
     print("\n" + ("All tests passed." if ok else "SOME TESTS FAILED."))
     raise SystemExit(0 if ok else 1)
