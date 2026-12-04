@@ -91,6 +91,7 @@ This section is for the main session; a subagent follows its own brief and skips
 | Plan, delegate to tiered agents, verify | `/apogee:lead <task>` (automatic on Fable) |
 | Agent context / human docs | `/apogee:update-docs` / `/apogee:public-docs` |
 | Continue a task in a fresh session | `/apogee:handoff`, then `/clear` |
+| Work on while the user is away (overnight) | `/apogee:unattended` |
 
 ## Shell output
 

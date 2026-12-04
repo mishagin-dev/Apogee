@@ -57,7 +57,7 @@ unattended loop has no such backstop, which is exactly the test ADR 0005 uses fo
 | `Stop` | `core/handoff-nudge.py --stop` | Once per session, at the hard threshold (window minus 100k), unless a handoff was written after the mid-turn notice: `decision: block`, so the agent writes the handoff itself before stopping and asks for `/clear`. Stop fires only after the agent finished responding, so no work is cut off; `stop_hook_active` prevents a loop | `docs/apogee/` (here or in an ancestor) |
 | `PreCompact` | `core/handoff-nudge.py --precompact` | Stdout as compaction instructions: shape the summary as a handoff (goal, state, decisions, dead ends, next step). Never blocks: a blocked automatic compaction leaves the context to overflow | `docs/apogee/` (here or in an ancestor) |
 | `SessionStart`, `PreCompact` | `br/br-prime.sh` | `br robot-docs guide --no-db`, so beads context survives compaction | `.beads/` |
-| `SessionEnd` | `core/cleanup-session.sh` | Removes the per-session files in `/tmp`: the unfinished-branch nudge counter and the three handoff-nudge markers | — |
+| `SessionEnd` | `core/cleanup-session.sh` | Removes the per-session files in `/tmp`: the unfinished-branch nudge counter, the three handoff-nudge markers and the unattended mark | — |
 
 Retired context hooks: `idea/idea-nudge.py` (the JetBrains MCP server and JetBrains' own plugin
 describe their tools themselves; the one rule that mattered — load a schema with `ToolSearch`
@@ -82,6 +82,8 @@ and `TOOL_LANG_OFF` were removed with the gates they disabled; nothing reads the
 count; 400k when unset), so one number sets both the compaction and the handoff: soft offer at
 window − 200k, forced handoff at window − 100k (a quarter of a window under 400k). A window set
 only through `/autocompact` is invisible to hooks; set the variable in `~/.claude/settings.json`
-`env` instead. `hooks/core/config/sensitive-patterns.json` is the scanner's pattern list; the former
+`env` instead. In a session marked by the `apogee:unattended` skill (seen as a `Skill` tool call
+by the `--tool` mode or as the typed `/apogee:unattended` by the prompt mode) the offer, the
+mid-turn notice and the Stop block stay silent; only the PreCompact shaping remains. `hooks/core/config/sensitive-patterns.json` is the scanner's pattern list; the former
 `pipeline.json` is gone — `/apogee:run-plan` takes its cap from `$ARGUMENTS`; tests per epic are the ones covering its
 changes, run the way the project's `CLAUDE.md` Testing section describes.

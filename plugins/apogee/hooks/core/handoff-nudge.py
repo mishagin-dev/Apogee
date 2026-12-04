@@ -28,6 +28,12 @@ autonomous turn plus the handoff itself:
 The context size is the last main-chain assistant turn's input, cache-read and cache-write tokens
 in the transcript; 0 after a compaction.
 
+**Unattended sessions.** Nobody is there to run `/clear`, so a forced handoff would only stop the
+work. The `apogee:unattended` skill marks the session: through PostToolUse when an agent calls it
+with the Skill tool, through UserPromptSubmit when the user types `/apogee:unattended`. In a marked
+session the soft, mid-turn and Stop prompts stay silent and auto-compaction runs as usual; only
+the PreCompact shaping remains.
+
 Fail-open: any error exits 0 with no output.
 """
 
@@ -84,6 +90,28 @@ def thresholds() -> tuple[int, int]:
     return window - 2 * margin, window - margin
 
 
+UNATTENDED_SKILL = "apogee:unattended"
+
+
+def mark_unattended(sid: str) -> None:
+    try:
+        open(MARKER.format(mode="unattended", sid=sid), "w").close()
+    except OSError:
+        pass
+
+
+def unattended(sid: str) -> bool:
+    return os.path.exists(MARKER.format(mode="unattended", sid=sid))
+
+
+def calls_unattended(payload: dict) -> bool:
+    """True when the payload invokes the unattended skill: a Skill tool call or a typed command."""
+    if payload.get("tool_name") == "Skill":
+        skill = str((payload.get("tool_input") or {}).get("skill", ""))
+        return skill in (UNATTENDED_SKILL, "unattended")
+    return str(payload.get("prompt", "")).lstrip().startswith("/" + UNATTENDED_SKILL)
+
+
 def first_time(mode: str, sid: str) -> bool:
     """True the first time `mode` fires in session `sid`; marks it as fired."""
     marker = MARKER.format(mode=mode, sid=sid)
@@ -126,7 +154,7 @@ def context_tokens(transcript: str) -> int:
 
 def nudge(payload: dict) -> str:
     """The soft reminder for this prompt, or '' when it does not apply or already fired."""
-    if not has_apogee_docs(payload.get("cwd") or os.getcwd()):
+    if not has_apogee_docs(payload.get("cwd") or os.getcwd()) or unattended(payload.get("session_id", "unknown")):
         return ""
     tokens = context_tokens(payload.get("transcript_path") or "")
     soft, _ = thresholds()
@@ -142,7 +170,7 @@ def nudge(payload: dict) -> str:
 
 def tool_notice(payload: dict) -> str:
     """Mid-turn: the notice to wrap up and hand over, or '' when it does not apply or fired."""
-    if not has_apogee_docs(payload.get("cwd") or os.getcwd()):
+    if not has_apogee_docs(payload.get("cwd") or os.getcwd()) or unattended(payload.get("session_id", "unknown")):
         return ""
     # The transcript holds the request that called the tool; its result joins the next one.
     pending = len(json.dumps(payload.get("tool_response", ""))) // CHARS_PER_TOKEN
@@ -177,7 +205,7 @@ def stop_block(payload: dict) -> str:
     """The reason to keep the agent going to write the handoff, or '' to let it stop."""
     cwd = os.path.abspath(payload.get("cwd") or os.getcwd())
     sid = payload.get("session_id", "unknown")
-    if payload.get("stop_hook_active") or not has_apogee_docs(cwd):
+    if payload.get("stop_hook_active") or not has_apogee_docs(cwd) or unattended(sid):
         return ""
     tokens = context_tokens(payload.get("transcript_path") or "")
     _, hard = thresholds()
@@ -197,6 +225,9 @@ def main() -> None:
     if "--precompact" in sys.argv:
         if has_apogee_docs(payload.get("cwd") or os.getcwd()):
             print(PRECOMPACT_INSTRUCTIONS)
+        return
+    if calls_unattended(payload):
+        mark_unattended(payload.get("session_id", "unknown"))
         return
     if "--tool" in sys.argv:
         text = tool_notice(payload)
@@ -254,7 +285,7 @@ def _run_self_test() -> None:
 
     def payload_for(transcript, cwd, **extra):
         sid = f"test-{uuid.uuid4()}"
-        markers.extend(MARKER.format(mode=m, sid=sid) for m in ("soft", "hard", "tool"))
+        markers.extend(MARKER.format(mode=m, sid=sid) for m in ("soft", "hard", "tool", "unattended"))
         return {"cwd": cwd, "transcript_path": transcript, "session_id": sid, **extra}
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -297,6 +328,17 @@ def _run_self_test() -> None:
             check("stop: handoff written after the notice -> lets it stop", stop_block(p), "")
             q = payload_for(big, tmp)
             check("stop: an older handoff does not count", "apogee:handoff" in stop_block(q), True)
+            check("unattended: skill call, typed command, anything else",
+                  [calls_unattended(x) for x in (
+                      {"tool_name": "Skill", "tool_input": {"skill": "apogee:unattended"}},
+                      {"prompt": "  /apogee:unattended"},
+                      {"tool_name": "Skill", "tool_input": {"skill": "apogee:handoff"}},
+                      {"prompt": "what does /apogee:unattended do?"})],
+                  [True, True, False, False])
+            u = payload_for(big, tmp)
+            mark_unattended(u["session_id"])
+            check("unattended session: no offer, no notice, no block",
+                  (nudge(u), tool_notice(u), stop_block(u)), ("", "", ""))
         finally:
             for m in markers:
                 try:
@@ -320,6 +362,15 @@ def _run_self_test() -> None:
             except OSError:
                 pass
         check("stop: block envelope", json.loads(out or "{}").get("decision"), "block")
+        skill_call = payload_for(big, tmp, tool_name="Skill", tool_input={"skill": "apogee:unattended"})
+        out = subprocess.run(hook + ["--tool"], input=json.dumps(skill_call), capture_output=True, text=True).stdout
+        check("tool hook on the skill call: marks the session, says nothing",
+              (out, unattended(skill_call["session_id"])), ("", True))
+        for m in markers:
+            try:
+                os.remove(m)
+            except OSError:
+                pass
 
     print("\n" + ("All tests passed." if ok else "SOME TESTS FAILED."))
     raise SystemExit(0 if ok else 1)

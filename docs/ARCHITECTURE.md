@@ -113,6 +113,9 @@ A `SubagentStart` hook gives the agents `RULES.md`. `update-docs` runs as a fork
   window − 100k a `PostToolUse` hook tells the agent mid-turn to finish the step and hand over,
   and a `Stop` hook blocks the end of a turn that has not, so the agent writes the handoff itself,
   with the whole conversation in view, and asks for `/clear`.
+- `/apogee:unattended` marks the session (the hooks see the Skill call or the typed command): the
+  three prompts go silent, auto-compaction runs, and the skill has the agent decide and log
+  instead of asking and leave a handoff as the report.
 - A compaction that happens anyway gets the same fields as instructions from a `PreCompact` hook.
 
 ## Tracker
