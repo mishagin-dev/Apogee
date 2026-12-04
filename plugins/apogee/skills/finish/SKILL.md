@@ -36,14 +36,19 @@ tree, a failing gate, open steps), STOP and surface it.
 1. **Survey.** Base = `gitflow.branch.develop`. `git log <base>..HEAD --oneline`,
    `git diff <base> --stat`, `git status`. No commits and a clean tree → offer
    `git flow <type> delete <slug>` instead of a finish. Diffs over ~200 lines or 10 files: summarise
-   through an `Explore` sub-agent rather than reading the whole diff here.
+   through an `apogee:scout` sub-agent (it runs on Haiku whatever the session model; built-in
+   `Explore` follows the session onto Opus or Fable) rather than reading the whole diff here.
 2. **Review loop.** Run `apogee:review-work <base>`: tests of the change, review of the whole
    branch, fixes committed on the branch, tests again. It stops the finish if its tests are still
    red after two repair rounds. Skip only if it already ran in this session and no code was
    committed after its last commit. Note the commit it ended on.
 3. **Docs.** Skip if `apogee:update-docs` already ran in this session after the last code commit.
-   Otherwise apply its "When to Skip" list; if the change is substantive, run
-   `apogee:update-docs <base>`. Then, when any doc under `docs/` declares `sources:` overlapping
+   Otherwise read its "When to Skip" list
+   (`${CLAUDE_PLUGIN_ROOT}/skills/update-docs/SKILL.md`, the section only: invoking the skill
+   starts its agent) and apply it here. If the change is substantive, run
+   `apogee:update-docs <base> <note>`, where `<note>` is one to three lines on the decisions taken
+   and the blockers left in this session: it runs as a separate agent on Sonnet that sees the diff
+   but not this conversation. Then, when any doc under `docs/` declares `sources:` overlapping
    the branch's changed files and was not itself touched on the branch, run
    `apogee:public-docs update`. `update-docs` edits local-only files (`docs/apogee/`, the root
    `CLAUDE.md`), so there is nothing to commit; only public-docs output under `docs/` (and a

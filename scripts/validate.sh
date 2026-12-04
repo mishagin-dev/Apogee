@@ -14,6 +14,8 @@
 #   7. Language policy — no unallowlisted Cyrillic in plugins/apogee/**, scripts/**,
 #                       setup.sh, sync.sh, install.sh, root CLAUDE.md (see
 #                       scripts/lang-check-allowlist.txt for known exceptions)
+#   7b. Frontmatter    — agents/*.md and skills/*/SKILL.md have name + description;
+#                       a pinned `model` comes with an `effort`
 #   8. Plugin validator — `claude plugin validate --strict` (skipped without the CLI)
 #   9. Backstop smoke  — tests/smoke-run-plan.sh against real br + git-flow sandboxes
 #                       (skipped without the binaries)
@@ -259,6 +261,48 @@ else
     echo "ok  no unallowlisted Cyrillic found"
 fi
 echo "Stage 7 done."
+
+# ---------------------------------------------------------------------------
+# Stage 7b: agent and skill frontmatter. Stage 8 is skipped in CI (no claude
+#           CLI), so this is CI's only frontmatter check. No PyYAML on the
+#           runner: top-level `key:` lines are enough for what is checked.
+#           An agent or skill pinned to a model must also pin its effort: a
+#           subagent on another model does not inherit the session's.
+# ---------------------------------------------------------------------------
+echo "=== Stage 7b: agent and skill frontmatter ==="
+stage7b_out="$(python3 - "${PLUGIN_ROOT}" <<'PYEOF'
+import glob, os, re, sys
+
+root = sys.argv[1]
+files = sorted(glob.glob(os.path.join(root, "agents", "*.md"))
+               + glob.glob(os.path.join(root, "skills", "*", "SKILL.md")))
+bad = 0
+for path in files:
+    rel = os.path.relpath(path, root)
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    if not m:
+        print(f"FAIL {rel}: no frontmatter block")
+        bad += 1
+        continue
+    keys = dict(re.findall(r"^([A-Za-z][\w-]*):[ \t]*(.*)$", m.group(1), re.M))
+    for need in ("name", "description"):
+        if need not in keys:
+            print(f"FAIL {rel}: missing '{need}'")
+            bad += 1
+    model = keys.get("model", "").strip().strip("\"'")
+    if model and model != "inherit" and "effort" not in keys:
+        print(f"FAIL {rel}: model '{model}' without 'effort'")
+        bad += 1
+print(f"checked {len(files)} files")
+sys.exit(1 if bad else 0)
+PYEOF
+)"
+stage7b_rc=$?
+[ -n "${stage7b_out}" ] && echo "${stage7b_out}"
+[ "${stage7b_rc}" -ne 0 ] && fail=1
+echo "Stage 7b done."
 
 # ---------------------------------------------------------------------------
 # Stage 8: official plugin validator (manifest, frontmatter, hook schema).

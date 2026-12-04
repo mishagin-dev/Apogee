@@ -33,8 +33,9 @@ Apogee/
 │   │   ├── br/    # br-capture-gate (plan -> epic), br-prime (agent guide)
 │   │   ├── git/   # enforce-git-flow-skill (the only Bash gate) + unfinished-branch-nudge, lib/
 │   │   └── core/  # security-scan (+ config/sensitive-patterns.json), cleanup, apogee-session-start
+│   ├── agents/    # scout (Haiku), worker (Sonnet), reviewer (Opus): fixed tiers, ADR 0010
 │   ├── skills/    # update-docs, review-work, second-opinion, public-docs, readme, symfony-cli-workflow,
-│   │              #   ai-clean-room, research, cleanup, br, git-commit, git-flow
+│   │              #   ai-clean-room, research, cleanup, lead, br, git-commit, git-flow
 │   │              #   + the entry points init, prime, plan-feature, start, finish, release, run-plan → /apogee:<name>
 │   │              #   (skills, not commands/: Claude Code merged the two formats; user-only ones set
 │   │              #   disable-model-invocation)
@@ -90,6 +91,17 @@ Nothing forces that order any more — the Stop gate that did was removed by ADR
 more releases being repaired than it spent catching mistakes. `/apogee:finish` runs review, docs
 and a clean-tree check before finishing a branch, which is where the check has teeth without
 being able to wedge a session. For unattended runs, `/apogee:run-plan` drives the whole loop itself.
+
+**Lead and solo** ([ADR 0010](decisions/0010-model-tiers.md)). The session model sets how the work
+inside a unit is done.
+
+- **Fable session: lead.** It splits a task into units and briefs `apogee:worker` (Sonnet) for
+  each one. It scouts with `apogee:scout` (Haiku) and verifies every diff itself before
+  committing.
+- **Any other model: solo.** The session writes the code and sends only searches to `scout`.
+- **`/apogee:lead`** forces the lead protocol on any model.
+
+A `SubagentStart` hook gives the agents `RULES.md`. `update-docs` runs as a forked Sonnet agent.
 
 ## Tracker
 

@@ -1,0 +1,84 @@
+# ADR 0010 — Model tiers: plugin agents, the mode set by the session model
+
+**Status:** Accepted · **Date:** 2026-12-04
+
+## Context
+
+Every session ran on one model, Opus, for everything from a grep to an architecture call. The
+most capable model, Fable, went unused, and the cheap tiers did nothing. The operator wanted two
+working modes to compare in real work, not a single cost knob:
+
+- **lead**: the main session plans, delegates to cheaper models, verifies, and writes little
+  code;
+- **solo**: the main session works itself.
+
+The existing `opusplan` alias (Opus in plan mode, Sonnet after) stopped behaving under auto mode
+and is no longer used.
+
+Outside options were weighed and rejected:
+
+- an Agent Teams plugin (every teammate is a full session, the opposite of the goal);
+- a swarm runner over external CLIs in worktrees (a platform, not a toolkit feature);
+- an agent catalog (every agent description costs context on every turn);
+- an LLM gateway (it routes requests without knowing the task).
+
+Claude Code already has what is needed: a plugin can ship agents with a fixed `model` and
+`effort`, and a skill can run as a forked subagent on another model.
+
+## Decision
+
+1. **Three plugin agents with fixed tiers.**
+   - `apogee:scout`: Haiku, search; no Edit/Write, its shell reads git only.
+   - `apogee:worker`: Sonnet, implements a self-contained brief, never touches git state.
+   - `apogee:reviewer`: Opus, review; no Edit/Write, changes nothing.
+
+   Each pins its `effort`, because a subagent on another model does not inherit the session's.
+   Validate stage 7b enforces the pairing. Tools are restricted with `disallowedTools` rather
+   than an allowlist, so read-only MCP servers such as Context7 stay available. Bash stays with
+   all three (scout needs `git diff`/`log`), so "changes nothing" and "never touches git state"
+   are instructions, not a sandbox; the PreToolUse hooks (the wall, the secret scan) still run
+   inside every subagent.
+
+2. **The session model sets the mode** (`RULES.md` "Delegation").
+   - On Fable, a task touching more than two files, or code plus tests, goes through the lead
+     protocol (`skills/lead`).
+   - On any other model the session works solo and delegates only search, to `scout`; it never
+     calls `worker`. This keeps the comparison clean.
+   - `/apogee:lead` forces the protocol on any model, so a Fable lead and an Opus lead can be
+     compared on the same task.
+   - The agent states `mode: lead|solo` at the start of a task, so a wrong mode is visible.
+
+   The rule lives in `RULES.md`, not in a SessionStart branch on the hook's `model` field: the
+   field is not always sent, and a `/model` switch mid-session would leave a hook-chosen mode
+   stale, while the model always knows its own name.
+
+3. **`model` is never passed** on an `Agent` call to an `apogee:*` agent. The per-invocation
+   parameter outranks the definition and would silently undo the tier.
+
+4. **Subagents get the rules.** A subagent does not see what SessionStart injected into the main
+   conversation. A `SubagentStart` hook (`apogee-session-start.py --subagent`) injects
+   `RULES.md` under the same `docs/apogee/` gate into the three agents and into
+   `general-purpose`, the type every `context: fork` skill such as `update-docs` runs as.
+   Without it a worker writes to `/tmp`, uses `sed -i`, and fails the rules audit, which would
+   be charged to the lead mode. The rules' Delegation section tells a subagent to skip it.
+
+5. **Only `update-docs` is forked.**
+   - `update-docs` runs as `context: fork` on Sonnet. It works from the diff and the docs, and
+     the caller passes the decisions and blockers in a short note. It no longer chains into
+     `public-docs update`, which commits; the finish runs that itself.
+   - `git-commit` stays inline: staging only the change's files, and the message's why, come
+     from the conversation a fork cannot see.
+   - `cleanup` stays inline: its choice step asks the user.
+
+6. **Built-in `Explore` is replaced by `scout`** in the finish. Under a Fable parent on a
+   subscription, Explore runs on Opus.
+
+## Consequences
+
+- Solo on Opus behaves as before, apart from scout searches and the forked `update-docs`.
+- Lead on Fable spends Fable on planning and verification, and Sonnet on the code. Verification
+  stays in the main session: a worker's `DONE` is a claim, and commits are the lead's alone.
+- To compare the modes, count usage across the parent transcript and its `subagents/*.jsonl`,
+  together with the lead's closing tally (which unit, which agent, first try or redone).
+- Parallel workers share one working tree, so they run in parallel only on disjoint file sets,
+  the same rule as Decompose.
