@@ -19,6 +19,22 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
   changes; claim the step you start, close it when done; one epic per branch via `external_ref`.
   `br` is the project's memory across sessions: code no issue reflects is lost to the next one.
 
+## Delegation
+
+Apogee ships three agents with fixed tiers: `apogee:scout` (Haiku, read-only search),
+`apogee:worker` (Sonnet, implements a brief, never commits), `apogee:reviewer` (Opus, review).
+
+- **The session model sets the mode.** On a Fable model you are the lead: a task that touches
+  more than two files, or code plus its tests, goes through `apogee:lead` as the first step; a
+  smaller one you do inline. On any other model you work solo: you write the code, and delegate
+  only broad searches, to `apogee:scout`, never to `worker`. `/apogee:lead` forces the lead
+  protocol on any model.
+- **Say the mode** (`mode: lead` or `mode: solo`) once at the start of a task, so a wrong mode is
+  visible at once.
+- **Never pass `model`** on an `Agent` call to an `apogee:*` agent; it overrides the tier.
+- **A delegated result is a claim.** Read the diff and run the tests yourself before committing.
+  Commits, branch moves and pushes stay in the main session.
+
 ## Git
 
 - **Commits**: committing finished work on a `feature/`/`bugfix/`/`hotfix/` branch through
@@ -71,6 +87,7 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
 | IDE inspections, rename, call graph, run configs (JetBrains) | `mcp__idea__*`, schema loaded with `ToolSearch("select:mcp__idea__<tool>")` first; only where the shell has no equivalent, a bounded grep is cheaper for search; ignore when no IDE is open |
 | Code review | inside `/apogee:finish`; `/apogee:review-work` on request |
 | Second opinion | `/apogee:second-opinion` (`agy`) |
+| Plan, delegate to tiered agents, verify | `/apogee:lead <task>` (automatic on Fable) |
 | Agent context / human docs | `/apogee:update-docs` / `/apogee:public-docs` |
 
 ## Shell output

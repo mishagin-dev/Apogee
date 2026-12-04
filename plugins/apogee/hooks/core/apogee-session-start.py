@@ -31,6 +31,11 @@ Four jobs:
    worktrees of the repo and its first-level submodules. When one is stale or holds no unpushed
    commit, or there are many, it injects one line pointing at `/apogee:cleanup`. Context only.
 
+With `--subagent` it serves the `SubagentStart` event for Apogee's own agents (`apogee:scout`,
+`worker`, `reviewer`; the matcher is in hooks.json): a subagent does not see what SessionStart
+injected into the main conversation, so it gets `RULES.md` here, under the same `docs/apogee/`
+gate. Nothing else runs in that mode.
+
 Fail-open: any parse/IO error exits 0 with no output, so session start is never blocked.
 """
 
@@ -55,6 +60,11 @@ RULES_FILES = ("SOUL.md", "RULES.md")
 RULES_PREAMBLE = (
     "Apogee toolkit rules, delivered by the apogee plugin at session start. The project's own "
     "CLAUDE.md overrides them wherever the two disagree."
+)
+SUBAGENT_PREAMBLE = (
+    "Apogee toolkit rules, delivered by the apogee plugin to this subagent. You work for the main "
+    "session: report to it, not to the user, and leave commits to it. The project's own CLAUDE.md "
+    "overrides these rules wherever the two disagree."
 )
 EXCLUDE_COMMENT = "# Apogee: AI tooling is local-only by decision (see exclude-list.txt in the plugin)"
 # Live worktrees at which the cleanup reminder fires even when none is merged yet.
@@ -204,16 +214,16 @@ def has_apogee_docs(start: str) -> bool:
         dir_ = parent
 
 
-def load_rules() -> str:
-    """SOUL.md + RULES.md from the plugin, preamble first; '' if neither can be read."""
+def load_rules(files=RULES_FILES, preamble=RULES_PREAMBLE) -> str:
+    """The rule files from the plugin, preamble first; '' if none can be read."""
     parts = []
-    for name in RULES_FILES:
+    for name in files:
         try:
             with open(os.path.join(RULES_DIR, name), encoding="utf-8") as f:
                 parts.append(f.read().strip())
         except OSError:
             continue
-    return (RULES_PREAMBLE + "\n\n" + "\n\n".join(parts)) if parts else ""
+    return (preamble + "\n\n" + "\n\n".join(parts)) if parts else ""
 
 
 def find_apogee_root(start: str) -> bool:
@@ -228,6 +238,24 @@ def find_apogee_root(start: str) -> bool:
         if parent == dir_:
             return False
         dir_ = parent
+
+
+def subagent_main() -> None:
+    """SubagentStart: RULES.md for an Apogee agent, gated like the session-start injection."""
+    raw = sys.stdin.read()
+    data = json.loads(raw) if raw.strip() else {}
+    cwd = data.get("cwd") or os.getcwd()
+    if not os.path.isdir(cwd) or not has_apogee_docs(cwd):
+        return
+    rules = load_rules(("RULES.md",), SUBAGENT_PREAMBLE)
+    if not rules:
+        return
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "SubagentStart",
+            "additionalContext": rules,
+        }
+    }))
 
 
 def main() -> None:
@@ -309,6 +337,10 @@ def _run_self_test() -> None:
     rules = load_rules()
     check("rules load (SOUL + RULES)", all(h in rules for h in ("how to be", "the rules")), True)
     check("rules carry the override preamble", rules.startswith(RULES_PREAMBLE), True)
+    sub_rules = load_rules(("RULES.md",), SUBAGENT_PREAMBLE)
+    check("subagent rules: RULES.md only, own preamble",
+          (sub_rules.startswith(SUBAGENT_PREAMBLE), "the rules" in sub_rules, "how to be" in sub_rules),
+          (True, True, False))
     with tempfile.TemporaryDirectory() as tmp:
         check("no docs/apogee -> no rules", has_apogee_docs(tmp), False)
         sub = os.path.join(tmp, "app", "submodule")
@@ -357,7 +389,7 @@ if __name__ == "__main__":
         _run_self_test()
     else:
         try:
-            main()
+            subagent_main() if "--subagent" in sys.argv else main()
         except Exception:
             # Fail-open: never block session start.
             pass
