@@ -49,10 +49,13 @@ unattended loop has no such backstop, which is exactly the test ADR 0005 uses fo
 |---|---|---|---|
 | `PostToolUse` / `ExitPlanMode` | `br/br-capture-gate.py` | Record the approved plan in `br` (epic + steps); in git-flow repos, hand execution to `/apogee:run-plan`. Silent when `tool_response` says the plan was not accepted | `.beads/` |
 | `UserPromptSubmit` | `git/unfinished-branch-nudge.py` | Reminder (≤3/session) that a `feature/`/`bugfix/` branch is still open — or already merged into develop and just needs `/apogee:finish` to delete it | git-flow config + an open branch |
-| `SessionStart` | `core/apogee-session-start.py` | Injects `rules/SOUL.md` + `rules/RULES.md` (every source: startup, resume, clear, compact, fork; ADR 0009); re-asserts the AI-tooling exclude list (`config/exclude-list.txt`) in `.git/info/exclude` for the repo root and each first-level submodule, silently; then, on `startup`/`clear`, a directive to run `/apogee:prime` in a managed project, and a one-line `/apogee:cleanup` reminder when linked worktrees are prunable, idle with every commit pushed or merged, or five or more (no `du`, no `status`, a 2 s budget) | `docs/apogee/` (here or in an ancestor) for the rules and excludes; `.beads/` + `docs/apogee/` for the directive; `docs/apogee/` at the repo root for the reminder |
-| `SubagentStart` (`apogee:scout\|worker\|reviewer`, `general-purpose`, which also runs `context: fork` skills) | `core/apogee-session-start.py --subagent` | `rules/RULES.md` under a subagent preamble (report to the main session, leave commits to it): a subagent does not see what SessionStart injected (ADR 0010) | `docs/apogee/` (here or in an ancestor) |
+| `SessionStart` | `core/apogee-session-start.py --rules N` (N = 0, 1, 2) | Injects `rules/SOUL.md` + `rules/RULES.md` (every source: startup, resume, clear, compact, fork; ADR 0009), cut at headings into parts of at most 9000 characters, one per command: Claude Code keeps only 10,000 characters of one hook's output in context and shows a 2 KB preview of the rest. The self-test fails when the rules need more parts than hooks.json runs | `docs/apogee/` (here or in an ancestor) |
+| `SessionStart` | `core/apogee-session-start.py` | Re-asserts the AI-tooling exclude list (`config/exclude-list.txt`) in `.git/info/exclude` for the repo root and each first-level submodule, silently; then, on `startup`/`clear`, a directive to run `/apogee:prime` in a managed project, a one-line `/apogee:cleanup` reminder when linked worktrees are prunable, idle with every commit pushed or merged, or five or more (no `du`, no `status`, a 2 s budget), and the handoff `docs/apogee/handoff.md` if one exists, with a warning when the branch or HEAD of the project root has moved since it was written; the file is then moved to `handoff.picked-up.md`, so one session picks it up | `docs/apogee/` (here or in an ancestor) for the excludes; `.beads/` + `docs/apogee/` for the directive; `docs/apogee/` at the repo root for the reminder |
+| `SubagentStart` (`apogee:scout\|worker\|reviewer`, `general-purpose`, which also runs `context: fork` skills) | `core/apogee-session-start.py --subagent --rules N` (N = 0, 1, 2) | `rules/RULES.md` in parts, as for SessionStart, under a subagent preamble (report to the main session, leave commits to it): a subagent does not see what SessionStart injected (ADR 0010) | `docs/apogee/` (here or in an ancestor) |
+| `UserPromptSubmit` | `core/handoff-nudge.py` | Once per session, when the last main-chain turn's context (input + cache tokens, read from the transcript tail) reaches `APOGEE_HANDOFF_TOKENS` (default 150000): offer `/apogee:handoff` and `/clear` at the next natural break | `docs/apogee/` (here or in an ancestor) |
+| `PreCompact` | `core/handoff-nudge.py --precompact` | Stdout as compaction instructions: shape the summary as a handoff (goal, state, decisions, dead ends, next step). Never blocks: a blocked automatic compaction leaves the context to overflow | `docs/apogee/` (here or in an ancestor) |
 | `SessionStart`, `PreCompact` | `br/br-prime.sh` | `br robot-docs guide --no-db`, so beads context survives compaction | `.beads/` |
-| `SessionEnd` | `core/cleanup-session.sh` | Removes the per-session nudge counter | — |
+| `SessionEnd` | `core/cleanup-session.sh` | Removes the per-session files in `/tmp`: the unfinished-branch nudge counter and the handoff-nudge marker | — |
 
 Retired context hooks: `idea/idea-nudge.py` (the JetBrains MCP server and JetBrains' own plugin
 describe their tools themselves; the one rule that mattered — load a schema with `ToolSearch`
@@ -63,6 +66,7 @@ first, use the tools only where the shell has no equivalent — is a line in `ru
 
 - **`.beads/`** → `br-capture-gate`, `br-prime`.
 - **git-flow config** → `enforce-git-flow-skill`, `unfinished-branch-nudge`.
+- **`docs/apogee/`** → the rules injection, `handoff-nudge`.
 - **`mcp__` tool call, `WebFetch`, `WebSearch`, `agy` via Bash** → `security-scan.sh`.
 
 A project is **Apogee-managed** when it has `.beads/` **and** `docs/apogee/` at the same root.
@@ -72,6 +76,7 @@ and `TOOL_LANG_OFF` were removed with the gates they disabled; nothing reads the
 
 ## Configuration
 
-None. `hooks/core/config/sensitive-patterns.json` is the scanner's pattern list; the former
+One variable: `APOGEE_HANDOFF_TOKENS` (default 150000) sets the context size at which
+`handoff-nudge` offers a handoff; set it in `~/.claude/settings.json` `env`. `hooks/core/config/sensitive-patterns.json` is the scanner's pattern list; the former
 `pipeline.json` is gone — `/apogee:run-plan` takes its cap from `$ARGUMENTS`; tests per epic are the ones covering its
 changes, run the way the project's `CLAUDE.md` Testing section describes.

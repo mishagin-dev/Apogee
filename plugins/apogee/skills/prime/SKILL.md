@@ -45,5 +45,8 @@ After reading, briefly confirm:
 - Whether `--deploy` was active (or note it was skipped if the user might want infra context)
 - Anything from the `docs/apogee/README.md` index that is relevant to the task (a domain note, the
   design system), so the user knows it was seen
+- A handoff from a previous session, if the session-start hook injected one (it then moves
+  `docs/apogee/handoff.md` to `handoff.picked-up.md`): its task and Next step, which become the
+  task unless the user gave another
 
 Then process the user's request: $ARGUMENTS

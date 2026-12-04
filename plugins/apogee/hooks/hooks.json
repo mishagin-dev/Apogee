@@ -26,14 +26,16 @@
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/git/unfinished-branch-nudge.py\"" }
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/git/unfinished-branch-nudge.py\"" },
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/handoff-nudge.py\"" }
         ]
       }
     ],
     "PreCompact": [
       {
         "hooks": [
-          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/br/br-prime.sh\"" }
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/br/br-prime.sh\"" },
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/handoff-nudge.py\" --precompact" }
         ]
       }
     ],
@@ -41,6 +43,9 @@
       {
         "hooks": [
           { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/apogee-session-start.py\"" },
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/apogee-session-start.py\" --rules 0" },
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/apogee-session-start.py\" --rules 1" },
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/apogee-session-start.py\" --rules 2" },
           { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/br/br-prime.sh\"" }
         ]
       }
@@ -49,7 +54,9 @@
       {
         "matcher": "^(apogee:(scout|worker|reviewer)|general-purpose)$",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/apogee-session-start.py\" --subagent" }
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/apogee-session-start.py\" --subagent --rules 0" },
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/apogee-session-start.py\" --subagent --rules 1" },
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/core/apogee-session-start.py\" --subagent --rules 2" }
         ]
       }
     ],
