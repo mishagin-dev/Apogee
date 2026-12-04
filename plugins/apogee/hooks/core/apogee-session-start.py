@@ -35,11 +35,18 @@ Four jobs:
    `startup` and `clear` this injects that file, with a warning when the branch or HEAD has moved
    since it was written. `/apogee:finish` deletes it when the task closes.
 
-With `--subagent` it serves the `SubagentStart` event for the agents that change files: Apogee's
-own (`apogee:scout`, `worker`, `reviewer`) and `general-purpose`, which also runs every
+**Rules in parts.** Claude Code keeps at most 10,000 characters of one hook's additionalContext
+in context; past that it saves the output to a file and shows a 2 KB preview. The limit is per
+hook command, so the rules go out as parts: `--rules N` prints part N, cut at section headings to
+at most RULES_PART_CHARS, and hooks.json runs one command per part. Jobs 1-4 run in the command
+without `--rules` and stay short. The self-test checks that hooks.json has a command for every
+part, so a rule file that grows fails `validate.sh` instead of going silently missing.
+
+With `--subagent --rules N` it serves the `SubagentStart` event for the agents that change files:
+Apogee's own (`apogee:scout`, `worker`, `reviewer`) and `general-purpose`, which also runs every
 `context: fork` skill such as `update-docs` (the matcher is in hooks.json). A subagent does not
-see what SessionStart injected into the main conversation, so it gets `RULES.md` here, under the
-same `docs/apogee/` gate. Nothing else runs in that mode.
+see what SessionStart injected into the main conversation, so it gets `RULES.md` here, in parts,
+under the same `docs/apogee/` gate. Nothing else runs in that mode.
 
 Fail-open: any parse/IO error exits 0 with no output, so session start is never blocked.
 """
@@ -78,8 +85,12 @@ LIVE_WORKTREE_THRESHOLD = 5
 IDLE_MINUTES = 120
 # Session start must stay fast; counting stops refining past this.
 SCAN_BUDGET_SECONDS = 2
-# A handoff is meant to be about 40 lines; anything past this is cut, not injected whole.
-HANDOFF_MAX_CHARS = 12000
+# A handoff is meant to be about 40 lines; past this it is cut so the output stays under the
+# 10,000-character hook limit together with the notices.
+HANDOFF_MAX_CHARS = 7000
+# One part of the rules per hook command, under Claude Code's 10,000-character hook limit.
+RULES_PART_CHARS = 9000
+HOOKS_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks.json")
 
 
 def _git(args, cwd, timeout=3):
@@ -293,6 +304,76 @@ def load_rules(files: tuple[str, ...] = RULES_FILES, preamble: str = RULES_PREAM
     return (preamble + "\n\n" + "\n\n".join(parts)) if parts else ""
 
 
+def split_parts(text: str, limit: int = RULES_PART_CHARS) -> list[str]:
+    """`text` cut into pieces of at most `limit` characters, at headings, else paragraphs."""
+    def chunks(body: str, sep: str) -> list[str]:
+        pieces = body.split(sep)
+        return [pieces[0]] + [sep.lstrip("\n") + p if sep.startswith("\n#") else p for p in pieces[1:]]
+
+    def fit(units: list[str], joiner: str) -> list[str]:
+        out, cur = [], ""
+        for unit in units:
+            cand = unit if not cur else cur + joiner + unit
+            if len(cand) <= limit:
+                cur = cand
+                continue
+            if cur:
+                out.append(cur)
+            cur = unit
+        if cur:
+            out.append(cur)
+        return out
+
+    sections = [x.strip("\n") for x in chunks(text, "\n## ") if x.strip()]
+    units = []
+    for sec in sections:
+        if len(sec) <= limit:
+            units.append(sec)
+            continue
+        for para in fit([p for p in sec.split("\n\n") if p.strip()], "\n\n"):
+            units.extend(para[i:i + limit] for i in range(0, len(para), limit))
+    return fit(units, "\n\n")
+
+
+def rule_parts(files: tuple[str, ...] = RULES_FILES, preamble: str = RULES_PREAMBLE) -> list[str]:
+    """The rules as parts that each fit one hook's output, labelled `part i of n`."""
+    rules = load_rules(files, preamble)
+    if not rules:
+        return []
+    budget = RULES_PART_CHARS - 200  # room for the label
+    parts = split_parts(rules, budget)
+    n = len(parts)
+    if n == 1:
+        return parts
+    return [f"[Apogee rules, part {i + 1} of {n}]\n\n{part}" for i, part in enumerate(parts)]
+
+
+def rules_main(index: int, subagent: bool) -> None:
+    """Print part `index` of the rules for SessionStart, or of RULES.md for SubagentStart."""
+    raw = sys.stdin.read()
+    data = json.loads(raw) if raw.strip() else {}
+    cwd = data.get("cwd") or os.getcwd()
+    if not os.path.isdir(cwd) or not has_apogee_docs(cwd):
+        return
+    parts = rule_parts(("RULES.md",), SUBAGENT_PREAMBLE) if subagent else rule_parts()
+    if index >= len(parts):
+        return
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "SubagentStart" if subagent else "SessionStart",
+            "additionalContext": parts[index],
+        }
+    }))
+
+
+def hook_part_commands(event: str) -> int:
+    """How many `--rules N` commands hooks.json runs for `event`."""
+    with open(HOOKS_JSON, encoding="utf-8") as f:
+        config = json.load(f)
+    return sum("--rules" in h.get("command", "")
+               for group in config["hooks"].get(event, []) for h in group.get("hooks", []))
+
+
 def find_apogee_root(start: str) -> bool:
     """True if `start` or any ancestor is a Apogee project root."""
     dir_ = os.path.abspath(start)
@@ -307,24 +388,6 @@ def find_apogee_root(start: str) -> bool:
         dir_ = parent
 
 
-def subagent_main() -> None:
-    """SubagentStart: RULES.md for an Apogee agent, gated like the session-start injection."""
-    raw = sys.stdin.read()
-    data = json.loads(raw) if raw.strip() else {}
-    cwd = data.get("cwd") or os.getcwd()
-    if not os.path.isdir(cwd) or not has_apogee_docs(cwd):
-        return
-    rules = load_rules(("RULES.md",), SUBAGENT_PREAMBLE)
-    if not rules:
-        return
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "SubagentStart",
-            "additionalContext": rules,
-        }
-    }))
-
-
 def main() -> None:
     raw = sys.stdin.read()
     data = json.loads(raw) if raw.strip() else {}
@@ -336,10 +399,6 @@ def main() -> None:
     maintain_excludes(cwd)
 
     context = []
-    if has_apogee_docs(cwd):
-        rules = load_rules()
-        if rules:
-            context.append(rules)
     if data.get("source", "") in ACTIVE_SOURCES:
         if find_apogee_root(cwd):
             context.append(PRIME_DIRECTIVE)
@@ -412,8 +471,8 @@ def _run_self_test() -> None:
           (sub_rules.startswith(SUBAGENT_PREAMBLE), "the rules" in sub_rules, "how to be" in sub_rules),
           (True, True, False))
 
-    def run_subagent(cwd):
-        """subagent_main on a fake SubagentStart payload; its stdout, parsed or None."""
+    def run_rules(cwd, index, subagent):
+        """rules_main on a fake payload; its stdout, parsed or None."""
         import contextlib
         import io
         out = io.StringIO()
@@ -421,18 +480,37 @@ def _run_self_test() -> None:
         sys.stdin = io.StringIO(json.dumps({"cwd": cwd, "agent_type": "apogee:worker"}))
         try:
             with contextlib.redirect_stdout(out):
-                subagent_main()
+                rules_main(index, subagent)
         finally:
             sys.stdin = saved
         return json.loads(out.getvalue()) if out.getvalue().strip() else None
 
     with tempfile.TemporaryDirectory() as tmp:
-        check("subagent hook: no docs/apogee -> silent", run_subagent(tmp), None)
+        check("subagent hook: no docs/apogee -> silent", run_rules(tmp, 0, True), None)
         os.makedirs(os.path.join(tmp, "docs", "apogee"))
-        payload = (run_subagent(tmp) or {}).get("hookSpecificOutput", {})
+        payload = (run_rules(tmp, 0, True) or {}).get("hookSpecificOutput", {})
         check("subagent hook: event name", payload.get("hookEventName"), "SubagentStart")
         check("subagent hook: injects the subagent rules",
-              payload.get("additionalContext", "").startswith(SUBAGENT_PREAMBLE), True)
+              SUBAGENT_PREAMBLE in payload.get("additionalContext", ""), True)
+        check("part past the last -> silent", run_rules(tmp, 99, False), None)
+
+    for event, files, preamble in (("SessionStart", RULES_FILES, RULES_PREAMBLE),
+                                   ("SubagentStart", ("RULES.md",), SUBAGENT_PREAMBLE)):
+        parts = rule_parts(files, preamble)
+        check(f"{event}: every part under the hook limit",
+              all(len(p) <= RULES_PART_CHARS for p in parts), True)
+        check(f"{event}: hooks.json runs a command for every part",
+              hook_part_commands(event) >= len(parts), True)
+        joined = "\n".join(parts)
+        check(f"{event}: no rule text lost",
+              all(line in joined for line in load_rules(files, preamble).splitlines() if line.strip()),
+              True)
+    sample = "# T\n\n" + "\n\n".join(f"## S{i}\n\n" + ("word " * 300) for i in range(6))
+    cut = split_parts(sample, 4000)
+    check("split: at headings, each under the limit",
+          (len(cut) > 1, all(len(c) <= 4000 for c in cut), all(c.lstrip().startswith(("#", "word")) for c in cut)),
+          (True, True, True))
+    check("split: an oversized paragraph is still cut", all(len(c) <= 100 for c in split_parts("x" * 450, 100)), True)
     with tempfile.TemporaryDirectory() as tmp:
         check("no docs/apogee -> no rules", has_apogee_docs(tmp), False)
         sub = os.path.join(tmp, "app", "submodule")
@@ -507,7 +585,10 @@ if __name__ == "__main__":
         _run_self_test()
     else:
         try:
-            subagent_main() if "--subagent" in sys.argv else main()
+            if "--rules" in sys.argv:
+                rules_main(int(sys.argv[sys.argv.index("--rules") + 1]), "--subagent" in sys.argv)
+            elif "--subagent" not in sys.argv:
+                main()
         except Exception:
             # Fail-open: never block session start.
             pass
