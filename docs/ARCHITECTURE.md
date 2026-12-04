@@ -107,7 +107,7 @@ A `SubagentStart` hook gives the agents `RULES.md`. `update-docs` runs as a fork
 - `/apogee:handoff` writes `docs/apogee/handoff.md`: goal, state, decisions, dead ends, next step.
 - The session-start hook injects that file on `startup` and `/clear`, and warns when the branch or
   HEAD has moved since it was written.
-- `/apogee:finish` deletes the file when the branch it names is closed.
+- The pickup moves the file to `handoff.picked-up.md`, so only one session resumes the task.
 - A `UserPromptSubmit` hook offers the handoff once, past `APOGEE_HANDOFF_TOKENS` of context. A
   hook cannot run a skill, so the agent proposes it and the user decides.
 - A compaction that happens anyway gets the same fields as instructions from a `PreCompact` hook.

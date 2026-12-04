@@ -60,13 +60,12 @@ head: <short sha>
    Leave out a section that would be empty. The user's note, if given, goes into the section it
    belongs to. Facts that will outlive the task (a project rule, a domain fact) go to their
    owner instead (`CLAUDE.md`, `docs/apogee/domain/`), and a lesson about working with the user
-   goes to memory; the handoff file is deleted when the task closes.
+   goes to memory; the handoff file is read by one session and then retired.
 3. **Commit nothing.** `docs/apogee/` is local-only. Uncommitted code stays as it is: committing
    half-done work only to hand it over is the user's call, so mention it instead.
 
 ## Report
 
 Two lines: the file written and its next step; then tell the user to run `/clear` (or open a new
-session in this directory). The session-start hook gives the next session the file and warns if
-the branch or HEAD has moved since. `/apogee:finish` deletes the file when it closes the branch it
-names.
+session in this directory). The session-start hook gives the next session the file, warns if the
+branch or HEAD has moved since, and moves it to `handoff.picked-up.md`, so it is picked up once.

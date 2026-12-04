@@ -53,7 +53,8 @@ def threshold() -> int:
 
 
 def context_tokens(transcript: str) -> int:
-    """Context size of the last main-chain assistant turn in the transcript; 0 if unknown."""
+    """Context size of the last main-chain assistant turn in the transcript; 0 if unknown or
+    compacted since."""
     try:
         with open(transcript, "rb") as f:
             f.seek(0, os.SEEK_END)
@@ -66,6 +67,8 @@ def context_tokens(transcript: str) -> int:
             entry = json.loads(line)
         except ValueError:
             continue
+        if entry.get("subtype") == "compact_boundary" or entry.get("isCompactSummary"):
+            return 0  # compacted since the last turn; its usage is not the context any more
         message = entry.get("message")
         if entry.get("type") != "assistant" or entry.get("isSidechain") or not isinstance(message, dict):
             continue
@@ -120,6 +123,7 @@ def _run_self_test() -> None:
     import uuid
 
     ok = True
+    os.environ.pop("APOGEE_HANDOFF_TOKENS", None)  # the user's own setting must not skew the test
 
     def check(label, got, want):
         nonlocal ok
@@ -140,6 +144,11 @@ def _run_self_test() -> None:
                                json.dumps({"type": "user", "message": "hi"}), "not json"]) + "\n")
         check("last main-chain turn, sidechains skipped", context_tokens(transcript), 160_000)
         check("missing transcript -> 0", context_tokens(os.path.join(tmp, "none")), 0)
+        compacted = os.path.join(tmp, "c.jsonl")
+        with open(compacted, "w") as f:
+            f.write("\n".join([turn(180_000), json.dumps({"type": "system", "subtype": "compact_boundary"}),
+                               json.dumps({"type": "user", "isCompactSummary": True})]) + "\n")
+        check("compacted after the last turn -> 0", context_tokens(compacted), 0)
 
         payload = {"cwd": tmp, "transcript_path": transcript, "session_id": f"test-{uuid.uuid4()}"}
         check("no docs/apogee -> silent", nudge(payload), "")
@@ -155,6 +164,14 @@ def _run_self_test() -> None:
         os.environ["APOGEE_HANDOFF_TOKENS"] = "200000"
         payload["session_id"] = f"test-{uuid.uuid4()}"
         check("under a raised threshold -> silent", nudge(payload), "")
+        import subprocess
+        precompact = [sys.executable, os.path.abspath(__file__), "--precompact"]
+        inside = subprocess.run(precompact, input=json.dumps({"cwd": tmp, "trigger": "auto"}),
+                                capture_output=True, text=True).stdout
+        outside = subprocess.run(precompact, input=json.dumps({"cwd": "/", "trigger": "auto"}),
+                                 capture_output=True, text=True).stdout
+        check("precompact: instructions inside docs/apogee, silent outside",
+              (inside.strip() == PRECOMPACT_INSTRUCTIONS, outside), (True, ""))
         os.environ["APOGEE_HANDOFF_TOKENS"] = "junk"
         check("bad threshold -> default", threshold(), DEFAULT_THRESHOLD)
 
