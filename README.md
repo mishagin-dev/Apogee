@@ -197,13 +197,19 @@ epics by default (`max-epics:` to change); run it again to continue.
 
 ## How it works
 
-Three layers with a hard boundary. The **plugin** (hooks and skills) is installed once and only
+Three layers with a hard boundary. The **plugin** (hooks, skills and agents) is installed once and only
 enabled per project, so an update reaches every project at once; it also carries Apogee's rules
 (`RULES.md`) and tone (`SOUL.md`), injected at the start of every session. The **content**
 (`CLAUDE.md`, `docs/apogee/`) is copied into each project and owned by it, local-only: `CLAUDE.md`
 holds only the project's facts, decisions and exceptions, overrides the plugin's rules, and is
 never rewritten by an update. Your **preferences**
 (language, model, effort) stay in your global Claude Code settings.
+
+The session model sets how work gets done. On Fable the agent leads: it splits a task into units,
+hands each to a `worker` agent (Sonnet), and checks every diff and runs the tests itself before
+committing. On any other model it works solo. Searches go to `scout` (Haiku) in both modes, and
+`reviewer` (Opus) does design and diff reviews. `/apogee:lead` turns on lead mode on any model, so
+you can compare the two modes on the same task.
 
 <details>
 <summary><b>The hooks: two that block, the rest inform</b></summary>
@@ -255,6 +261,7 @@ refreshes the ones whose sources changed.
 | `/apogee:start`, `/apogee:finish` | Open and close every unit of work (feature, bugfix, hotfix, research) |
 | `/apogee:release` | Prepare a release from `develop`; you run the finish |
 | `/apogee:run-plan` | Execute an approved `br` plan unattended, epic by epic |
+| `/apogee:lead` | Lead a task on any model: split it, delegate to `worker` agents, verify and commit yourself |
 | `/apogee:review-work` | The review loop `finish` runs: tests of the change, `/code-review` for bugs, a rules audit and an intent check, fixes, tests again |
 | `/apogee:update-docs`, `/apogee:public-docs` | Agent context and human docs, respectively |
 | `/apogee:second-opinion` | An independent model via `agy` for contested decisions |
