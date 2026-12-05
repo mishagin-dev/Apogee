@@ -47,7 +47,8 @@ release preparation and in CI.
 
 Run the tests that cover what the branch changed, with the targeted form the project's `CLAUDE.md`
 Testing section documents (HTML comments stripped); without one, the test files for the changed
-code via the project's runner.
+code via the project's runner. Run them through `apogee:test-runner` (the commands and the
+directory in the brief): it returns the verdict and the failures, not the whole output.
 
 - **Failures are findings**, ahead of everything the reviewers produce.
 - **Pre-existing failures** are not this branch's. When a test fails and checking is cheap, run the
@@ -118,7 +119,8 @@ for; otherwise it goes to the report for the user to decide.
 
 ## Step 4: Tests of the change (after)
 
-Only when step 3 changed code. Re-run the step 1 tests, plus tests for whatever the fixes touched.
+Only when step 3 changed code. Re-run the step 1 tests, plus tests for whatever the fixes touched,
+through `apogee:test-runner` again.
 
 - Green → done.
 - Red → repair and re-run, at most **two rounds**. Still red after the second → STOP: leave the

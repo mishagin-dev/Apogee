@@ -82,9 +82,10 @@ Commit the result through `apogee:git-commit`, on the work branch, as its own `d
 
 ## validate
 
-Apply [references/validation-rules.md](references/validation-rules.md): referenced symbols still
-exist, examples still match signatures, internal links resolve, `sources:` paths still exist,
-no stale "as of" claims. Report inline, grouped by severity; do not silently rewrite
+Spawn `apogee:fact-checker` with the docs to check and, as extra criteria,
+[references/validation-rules.md](references/validation-rules.md) pasted in: referenced symbols
+still exist, examples still match signatures, internal links resolve, `sources:` paths still
+exist, no stale "as of" claims. Report its findings grouped by severity; do not silently rewrite
 human-maintained prose.
 
 ## Key rules

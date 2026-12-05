@@ -62,7 +62,9 @@ claim it (`br update <id> --claim --actor "${BR_ACTOR:-assistant}"`) and log
    project's `CLAUDE.md`).
 2. **Findings.** Gather evidence and write each claim with its source: Context7 for library and
    API questions, WebSearch for the rest, the codebase itself for how things are now. Prefer
-   primary sources; date anything that changes over time.
+   primary sources; date anything that changes over time. External questions go to
+   `apogee:researcher`, one agent per independent sub-question, in parallel; its sourced claims
+   are copied into Findings, and the conclusion stays yours.
 3. **Options.** When there is a choice, the trade-offs of each, not a survey.
 4. **Draft the conclusion**, but do not write it into Conclusion yet.
 
