@@ -55,8 +55,8 @@ Framework tools exist only when the IDE has the matching plugin; a missing tool 
 The IDE can hide rarely used tools from the MCP list ("Router-only" mode in its MCP server
 settings); they stay callable through `execute_tool`. Their catalog, parameters and use cases
 are in [router-only.md](router-only.md); read it when the task is debugging (native or JVM),
-a database, coverage, structural search, Twig/forms/profiler, a custom inspection, dependency
-or interpreter facts, or a build through the IDE, and before calling any tool not named here.
+a database, coverage, structural search, Twig/forms/profiler, a custom inspection, or
+dependency or interpreter facts, and before calling any tool not named here.
 
 Command syntax:
 
