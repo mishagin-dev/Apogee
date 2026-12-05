@@ -82,3 +82,12 @@ Claude Code already has what is needed: a plugin can ship agents with a fixed `m
   together with the lead's closing tally (which unit, which agent, first try or redone).
 - Parallel workers share one working tree, so they run in parallel only on disjoint file sets,
   the same rule as Decompose.
+
+## Amendment (2026-12-05) — a fourth agent, `rules-auditor`
+
+`apogee:rules-auditor` (Sonnet, effort high, read-only) carries the rules-audit brief that
+`review-work` step 2b used to paste, together with all of RULES.md, into an `Explore` agent on
+every run. It is not a delegation tier: only `review-work` calls it, with the range and the test
+output. The SubagentStart matcher includes it, so it gets RULES.md like the other three; in a
+project without `docs/apogee/` the hook is silent and `review-work` pastes RULES.md instead. Agent
+bodies are written in XML sections (`role`, `context`, `rules`, `workflow`, `output_format`).

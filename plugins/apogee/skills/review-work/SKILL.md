@@ -81,8 +81,9 @@ on the same range, and say so in the report.
 ### 2b. Rules audit
 
 Spawn `apogee:rules-auditor` with the range (`<base>...HEAD`) and the step 1 test output. Its
-definition holds the categories and the report format, and the rules reach it at start; the
-brief needs nothing else. A prose branch passes "prose branch, no tests" as the test output.
+definition holds the categories and the report format, and the SubagentStart hook gives it
+RULES.md in a project with `docs/apogee/`. Without one, the hook stays silent: paste
+`${CLAUDE_PLUGIN_ROOT}/rules/RULES.md` into the brief. A prose branch passes "prose branch, no tests" as the test output.
 
 ### 2c. Intent verdict
 
