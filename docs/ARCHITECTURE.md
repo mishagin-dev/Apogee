@@ -33,7 +33,8 @@ Apogee/
 │   │   ├── br/    # br-capture-gate (plan -> epic), br-prime (agent guide)
 │   │   ├── git/   # enforce-git-flow-skill (the only Bash gate) + unfinished-branch-nudge, lib/
 │   │   └── core/  # security-scan (+ config/sensitive-patterns.json), cleanup, apogee-session-start
-│   ├── agents/    # scout (Haiku), worker (Sonnet), reviewer (Opus), rules-auditor (Sonnet; review-work)
+│   ├── agents/    # scout (Haiku), worker (Sonnet), reviewer (Opus) to delegate to; rules-auditor,
+│   │              #   test-runner, fact-checker, researcher called by skills
 │   ├── skills/    # update-docs, review-work, second-opinion, public-docs, readme, symfony-cli-workflow,
 │   │              #   ide-tools, ai-clean-room, research, cleanup, lead, handoff, unattended,
 │   │              #   br, git-commit, git-flow

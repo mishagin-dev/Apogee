@@ -261,15 +261,11 @@ Write the generated README to `README.md`.
 ### Step 5: Review Validation
 
 A README is prose, not code, so `/apogee:review-work` (built for code branches) is the wrong tool.
-Spawn **one** read-only agent (`subagent_type: "Explore"`), fresh, with the path to `README.md` and
-this brief, and nothing about what you intended:
+Spawn `apogee:fact-checker` with the path to `README.md` and nothing about what you intended. It
+checks the facts on its own; add this as the brief's extra criterion:
 
 ```
-Review README.md on two axes. Read-only.
-A. FACTS: verify every concrete claim (install steps, commands, flags, file paths, what a tool
-   touches, default behaviour, example output) against the repository's code and docs. Report
-   only claims that are false, misleading or unverifiable, with the file:line that shows it.
-B. QUALITY: flag real instances, quoting the sentence, of: flywheel echo (core value stated 3+
+QUALITY: flag real instances, quoting the sentence, of: flywheel echo (core value stated 3+
    times), framework-first lead, guru tone, jargon before its definition, trust info below the
    fold, no visible uninstall, the install command in 3+ places, theory before examples, claims
    without evidence, broken <details> formatting, broken relative links or anchors.
@@ -277,9 +273,10 @@ Each finding: [high|medium|low] <section>: <quote> — what is wrong — evidenc
 ```
 
 Judge the findings as `review-work` does, and reject what misread intent with one line each. A
-valid FACTS finding is fixed at once: a false claim never ships. Valid QUALITY findings go to the
+valid fact finding is fixed at once: a false claim never ships. Valid QUALITY findings go to the
 user through `AskUserQuestion`: fix them all, pick which, or ship as is. If the agent cannot run,
-fall back to `/apogee:second-opinion` (the `agy` CLI) with the same brief.
+fall back to `/apogee:second-opinion` (the `agy` CLI): ask it to verify every concrete claim in
+`README.md` against the code, plus the QUALITY brief above.
 
 ### Step 6: Apply Fixes
 

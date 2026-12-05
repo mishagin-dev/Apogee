@@ -23,6 +23,7 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
 
 Apogee ships three agents to delegate to, with fixed tiers: `apogee:scout` (Haiku, read-only search),
 `apogee:worker` (Sonnet, implements a brief, never commits), `apogee:reviewer` (Opus, review).
+Skills call four more themselves: `rules-auditor`, `test-runner`, `fact-checker`, `researcher`.
 This section is for the main session; a subagent follows its own brief and skips it.
 
 - **The session model sets the mode.** On a Fable model you are the lead: a task that touches

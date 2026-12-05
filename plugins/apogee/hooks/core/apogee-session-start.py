@@ -42,8 +42,8 @@ at most RULES_PART_CHARS, and hooks.json runs one command per part. Jobs 1-4 run
 without `--rules` and stay short. The self-test checks that hooks.json has a command for every
 part, so a rule file that grows fails `validate.sh` instead of going silently missing.
 
-With `--subagent --rules N` it serves the `SubagentStart` event for the agents that change files:
-Apogee's own (`apogee:scout`, `worker`, `reviewer`, `rules-auditor`) and `general-purpose`, which also runs every
+With `--subagent --rules N` it serves the `SubagentStart` event for the agents listed in the
+hooks.json matcher: Apogee's own (`apogee:*`) and `general-purpose`, which also runs every
 `context: fork` skill such as `update-docs` (the matcher is in hooks.json). A subagent does not
 see what SessionStart injected into the main conversation, so it gets `RULES.md` here, in parts,
 under the same `docs/apogee/` gate. Nothing else runs in that mode.

@@ -91,3 +91,13 @@ every run. It is not a delegation tier: only `review-work` calls it, with the ra
 output. The SubagentStart matcher includes it, so it gets RULES.md like the other three; in a
 project without `docs/apogee/` the hook is silent and `review-work` pastes RULES.md instead. Agent
 bodies are written in XML sections (`role`, `context`, `rules`, `workflow`, `output_format`).
+
+## Amendment (2026-12-05) — skill-called agents
+
+Three more agents follow the `rules-auditor` pattern: a brief or a noisy job a skill used to
+carry inline moves into a fixed definition. `test-runner` (Haiku) runs the tests of a change and
+returns only the failures (`review-work`, `lead`); `fact-checker` (Sonnet) checks a human-facing
+document against the code (`readme`, `public-docs validate`); `researcher` (Sonnet) gathers
+sourced, dated evidence on one external question without concluding (`research`,
+`plan-feature`). None is a delegation tier, all are read-only, and all are in the SubagentStart
+matcher.
