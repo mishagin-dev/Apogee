@@ -27,7 +27,7 @@ branding. Answer each item with where the evidence is.
       notices included.
 
 ## Research hygiene
-- [ ] Research directory is git-ignored and not shipped; no screenshots in the repository history.
+- [ ] Research directory is local-only (kept out of git) and not shipped; no screenshots in the repository history.
 - [ ] Scope note exists with the reference version, its license/ToS snapshot, and the statement
       that no reference code was in reach.
 
