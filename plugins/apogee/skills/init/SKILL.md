@@ -82,8 +82,10 @@ spots. Then exit Plan Mode with the synthesized plan.
 
 ## Phase 3 — Execute (after approval)
 
-**Root docs + CLAUDE.md.** Follow the `/apogee:update-docs` skill's initial-creation path (its
-"Create Missing Files" step) to populate the core docs and fill the root `CLAUDE.md`'s project
+**Root docs + CLAUDE.md.** Read the `/apogee:update-docs` skill's "Create Missing Files" section
+(`${CLAUDE_PLUGIN_ROOT}/skills/update-docs/SKILL.md`, the section only: invoking the skill starts
+a separate agent that has not seen this research or the approved plan) and apply it here to
+populate the core docs and fill the root `CLAUDE.md`'s project
 sections from the actual codebase (project facts only, see "What goes into CLAUDE.md"). **A core doc is MISSING when it does not exist OR still carries the `apogee:scaffold-stub`
 sentinel** (`setup.sh` scaffolds these template stubs — placeholders, not real docs). Treat a stub as
 create-from-scratch: replace its entire content with researched project context and drop the sentinel;

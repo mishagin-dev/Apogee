@@ -10,8 +10,6 @@ user-invocable: true
 **public** documentation: what a user or contributor reads under `docs/` (or wherever the project
 keeps it). They serve different readers and never overlap.
 
-**YOU MUST EXECUTE THIS WORKFLOW. Do not just describe it.**
-
 ## The contract: `sources:` frontmatter
 
 Every doc this skill writes declares what it documents:
@@ -25,16 +23,16 @@ last_updated: 2026-10-20
 ```
 
 `sources` is a list of paths or directory prefixes relative to the repo root. It is what makes
-`update` deterministic: a doc is stale when a file under one of its sources changed after
-`last_updated`. A doc without `sources` is human-maintained and only validated, never rewritten.
+`update` deterministic: a doc is stale when a file under one of its sources is in the change
+set `update` computes. A doc without `sources` is human-maintained and only validated, never rewritten.
 
 ## Modes
 
 ```
-/apogee:public-docs                 # discover gaps, then gen for each, then validate
+/apogee:public-docs                 # discover, then ask which gaps to gen; validate
 /apogee:public-docs discover        # list the undocumented public surface, write nothing
 /apogee:public-docs gen <feature>   # write one reference doc
-/apogee:public-docs update          # refresh the docs whose sources changed (the work-loop hook)
+/apogee:public-docs update [<base>] # refresh the docs whose sources changed (the work-loop hook)
 /apogee:public-docs validate        # check existing docs against the code
 ```
 
@@ -50,7 +48,10 @@ language (`apogee:ide-tools`); otherwise read the entry files and the tests.
 Skip private helpers and internal-only code.
 
 Report what lacks a doc, grouped by module, with a one-line value judgment each (a public module
-users call directly outranks a utility). In `discover` mode, stop here.
+users call directly outranks a utility). In `discover` mode, stop here. With no mode, ask the
+user which gaps to `gen` (`AskUserQuestion`, several at once) before writing any doc, and commit
+what was written through `apogee:git-commit` as a `docs:` commit, on a work branch
+(`/apogee:start` first when on `develop`).
 
 ## gen <feature>
 
@@ -65,7 +66,8 @@ The architecture overview is an ordinary doc: `docs/architecture.md` with `sourc
 
 ## update (the work-loop mode)
 
-1. Base: in a git-flow repo the `gitflow.branch.develop` branch, else `main`; the changed set is
+1. Base: the argument (`update <base>`, passed by `/apogee:finish`: `main` on a hotfix); else
+   in a git-flow repo the `gitflow.branch.develop` branch, else `main`; the changed set is
    `git diff --name-only <base>...HEAD` plus the working tree (`git diff --name-only HEAD`).
 2. Collect every `*.md` under the docs location with a `sources:` list. None → say "no public
    docs declare sources; nothing to update" in one line and stop. This is the common case in a

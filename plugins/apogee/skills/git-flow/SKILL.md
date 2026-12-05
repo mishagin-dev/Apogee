@@ -1,6 +1,6 @@
 ---
 name: git-flow
-description: 'Drive the installed git flow binary (AVH Edition) for Git Flow branching: init a repo, start/finish/publish feature and bugfix branches, cut and finish a release with tag and back-merge, ship a hotfix, or open a support branch. Use when asked to run git flow, start or finish a feature/release/hotfix, cut a release, tag a version, or initialize Git Flow. Applies only inside a git repository.'
+description: "Command reference for the installed git flow binary (AVH Edition): init, start/finish/publish of feature and bugfix branches, and the release and hotfix commands that /apogee:start, /apogee:finish and /apogee:release run. Read it when one of those skills or the user needs a raw git flow command; units of work open and close through start and finish, releases through /apogee:release."
 ---
 
 # Git Flow Skill

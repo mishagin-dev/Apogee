@@ -1,6 +1,6 @@
 ---
 name: second-opinion
-description: Get an independent second opinion from another AI model via the locally installed `agy` CLI (antigravity-cli; defaults to a Gemini Pro model, can route to Gemini/GPT/Claude). Use in Plan Mode for large or critical tasks, when stuck on a debugging dead end, when weighing architecture trade-offs, for subtle edge cases in code review, or whenever an independent perspective would add value. Also use whenever the user explicitly asks for a "second opinion", "ask agy", "another perspective", "cross-check this", or "вторая точка зрения", even if they don't name the tool.
+description: "Independent second opinion from another model family through the local `agy` CLI; it can read the whole project, so it is used only when the user asks for one (\"second opinion\", \"ask agy\", \"cross-check this\", \"вторая точка зрения\"), or when a skill calls it (research, plan-feature, readme, init)."
 ---
 
 # Second Opinion via agy
@@ -114,7 +114,7 @@ plan under `~/.gemini/antigravity-cli/brain/` and stops for approval instead.
 - `run_in_background` (`agy -p` never flushes its output when backgrounded)
 
 Set a **600-second timeout** on the Bash tool call (`agy` may need time to read files and reason;
-its own `--print-timeout` is 5m).
+its own `--print-timeout` defaults to 0, waiting for the turn to finish).
 
 ### Step 2b: Multi-Turn Discussion (Autonomous)
 
@@ -163,8 +163,8 @@ the synthesis, not just the raw second opinion.
 
 **If `agy` is unavailable** (hangs past the timeout, returns nothing, errors, or isn't installed):
 report that plainly and continue with your own analysis. Do NOT silently fall back to a weaker
-model; a weak second opinion isn't worth the false confidence it creates. You may retry once with
-a faster Pro-tier model from `agy models`. Tell the user which path you took.
+model; a weak second opinion isn't worth the false confidence it creates. Tell the user the opinion
+was unavailable and why.
 
 ## Important Rules
 
