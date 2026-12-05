@@ -216,7 +216,8 @@ The top-level JSON type differs by command — mismatching it throws `'list' obj
 
 | Command | `--json` returns |
 |---------|------------------|
-| `br list` / `br ready` / `br blocked` | **object**: `{"issues": [...], "total": N, ...}` → read `.issues` / `.total` |
+| `br list` | **object**: `{"issues": [...], "total": N, ...}` → read `.issues` / `.total` |
+| `br ready` / `br blocked` | **array** `[ {...}, ... ]` → iterate `.[]` |
 | `br update` / `br show` / `br close` / `br create` | **array** `[ {...} ]` (these accept multiple ids) → take `[0]` |
 
 Normalize before reading fields: `d = d[0] if isinstance(d, list) else d.get("issues", [d])[0]`.
