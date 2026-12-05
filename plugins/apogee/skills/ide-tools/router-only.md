@@ -21,7 +21,6 @@ Typical flow: set breakpoints → start session → wait for pause → stack →
 | `xdebug_get_frame_values` | `sessionId`, `frameIndex`, `depth` | Locals and arguments |
 | `xdebug_get_value_by_path` | `path*` (array), `sessionId`, `frameIndex`, `depth` | Drill into a nested value |
 | `xdebug_evaluate_expression` | `expression*`, `sessionId`, `frameIndex` | Evaluate in the frame |
-| `xdebug_set_variable` | `path*`, `newValue*`, `sessionId`, `frameIndex` | Change state — only when the user asked to test a hypothesis |
 | `xdebug_get_process_output` | `sessionId`, `startLine`, `maxLines` | stdout/stderr of the debuggee |
 | `xdebug_list_breakpoints` | `filePath`, `sessionId` | Current breakpoints |
 | `xdebug_remove_breakpoints` | `breakpoints*`: array of `{owner*, breakpointId?, filePath?, line?}`; `[{"owner":"agent"}]` removes all of yours | Clean up after yourself; never remove `owner: user` |
@@ -74,7 +73,6 @@ Coverage needs a coverage driver for the language (for PHP: Xdebug or PCOV).
 | `get_composer_dependencies` | `nameFilter` | Installed Composer packages and versions |
 | `get_php_project_config` | — | PHP language level, interpreter, extensions |
 | `get_file_problems` | `filePath*`, `errorsOnly` | One file (prefer direct `lint_files`) |
-| `build_project` | `rebuild`, `filesToRebuild` | IDE build errors; the project's own build stays the gate |
 | `get_project_modules`, `get_project_dependencies`, `get_all_open_file_paths` | — | What the IDE sees; what the user has open |
 
 ## Symfony: Twig, forms, profiler (when the project uses them)
@@ -130,6 +128,9 @@ These change state the user owns. Call them only when the user asked for exactly
 | `convert_java_to_kotlin` | `file_paths*`, `fix_external_usages` | Rewrites and renames files in place |
 | `get_changelists`, `create_changelist`, `move_changes_to_changelist`, `set_active_changelist`, `delete_changelist` | — / `name*` / `files*`, `changeListName*` | The user's own grouping of uncommitted changes in the IDE |
 | `air_set_session_title` | `title*` | Session metadata in the IDE's agent chat; harmless, but not the agent's to decide |
+| `build_project` | `rebuild`, `filesToRebuild` | Builds through the IDE; the project's own build command is the gate |
+| `xdebug_set_variable` | `path*`, `newValue*`, `sessionId`, `frameIndex` | Changes the debuggee's state, to test a hypothesis the user named |
+| `open_file_in_editor` | `filePath*` | Moves the user's editor |
 
 ## Never
 

@@ -19,10 +19,13 @@ The IDE can reach a session in two ways. Both serve the same tools from the same
 | `jetbrains_air_ide` | Injected by the IDE's own agent chat (Air) into the session it launches; private to that session and authenticated by the IDE | Bound to the project the chat was opened in; its tools may have no `projectPath` parameter |
 | A global entry, usually named after the IDE (e.g. `idea`) | The user's MCP config, pointing at the IDE's built-in MCP server; reachable from any session while the IDE runs | Serves every project open in the IDE: pass `projectPath` on every call |
 
-Pick the server by its tools, not by its name: a JetBrains server offers `search_symbol`,
-`get_symbol_info` and `execute_tool`. Prefer `jetbrains_air_ide` when it is present; otherwise
-use the global one with `projectPath` = the root of the project open in the IDE (file paths in
-arguments are relative to it).
+A JetBrains server offers `search_symbol`, `get_symbol_info` and `execute_tool`. When several
+are connected, use the first present:
+
+1. `jetbrains_air_ide`;
+2. `idea`, with `projectPath` = the root of the project open in the IDE (file paths in
+   arguments are relative to it);
+3. any other server with those tools (another JetBrains IDE), the same way as `idea`.
 
 Load a tool's schema with `ToolSearch` before its first call.
 
@@ -44,7 +47,6 @@ built-in tools. Never start the IDE or edit its configuration yourself.
 | Where a service is defined and wired (Symfony) | `locate_symfony_service` | Service id or class name |
 | ORM entities and their fields (Doctrine) | `list_doctrine_entities`, `list_doctrine_entity_fields` | Check columns against the migrations |
 | Run one test / run point | `get_run_configurations` → `execute_run_configuration` | A quick check; the project's own test command stays the gate |
-| Show the user a place in code | `open_file_in_editor` | Only when the user asks to see it |
 
 Framework tools exist only when the IDE has the matching plugin; a missing tool is not an error.
 
@@ -53,8 +55,8 @@ Framework tools exist only when the IDE has the matching plugin; a missing tool 
 The IDE can hide rarely used tools from the MCP list ("Router-only" mode in its MCP server
 settings); they stay callable through `execute_tool`. Their catalog, parameters and use cases
 are in [router-only.md](router-only.md); read it when the task is debugging (native or JVM),
-a database, coverage, structural search, Twig/forms/profiler, a custom inspection, dependency
-or interpreter facts, or a build through the IDE, and before calling any tool not named here.
+a database, coverage, structural search, Twig/forms/profiler, a custom inspection, or
+dependency or interpreter facts, and before calling any tool not named here.
 
 Command syntax:
 
