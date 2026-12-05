@@ -35,7 +35,8 @@ Apogee/
 │   │   └── core/  # security-scan (+ config/sensitive-patterns.json), cleanup, apogee-session-start
 │   ├── agents/    # scout (Haiku), worker (Sonnet), reviewer (Opus): fixed tiers, ADR 0010
 │   ├── skills/    # update-docs, review-work, second-opinion, public-docs, readme, symfony-cli-workflow,
-│   │              #   ai-clean-room, research, cleanup, lead, br, git-commit, git-flow
+│   │              #   ide-tools, ai-clean-room, research, cleanup, lead, handoff, unattended,
+│   │              #   br, git-commit, git-flow
 │   │              #   + the entry points init, prime, plan-feature, start, finish, release, run-plan → /apogee:<name>
 │   │              #   (skills, not commands/: Claude Code merged the two formats; user-only ones set
 │   │              #   disable-model-invocation)

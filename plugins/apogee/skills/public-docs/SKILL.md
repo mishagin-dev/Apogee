@@ -45,8 +45,8 @@ keeps docs elsewhere (`documentation/`, a site under `website/`), match that loc
 
 Read the project, don't grep for it. Identify entry points and the public surface in the
 project's own terms: exported symbols, HTTP routes, CLI commands, public classes. Where a
-JetBrains IDE is open, `mcp__idea__search_symbol` (load its schema with `ToolSearch` first)
-gives the symbol list for an indexed language; otherwise read the entry files and the tests.
+JetBrains IDE server is connected, its `search_symbol` gives the symbol list for an indexed
+language (`apogee:ide-tools`); otherwise read the entry files and the tests.
 Skip private helpers and internal-only code.
 
 Report what lacks a doc, grouped by module, with a one-line value judgment each (a public module
