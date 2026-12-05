@@ -38,4 +38,4 @@ ask for the commands this work needs, say so now. Then carry on without question
 
 Write the final morning report with `apogee:handoff`: what was done (branches, commits, merged or not),
 each decision taken without the user and why, what was set aside and why, what is blocked, and the
-next step. The first session after the user is back picks it up. End with a one-line summary.
+next step. The first session in the same checkout after the user is back picks it up. End with a one-line summary.

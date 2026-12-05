@@ -259,16 +259,22 @@ def handoff_key(cwd: str, root: str) -> tuple[str, str]:
     """(key, checkout) for the session's handoff file. The key is the checkout, not the branch:
     a checkout holds one branch at a time, parallel sessions on different branches work in
     different worktrees, and a task that moves between branches (a finish, an unattended run)
-    stays in its checkout. `main` is the project's main checkout, and also a submodule or a
-    nested repository inside it; a linked worktree of the project is keyed by its directory name.
+    stays in its checkout. From a submodule the checkout is the superproject around it, so a
+    session in a zone's submodule belongs to that zone. `main` is the project's main checkout
+    (and a nested repository inside it); a linked worktree of the project is keyed by its
+    directory name, so a worktree must not be named `main`.
     """
+    top = _git(["rev-parse", "--show-toplevel"], cwd)
+    while top:
+        outer = _git(["rev-parse", "--show-superproject-working-tree"], top)
+        if not outer:
+            break
+        top = outer
+
     def common(d):
         return _git(["rev-parse", "--path-format=absolute", "--git-common-dir"], d)
-    mine = common(cwd)
-    if mine and mine == common(root):
-        top = _git(["rev-parse", "--show-toplevel"], cwd)
-        if top and os.path.realpath(top) != os.path.realpath(root):
-            return os.path.basename(top), top
+    if top and os.path.realpath(top) != os.path.realpath(root) and common(top) == common(root):
+        return os.path.basename(top), top
     return "main", root
 
 
@@ -299,6 +305,9 @@ def handoff_context(cwd: str) -> str:
         path = legacy
     waiting = [k for k in waiting if k != key]
     out = []
+    if path != legacy and key == "main" and os.path.isfile(legacy):
+        out += [f"An older handoff also waits in {legacy}: read it and ask the user whether it "
+                "still applies.", ""]
     text = ""
     picked = path[:-len(".md")] + ".picked-up.md"
     try:
@@ -657,11 +666,29 @@ def _run_self_test() -> None:
               ("# Handoff: main" in mine, "# Handoff: z" in mine, "(z;" in mine), (True, False, True))
         check("handoff: other checkout left in place", sorted(os.listdir(folder)),
               ["main.picked-up.md", "z.md"])
-        check("handoff: the worktree takes its own file", "# Handoff: z" in handoff_context(zone), True)
+        with open(os.path.join(folder, "z.md"), "w", encoding="utf-8") as f:
+            f.write("---\nbranch: develop\n---\n\n# Handoff: z\n")
+        zoned = handoff_context(zone)
+        check("handoff: the worktree takes its own file, git state from the worktree",
+              ("# Handoff: z" in zoned, "this session is on feature/z" in zoned), (True, True))
         write_handoff()
         check("handoff: a legacy file belongs to the main checkout",
               ("# Handoff" in handoff_context(zone), "(main;" in handoff_context(zone)), (False, True))
         check("handoff: the main checkout takes the legacy file", "# Handoff: x" in handoff_context(sub), True)
+        write_handoff()
+        write_key("main")
+        both = handoff_context(sub)
+        check("handoff: own file first, the legacy one named", ("# Handoff: main" in both,
+              "An older handoff also waits" in both), (True, True))
+        os.remove(os.path.join(docs, "handoff.md"))
+        inner = os.path.join(tmp, "lib")
+        subprocess.run(["git", "init", "-q", "-b", "main", inner], check=True, capture_output=True, env=env)
+        subprocess.run(["git", "-C", inner, "commit", "-q", "--allow-empty", "-m", "l0"],
+                       check=True, capture_output=True, env=env)
+        subprocess.run(["git", "-C", zone, "-c", "protocol.file.allow=always", "submodule", "add",
+                        "-q", inner, "lib"], check=True, capture_output=True, env=env)
+        check("handoff: a submodule inside a zone belongs to the zone",
+              handoff_key(os.path.join(zone, "lib"), tmp)[0], "z")
         with open(os.path.join(folder, "main.md"), "wb") as f:
             f.write(b"# Handoff: \xff broken\n")
         check("handoff: invalid UTF-8 does not raise", "broken" in handoff_context(sub), True)
