@@ -106,12 +106,13 @@ inside a unit is done.
 A `SubagentStart` hook gives the agents `RULES.md`. `update-docs` runs as a forked Sonnet agent.
 
 **Session handoff.** A task can move to a fresh session instead of a compacted one.
-- `/apogee:handoff` writes `docs/apogee/handoffs/<checkout>.md` (`main`, or a worktree's
-  directory name): goal, state, decisions, dead ends, next step. One file per checkout, so
-  parallel sessions in separate worktrees do not take each other's.
-- The session-start hook injects the file for the session's checkout on `startup` and `/clear`,
-  warns when the branch or HEAD has moved since, and names the handoffs waiting in other checkouts.
-- The pickup moves the file to `<checkout>.picked-up.md`, so only one session resumes the task.
+- `/apogee:handoff [name]` writes `docs/apogee/handoffs/<YYYY-MM-DD-HHMM>-<name>.md`: goal,
+  state, decisions, dead ends, next step. Most sessions share the main checkout, so the file is
+  keyed by name and time, not by checkout; the name defaults to a slug of the task.
+- On `startup` and `/clear` the session-start hook injects a single waiting handoff and warns
+  when the checkout, branch or HEAD differs since; several waiting are listed for the user to pick.
+- The pickup moves the file to `<stem>.picked-up.md`, so only one session resumes the task;
+  picked-up files older than a week are deleted at session start.
 - When to hand over is the user's call: no hook watches the context size.
 - `/apogee:unattended` sets the rules for work without the user (decide and log instead of asking,
   set aside what is hard to undo) and ends with a handoff as the report.
