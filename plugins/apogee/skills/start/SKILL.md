@@ -44,18 +44,26 @@ Skip for `research`.
    `git config --get-regexp '^gitflow\.branch\.'`. Not git-flow → offer to initialise it (the
    `apogee:git-flow` skill's "Detect first": `main` + `develop`) and stop until the user agrees; never hand-roll `git checkout -b`.
 2. **Where am I.** `git branch --show-current`.
-   - On `develop` or the production branch: fine; uncommitted changes (staged or not) travel to
-     the new branch, which is exactly the fix for "I edited on develop by mistake".
+   - On `develop` or the production branch: fine; for feature/bugfix, uncommitted changes
+     (staged or not) travel to the new branch, which is exactly the fix for "I edited on develop
+     by mistake". A hotfix start needs a clean tree (git-flow refuses otherwise): commit or stash
+     first.
    - On another work branch **with** uncommitted changes: STOP. Those changes belong to that
      branch; commit them there (`apogee:git-commit`) or stash them deliberately first.
    - On another work branch with a clean tree: proceed.
 3. **Open work.** `git branch --list 'feature/*' 'bugfix/*' 'hotfix/*'`. Any open → list them in the
    report. Parallel feature/bugfix branches are fine when their file sets are disjoint (RULES.md "Decompose"). A second
    open **hotfix** → STOP: git-flow allows one at a time; finish the open one first.
-4. **Fresh base.** If a remote exists: `git fetch origin`, then fast-forward the base branch
-   (`develop` for feature/bugfix, the production branch for hotfix) when it is checked out and
-   behind: `git merge --ff-only origin/<base>`. A diverged base is left alone and reported; never
-   rebase or reset here.
+4. **Fresh base.** If a remote exists, bring the base (`develop` for feature/bugfix, the production
+   branch for hotfix) level with `origin`: git-flow refuses to start from a base that is behind.
+   - Base not checked out: `git fetch origin <base>:<base>` (fast-forward only).
+   - `develop` checked out: `git fetch origin`, then `git merge --ff-only origin/develop`.
+   - Production branch checked out: switch to `develop` first (`git switch develop`), then
+     `git fetch origin <prod>:<prod>`; a merge while the production branch is checked out is
+     refused by the wall.
+
+   A diverged base (the fetch or merge refuses) is left alone and reported; never rebase or
+   reset here.
 
 ---
 

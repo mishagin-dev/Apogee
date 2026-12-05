@@ -110,19 +110,19 @@ never use it outside an actual run.
 
 Repeat until termination (see below). Each iteration:
 
-1. **Pick the next epic.** `br ready --json` filtered to `type == epic` (check whether `br ready`
-   takes a native `--type` filter; otherwise filter the JSON client-side). Prefer `br scheduler
-   --json` if its ranking usefully covers epics, not just leaf issues — verify this before relying
-   on it as the default; fall back to `br ready`'s own ordering otherwise. No ready epic → the loop
-   is done (success termination).
+1. **Pick the next epic.** `br ready -t epic --json` (an array, in br's own ordering). No ready
+   epic → the loop is done (success termination).
 
 2. **Open or resume the epic.** If the epic's `external_ref` is set and that branch exists
-   locally, check it out. Otherwise run `/apogee:start <feature|bugfix> <epic-slug> epic: <epicId>`
+   locally, check it out. If the branch is gone but `develop` already holds its merge
+   (`git log develop --merges --oneline --grep "<branch>"`), a previous finish stopped after the
+   merge: run only its tail (push `develop` if a remote exists, `br epic close-eligible`, the log
+   line) and go to step 5. Otherwise run `/apogee:start <feature|bugfix> <epic-slug> epic: <epicId>`
    (`bugfix` for a bug-labeled epic). It opens the branch off a fresh `develop`, links the epic,
    publishes the branch and logs the comment; the loop adds nothing on top.
 
 3. **Drain the epic's steps.** Loop:
-   - `br ready --json` filtered to `parent == epicId`. None left → break to step 4.
+   - `br ready --parent <epicId> --json`. None left → break to step 4.
    - `br update <stepId> --claim --actor "${BR_ACTOR:-assistant}"`.
    - Implement the step (normal Edit/Write flow; keeping the step `in_progress` and the branch
      linked to its epic is discipline, and the finish-time DENY is what catches it if it slips).
@@ -143,7 +143,8 @@ Repeat until termination (see below). Each iteration:
      refuses, and the loop halts with that reason surfaced.
    - Any stop inside `finish` (dirty tree, failing gate, merge conflict, open steps) is a hard stop
      of the loop, exactly as in interactive use.
-   Log it: `br comments add <epicId> --message "run-plan: finished <branch>, pushed develop"`.
+   Log it: `br comments add <epicId> --message "run-plan: finished <branch>"`, adding
+   ", pushed develop" only when finish pushed.
 
 5. **Increment the epic counter.** If it reaches `max_epics` (and the cap isn't 0),
    stop here (circuit-breaker termination) rather than continuing to the next epic.

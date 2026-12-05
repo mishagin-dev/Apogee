@@ -58,7 +58,8 @@ e. **README badge nudge:** grep `README.md` (if present) for a version-badge-lik
 
 ## B. Bump version
 
-Write `<version>` into whatever section A detected/the user confirmed:
+Write `<version>` without any tag prefix (`1.9.0`, not `v1.9.0`) into whatever section A
+detected/the user confirmed:
 
 - Apogee-plugin lockstep pair → both `plugin.json` (`.version`) and `marketplace.json`
   (`.plugins[] | select(.name == "apogee") | .version`).
@@ -75,7 +76,8 @@ Write `<version>` into whatever section A detected/the user confirmed:
 
 ## C. Refresh CHANGELOG
 
-**Idempotency first:** check whether `CHANGELOG.md` already starts with `## [<version>]`. If
+**Idempotency first:** check whether the first `## [` heading of `CHANGELOG.md` is
+`## [<version>]` (bare version, no tag prefix). If
 so, skip this entire step — the changelog was already refreshed by a prior partial run. Do
 **not** prepend a duplicate section.
 
@@ -194,7 +196,7 @@ release on tag push, print `gh release edit <version> --notes-file "<notes path>
 the polished notes replace the generated ones rather than colliding with them.
 
 Do not run any of them, even if asked in the same breath: the hook denies the finish and the push
-to an agent ([ADR 0007](../../../../docs/decisions/0007-production-branch-wall.md)), and the point
+to an agent ([ADR 0007](../../../../../docs/decisions/0007-production-branch-wall.md)), and the point
 of the wall is that no phrasing unlocks it.
 
 **After the hand-over, the release branch is the operator's.** Make no further commit on it, not

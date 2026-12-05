@@ -48,8 +48,9 @@ are back.
 
 ## 4. Verify
 
-A worker's `DONE` is a claim. For each unit: read its diff (`git diff -- <its files>`), run its
-tests yourself, and check the diff stays inside its file set. `BLOCKED` or `PARTIAL`: answer the
+A worker's `DONE` is a claim. For each unit: read its diff (`git diff -- <its files>`) and the
+new files `git status --short` lists (`git diff` does not show untracked ones), run its tests
+yourself, and check that both stay inside its file set. `BLOCKED` or `PARTIAL`: answer the
 question or fix the brief, and send it back once with the concrete defect. A unit that fails a
 second time you finish yourself.
 

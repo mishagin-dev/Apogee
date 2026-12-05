@@ -110,7 +110,9 @@ see it even on resume.
    - `$ARGUMENTS` has a bump keyword (`major`/`minor`/`patch`) → apply that bump to `last`
      instead of the scanned suggestion.
    - Otherwise → use the scanned suggestion.
-   - Apply the tag-prefix style resolved in section A(d).
+   - The tag-prefix style resolved in section A(d) applies to the branch and the tag only
+     (`release/v1.9.0`, tag `v1.9.0`); manifests and the CHANGELOG header get the bare
+     version (`1.9.0`).
 
 4. **Confirm with the user** before proceeding — this is a deliberate decision, not a
    rubber-stamp. Show:
