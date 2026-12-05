@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: "Hand the current task over to a fresh session on this machine: write docs/apogee/handoffs/<branch>.md (goal, state, decisions, dead ends, next step), which the next session on that branch receives at start. Use when the user asks for a handoff or a new session, or says they are switching model."
+description: "Hand the current task over to a fresh session on this machine: write docs/apogee/handoffs/<checkout>.md (goal, state, decisions, dead ends, next step), which the next session in this checkout receives at start. Use when the user asks for a handoff or a new session, or says they are switching model."
 argument-hint: "[note]"
 ---
 
@@ -21,12 +21,13 @@ Only what the next session cannot get from the code, `git log` or `docs/apogee/`
    Uncommitted changes are listed by file with one line each on what they are and whether they
    are finished; a half-done edit says where it stops.
 2. **Write** `docs/apogee/handoffs/<key>.md` in the `docs/apogee/` of the project root (in a
-   zone worktree too), where `<key>` is the branch with `/` replaced by `--`
-   (`feature/login` -> `feature--login.md`; `detached.md` without a branch). One file per branch,
-   so parallel sessions on different branches do not touch each other's. If the file already
-   exists, nobody on this branch has picked it up yet (an unattended run's report, another
-   session on the same branch): read it, and keep what is still open in the new file or ask the
-   user before replacing it. Your own earlier handoff from this session (an unattended report
+   zone worktree too). `<key>` is the checkout, not the branch: `main` for the project's main
+   checkout, the worktree's directory name in a linked worktree (`worktrees/login` -> `login`).
+   One checkout holds one branch at a time and parallel sessions work in separate worktrees, so
+   they do not touch each other's file, and a task that changes branch stays in its checkout.
+   If the file already exists, nobody in this checkout has picked it up yet (an unattended run's
+   report, another session here): read it, and keep what is still open in the new file or ask
+   the user before replacing it. Your own earlier handoff from this session (an unattended report
    rewritten after each unit) is simply replaced.
 
 ```markdown
@@ -73,6 +74,6 @@ head: <short sha>
 ## Report
 
 Two lines: the file written and its next step; then tell the user to run `/clear` (or open a new
-session on the same branch). The session-start hook gives the next session on that branch the
-file, warns if HEAD has moved since, and moves it to `<key>.picked-up.md`, so it is picked up
-once; a session on another branch only hears that it is waiting.
+session in the same checkout). The session-start hook gives the next session in that checkout
+the file, warns if the branch or HEAD has moved since, and moves it to `<key>.picked-up.md`, so
+it is picked up once; a session in another checkout only hears that it is waiting.

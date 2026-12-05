@@ -31,10 +31,11 @@ Four jobs:
    worktrees of the repo and its first-level submodules. When one is stale or holds no unpushed
    commit, or there are many, it injects one line pointing at `/apogee:cleanup`. Context only.
 
-4. **Handoff pickup.** `/apogee:handoff` writes `docs/apogee/handoffs/<branch>.md`. On `startup`
-   and `clear` this injects the file for the session's branch, with a warning when HEAD has moved
-   since it was written, and moves it to `<branch>.picked-up.md`: one session picks it up.
-   Handoffs for other branches are only named, so parallel sessions do not take each other's.
+4. **Handoff pickup.** `/apogee:handoff` writes `docs/apogee/handoffs/<checkout>.md` (`main`, or
+   a worktree's directory name). On `startup` and `clear` this injects the file for the session's
+   checkout, with a warning when the branch or HEAD has moved since it was written, and moves it
+   to `<checkout>.picked-up.md`: one session picks it up. Handoffs for other checkouts are only
+   named, so parallel sessions do not take each other's.
 
 **Rules in parts.** Claude Code keeps at most 10,000 characters of one hook's additionalContext
 in context; past that it saves the output to a file and shows a 2 KB preview. The limit is per
@@ -254,52 +255,62 @@ def _frontmatter(text: str) -> dict[str, str]:
     return {}
 
 
-def handoff_key(branch: str) -> str:
-    """The file name a branch's handoff lives under: `feature/x` -> `feature--x`."""
-    return branch.replace("/", "--") if branch else "detached"
-
-
-def _session_git_dir(cwd: str, root: str) -> str:
-    """Where to read the session's branch: its own checkout when that is a worktree of the
-    project (the main checkout or a zone worktree), else the project root (a submodule or a
-    nested repository is not the session's branch)."""
-    common = _git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)
-    if common and common == _git(["rev-parse", "--path-format=absolute", "--git-common-dir"], root):
-        return cwd
-    return root
+def handoff_key(cwd: str, root: str) -> tuple[str, str]:
+    """(key, checkout) for the session's handoff file. The key is the checkout, not the branch:
+    a checkout holds one branch at a time, parallel sessions on different branches work in
+    different worktrees, and a task that moves between branches (a finish, an unattended run)
+    stays in its checkout. `main` is the project's main checkout, and also a submodule or a
+    nested repository inside it; a linked worktree of the project is keyed by its directory name.
+    """
+    def common(d):
+        return _git(["rev-parse", "--path-format=absolute", "--git-common-dir"], d)
+    mine = common(cwd)
+    if mine and mine == common(root):
+        top = _git(["rev-parse", "--show-toplevel"], cwd)
+        if top and os.path.realpath(top) != os.path.realpath(root):
+            return os.path.basename(top), top
+    return "main", root
 
 
 def handoff_context(cwd: str) -> str:
-    """The handoff for this session's branch, with a staleness warning, plus a line naming the
-    handoffs waiting on other branches; '' if there are none.
+    """The handoff for this session's checkout, with a staleness warning, plus a line naming the
+    handoffs waiting in other checkouts; '' if there are none.
 
-    `/apogee:handoff` writes `docs/apogee/handoffs/<branch>.md`. Only the session on that branch
-    picks it up, once: the file is moved to `<branch>.picked-up.md`. A handoff on another branch
-    is listed, not taken. A legacy single `docs/apogee/handoff.md` is still picked up by the
-    first session, as before.
+    `/apogee:handoff` writes `docs/apogee/handoffs/<key>.md` (see `handoff_key`). Only a session
+    in that checkout picks it up, once: the file is moved to `<key>.picked-up.md`, replacing the
+    previous one. A legacy single `docs/apogee/handoff.md` counts as the main checkout's.
     """
     docs = apogee_docs_dir(cwd)
     if not docs:
         return ""
-    root = os.path.dirname(os.path.dirname(docs))  # the project the docs belong to
-    where = _session_git_dir(cwd, root)
-    branch = _git(["branch", "--show-current"], where)
-    head = _git(["rev-parse", "--short", "HEAD"], where)
     folder = os.path.join(docs, "handoffs")
-    own = os.path.join(folder, handoff_key(branch) + ".md")
     legacy = os.path.join(docs, "handoff.md")
-    path = own if os.path.isfile(own) else legacy
+    try:
+        waiting = sorted(n[:-len(".md")] for n in os.listdir(folder)
+                         if n.endswith(".md") and not n.endswith(".picked-up.md"))
+    except OSError:
+        waiting = []
+    if not waiting and not os.path.isfile(legacy):
+        return ""
+    root = os.path.dirname(os.path.dirname(docs))  # the project the docs belong to
+    key, checkout = handoff_key(cwd, root)
+    path = os.path.join(folder, key + ".md")
+    if key == "main" and key not in waiting and os.path.isfile(legacy):
+        path = legacy
+    waiting = [k for k in waiting if k != key]
     out = []
     text = ""
+    picked = path[:-len(".md")] + ".picked-up.md"
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read(HANDOFF_MAX_CHARS + 1)
-        picked = path[:-len(".md")] + ".picked-up.md"
         os.replace(path, picked)
-    except OSError:
+    except (OSError, ValueError):
         text = ""
     if text.strip():
         meta = _frontmatter(text)
+        branch = _git(["branch", "--show-current"], checkout)
+        head = _git(["rev-parse", "--short", "HEAD"], checkout)
         notes = []
         if meta.get("branch") and branch and meta["branch"] != branch:
             notes.append(f"It was written on branch {meta['branch']}; this session is on {branch}.")
@@ -317,16 +328,19 @@ def handoff_context(cwd: str) -> str:
             "it up, then continue from its Next step unless they ask for something else.",
             *notes, "", text.strip(),
         ]
-    try:
-        waiting = sorted(n[:-len(".md")] for n in os.listdir(folder)
-                         if n.endswith(".md") and not n.endswith(".picked-up.md"))
-    except OSError:
-        waiting = []
+    if key != "main" and os.path.isfile(legacy):
+        waiting.append("main")
     if waiting:
-        names = ", ".join(n.replace("--", "/") for n in waiting)
-        out += ["", f"Handoffs are waiting for other branches ({names}) in {folder}. They are not "
-                "yours: mention them to the user in one line and leave them; a session on that "
-                "branch picks one up."]
+        live = {os.path.basename(line[len("worktree "):]) for line in
+                _git(["worktree", "list", "--porcelain"], root).splitlines()
+                if line.startswith("worktree ")}
+        names = [k if k == "main" or k in live else f"{k} (worktree removed)"
+                 for k in sorted(set(waiting))]
+        out += ["", f"Handoffs are waiting for other checkouts ({', '.join(names)}; `main` is the "
+                f"main checkout, the rest are worktree directories) in {folder}. They are not "
+                "yours: mention them to the user in one line and leave them; a session in that "
+                "checkout picks one up, and one whose worktree was removed is the user's to read "
+                "or delete."]
     return "\n".join(out).strip()
 
 
@@ -622,27 +636,38 @@ def _run_self_test() -> None:
         check("handoff: moved -> both warnings", ("HEAD moved" in moved, "this session is on feature/y" in moved),
               (True, True))
 
-        # Per-branch handoffs: the session takes only its own branch's file.
+        # Per-checkout handoffs: a session takes only its own checkout's file.
         folder = os.path.join(docs, "handoffs")
         os.makedirs(folder)
 
-        def write_branch(branch):
-            with open(os.path.join(folder, handoff_key(branch) + ".md"), "w", encoding="utf-8") as f:
-                f.write(f"---\nwritten: 2026-12-05 10:00\nbranch: {branch}\n---\n\n# Handoff: {branch}\n")
+        def write_key(key):
+            with open(os.path.join(folder, key + ".md"), "w", encoding="utf-8") as f:
+                f.write(f"---\nwritten: 2026-12-05 10:00\n---\n\n# Handoff: {key}\n")
 
-        write_branch("feature/y")
-        write_branch("feature/z")
-        mine = handoff_context(sub)
-        check("handoff: own branch picked, other listed",
-              ("# Handoff: feature/y" in mine, "# Handoff: feature/z" in mine, "feature/z" in mine),
-              (True, False, True))
-        check("handoff: other branch left in place", sorted(os.listdir(folder)),
-              ["feature--y.picked-up.md", "feature--z.md"])
         zone = os.path.join(tmp, "worktrees", "z")
         subprocess.run(["git", "-C", tmp, "worktree", "add", "-q", "-b", "feature/z", zone],
                        check=True, capture_output=True, env=env)
-        check("handoff: a zone worktree takes its own branch's file",
-              "# Handoff: feature/z" in handoff_context(zone), True)
+        check("handoff: keys are main and the worktree name",
+              (handoff_key(sub, tmp)[0], handoff_key(nested, tmp)[0], handoff_key(zone, tmp)[0]),
+              ("main", "main", "z"))
+        write_key("main")
+        write_key("z")
+        mine = handoff_context(sub)
+        check("handoff: own checkout picked, other listed",
+              ("# Handoff: main" in mine, "# Handoff: z" in mine, "(z;" in mine), (True, False, True))
+        check("handoff: other checkout left in place", sorted(os.listdir(folder)),
+              ["main.picked-up.md", "z.md"])
+        check("handoff: the worktree takes its own file", "# Handoff: z" in handoff_context(zone), True)
+        write_handoff()
+        check("handoff: a legacy file belongs to the main checkout",
+              ("# Handoff" in handoff_context(zone), "(main;" in handoff_context(zone)), (False, True))
+        check("handoff: the main checkout takes the legacy file", "# Handoff: x" in handoff_context(sub), True)
+        with open(os.path.join(folder, "main.md"), "wb") as f:
+            f.write(b"# Handoff: \xff broken\n")
+        check("handoff: invalid UTF-8 does not raise", "broken" in handoff_context(sub), True)
+        check("handoff: nothing waiting -> nothing", handoff_context(sub), "")
+        write_key("gone")
+        check("handoff: a removed worktree is marked", "gone (worktree removed)" in handoff_context(sub), True)
 
     print("\n" + ("All tests passed." if ok else "SOME TESTS FAILED."))
     raise SystemExit(0 if ok else 1)
