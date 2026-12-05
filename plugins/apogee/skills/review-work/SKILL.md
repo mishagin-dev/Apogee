@@ -80,30 +80,10 @@ on the same range, and say so in the report.
 
 ### 2b. Rules audit
 
-Spawn **one** read-only agent (`subagent_type: "Explore"`), named Rules Auditor, with the branch
-diff, the step 1 test output, the contents of `${CLAUDE_PLUGIN_ROOT}/rules/RULES.md` pasted in (a
-subagent cannot resolve the plugin path), and this brief:
-
-```
-You are a Rules Auditor. The toolkit rules (RULES.md) are pasted below; read CLAUDE.md for this
-project's own rules, decisions and exceptions (CLAUDE.md wins on conflict), then check ONLY the diff
-against these categories. Do not look for general bugs; another pass does that.
-
-COMPLIANCE — violations of RULES.md and of the rules and decisions in CLAUDE.md. Cite the rule.
-SIMPLICITY — a new abstraction, layer, option or flag with a single user or none; a generic
-solution built for one case; speculative extensibility. Cite the line.
-TESTS — new behaviour without tests; tests asserting exact strings where structure would do.
-LANGUAGE — identifiers, comments and docs in English; no narrating comments.
-AI TOOLING — nothing under .claude/, docs/apogee/, .beads/, .scratch/, or CLAUDE.md/GEMINI.md/AGENTS.md is
-staged or referenced as a deliverable (these are local-only by decision).
-
-Any claim about a third-party library or API must be checked against its current documentation via
-Context7 (resolve-library-id, then query-docs) before you report it. Tag each such finding
-[verified] or [unverified]; unverified claims are discarded by the judge.
-
-For each finding: - [high|medium|low] `file:line` — what. **Rule:** which rule. [verified|unverified|n/a]
-If a category has nothing, write "No issues found." Do not invent issues to seem thorough.
-```
+Spawn `apogee:rules-auditor` with the range (`<base>...HEAD`) and the step 1 test output. Its
+definition holds the categories and the report format, and the SubagentStart hook gives it
+RULES.md in a project with `docs/apogee/`. Without one, the hook stays silent: paste
+`${CLAUDE_PLUGIN_ROOT}/rules/RULES.md` into the brief. A prose branch passes "prose branch, no tests" as the test output.
 
 ### 2c. Intent verdict
 
