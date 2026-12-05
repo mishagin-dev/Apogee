@@ -1,6 +1,6 @@
 ---
 name: second-opinion
-description: "Independent second opinion from another model family through the local `agy` CLI; it can read the whole project, so it is used only when the user asks for one (\"second opinion\", \"ask agy\", \"cross-check this\", \"вторая точка зрения\"), or when a skill calls it (research, plan-feature)."
+description: "Independent second opinion from another model family through the local `agy` CLI; it can read the whole project, so it is used only when the user asks for one (\"second opinion\", \"ask agy\", \"cross-check this\", \"вторая точка зрения\"), or when a skill calls it (research, plan-feature, readme, init)."
 ---
 
 # Second Opinion via agy

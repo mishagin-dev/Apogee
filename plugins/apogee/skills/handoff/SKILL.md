@@ -23,7 +23,8 @@ Only what the next session cannot get from the code, `git log` or `docs/apogee/`
 2. **Write** `docs/apogee/handoff.md` (the `docs/apogee/` of the project root; there is only ever
    one). If one already exists, nobody has picked it up yet (an unattended run's report, another
    worktree's task): read it, and keep what is still open in the new file or ask the user before
-   replacing it.
+   replacing it. Your own earlier handoff from this session (an unattended report rewritten after
+   each unit) is simply replaced.
 
 ```markdown
 ---

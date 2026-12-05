@@ -50,7 +50,8 @@ Skip private helpers and internal-only code.
 Report what lacks a doc, grouped by module, with a one-line value judgment each (a public module
 users call directly outranks a utility). In `discover` mode, stop here. With no mode, ask the
 user which gaps to `gen` (`AskUserQuestion`, several at once) before writing any doc, and commit
-what was written through `apogee:git-commit` as a `docs:` commit.
+what was written through `apogee:git-commit` as a `docs:` commit, on a work branch
+(`/apogee:start` first when on `develop`).
 
 ## gen <feature>
 
