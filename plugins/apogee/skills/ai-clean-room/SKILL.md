@@ -77,7 +77,7 @@ harmless:
 2. **Research** into the same directory, with a line per source (public doc URL, "observed
    in version N", screenshot file).
 3. **Spec** per `references/spec-template.md`: behavior, formats, protocols, edge cases, non-goals,
-   deliberate differences. Own terminology; mark any reference term kept for interoperability.
+   deliberate choices. Own terminology; mark any reference term kept for interoperability.
 4. **Implement** from the spec in the normal workflow (issue tracker, branches, reviews). Code,
    identifiers, strings and assets are the product's own.
 5. **Before release** run `references/release-check.md`: name clearance, no reference marks in

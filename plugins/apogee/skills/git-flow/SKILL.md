@@ -129,7 +129,8 @@ but `/apogee:run-plan` relies on it to know which epic a branch is finishing:
 ## Enforcement hook
 
 `hooks/git/enforce-git-flow-skill.py` refuses three things: `git flow release|hotfix finish`;
-anything that reaches the production branch or tags (push, merge while on it, `git tag`); and a
+anything that reaches the production branch or tags (push, merge while on it, `git tag`, and
+force, `--all` or `--mirror` pushes), in any repo with a `main`/`master`; and a
 `APOGEE_RUN_PLAN=1`-tagged feature/bugfix finish while its epic has open steps (fail-closed,
 run-plan only). Why the other rules are not hooks: ADR 0005.
 
