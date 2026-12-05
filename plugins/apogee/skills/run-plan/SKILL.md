@@ -81,7 +81,9 @@ review; the regression coverage lives in `enforce-git-flow-skill.py --test` and
    project's `CLAUDE.md` (HTML comments stripped). No way to run tests documented or detectable →
    say so in the pre-flight summary rather than silently skipping them. The full suite is the
    release's, not the loop's.
-4. Initialize an in-context epic counter at 0 (tracked across this session's turns — no file
+4. **Context.** If `docs/apogee/ai-context/` was not read in this session, run `/apogee:prime`
+   (the Skill tool, `apogee:prime`) before the first epic.
+5. Initialize an in-context epic counter at 0 (tracked across this session's turns — no file
    needed, the whole loop runs within one continuous session).
 
 ---

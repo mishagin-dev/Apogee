@@ -14,6 +14,13 @@ mode holds for this task and its follow-ups until `/apogee:finish` or `/clear`. 
 `--workflow` in the arguments switches to that mode (below) for this task; without them, never
 form a team or start a workflow.
 
+## 0. Context
+
+If `docs/apogee/ai-context/` exists and was not read in this session, run `/apogee:prime` with
+this task first (the Skill tool, `apogee:prime`): it loads the index and the core docs the plan
+depends on, and only reads. A handoff or an attached file adds to that context; it does not
+replace it.
+
 ## 1. Plan
 
 Split the task into units. For each unit, write down its goal and its **file set**. Units whose

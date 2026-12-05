@@ -15,9 +15,9 @@ Plan a feature with parallel research and an independent second opinion (`apogee
 
 ## Load context first
 
-Load the core context the way `/apogee:prime` does, with `$ARGUMENTS` as the task, unless it was
-already loaded in this session: research then starts from those docs instead of rescanning the
-codebase.
+Run `/apogee:prime` with `$ARGUMENTS` as the task (the Skill tool, `apogee:prime`) unless the core
+docs were already read in this session: research then starts from those docs instead of
+rescanning the codebase. It only reads, so it is safe in Plan Mode.
 
 If `$ARGUMENTS` is empty after loading: propose the next feature from `progress.md`'s priorities
 or known issues, and confirm it with the user before treating it as the feature to plan.
