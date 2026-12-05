@@ -33,9 +33,9 @@ This section is for the main session; a subagent follows its own brief and skips
   protocol on any model.
 - **Say the mode** (`mode: lead` or `mode: solo`) once at the start of a task, so a wrong mode is
   visible at once.
-- **Never pass `model`** on an `Agent` call to an `apogee:*` agent; it overrides the tier. Nor `name` or
-  `isolation`, unless the user asked for a team (`/apogee:lead --team`) or a worktree: with agent
-  teams on, a named agent becomes a teammate; an isolated one branches off the default branch.
+- **Never pass `model`** on an `Agent` call to an `apogee:*` agent; it overrides the tier. Nor
+  `name` or `isolation`, outside `/apogee:lead --team`: with agent teams on, a named agent becomes
+  a teammate, and an isolated worktree branches off the default branch, not the work branch.
 - **A delegated result is a claim.** Read the diff and run the tests yourself before committing.
   Commits, branch moves and pushes stay in the main session.
 

@@ -39,9 +39,8 @@ alone:
 - **Acceptance**: the checks that prove it, and the test command to run.
 - **Do not commit.**
 
-Call each agent with `subagent_type` and the brief only: no `name`, no `isolation`. With agent
-teams enabled a named agent starts as a teammate instead of a subagent, and an isolated worktree
-branches off the default branch, not the work branch.
+Call each agent with `subagent_type` and the brief only (RULES.md Delegation: no `name`, no
+`isolation`).
 
 Dispatch independent units in one message so they run in parallel. Parallel workers share the
 working tree, so a build or a whole-suite run can trip over another worker's file mid-edit: give
@@ -81,12 +80,14 @@ and cost more; say so and run the ordinary protocol instead.
 - **Precondition.** Agent teams need `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`. Not set: say so
   and fall back to the ordinary protocol.
 - **Team.** Two to four teammates, each spawned with a `name` and an Apogee agent type, which
-  gives it that agent's model and tool limits: `apogee:worker` for a part to build,
-  `apogee:reviewer` for a hypothesis to test or refute without editing. The spawn prompt is the
-  same standalone brief as in step 3, plus who the other teammates are and what each owns.
+  gives it that agent's model and tool limits. A builder is an `apogee:worker` with the brief of
+  step 3. A hypothesis goes to an `apogee:reviewer`: the hypothesis, the evidence so far and what
+  would refute it; it edits nothing and reports in its own format. Each spawn prompt also says who
+  the other teammates are and what each owns.
 - **Rules travel in the brief.** Whether teammates receive the injected Apogee rules is not
-  established, so each brief restates the hard ones: touch only your files, no commits or other
-  git state, scratch files in `.scratch/`, report `DONE`, `PARTIAL` or `BLOCKED`.
+  established, so each brief restates the hard ones: no commits or other git state, scratch
+  files in `.scratch/`; a builder also touches only its files and reports `DONE`, `PARTIAL` or
+  `BLOCKED`.
 - **Shared tree.** Teammates work in this working tree on disjoint file sets, as in step 1. A
   file two of them need is yours: change it yourself and tell them.
 - **You stay the lead.** Verify (step 4), commit (step 5) and report (step 6) as in the ordinary

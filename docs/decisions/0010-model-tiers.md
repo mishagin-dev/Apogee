@@ -112,7 +112,9 @@ instance per teammate. Two traps follow from the platform defaults and are writt
 and `lead`: with teams enabled, an `Agent` call that passes `name` starts a teammate instead of a
 subagent, and `isolation: worktree` branches off the default branch rather than the work branch.
 
-`/apogee:lead --team <task>` is the opt-in for the cases a team can win: parts that must agree
+The original rejection of an Agent Teams plugin stands for the default: every teammate is a full
+session. `/apogee:lead
+--team <task>` is a per-task opt-in on the platform's own teams, for the cases a team can win: parts that must agree
 while they are built, and a bug with competing hypotheses. Teammates are spawned with an Apogee
 agent type (`worker` to build, `reviewer` to test a hypothesis) for its model and tool limits;
 whether the SubagentStart rules reach a teammate is not established, so the brief restates the
