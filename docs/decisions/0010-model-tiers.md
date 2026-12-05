@@ -130,4 +130,6 @@ independent check. Verified in this repository on 2026-12-05 with a two-agent pr
 passed) and received the SubagentStart rules, while the default workflow agent ran on the session
 model (Opus) and received no Apogee rules. So every call names an Apogee type, which keeps both
 the tiers and the rules. Verification and commits stay with the lead, and the shared-tree rule of
-the ordinary protocol applies; worktree isolation stays off.
+the ordinary protocol applies; worktree isolation stays off. This narrows the previous
+amendment's "Apogee does not drive them": Apogee drives a workflow only under `--workflow`;
+workflows for other work remain the user's own tool.

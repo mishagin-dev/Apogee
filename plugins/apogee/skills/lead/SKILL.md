@@ -102,15 +102,20 @@ uniform work (about six or more units of the same kind, such as one change appli
 handlers) or work where each unit deserves an independent check. A task of a few distinct units
 gains nothing from a script; say so and run the ordinary protocol instead.
 
-- **One workflow per phase.** Steps 1 and 2 stay with you; scout inline first to build the list
-  of units. Then one workflow for the build, and read its result before deciding the next phase.
+- **One workflow per phase.** Steps 1 and 2 run as in the ordinary protocol. A workflow covers
+  one phase: a read-only sweep with `apogee:scout` when finding the units is itself wide, then
+  the build. Read each result before deciding the next phase.
 - **Every `agent()` call names an Apogee type**: `agentType: 'apogee:worker'` to build,
   `'apogee:reviewer'` to check a unit, `'apogee:scout'` to read, `'apogee:test-runner'` to run
   tests. The type carries the tier and the injected rules; the default workflow agent runs on
   the session model and gets no Apogee rules. Pass no `model` and no `isolation`.
 - **Shared tree.** Units run in parallel only on disjoint file sets, as in step 1; each worker's
-  prompt is the brief of step 3.
-- **Check inside, verify outside.** The script may send each unit to one to three reviewers told
-  to refute it and return a failed unit to its worker once with their findings. That narrows
-  errors; it does not replace step 4. After the workflow, verify and commit (steps 4 and 5) as
-  in the ordinary protocol, and report (step 6) with what the script sent back and why.
+  prompt is the brief of step 3. A test-runner prompt gives the exact commands scoped to its
+  unit's files and names the other units' files as someone else's, since they may be mid-edit.
+- **Check inside, verify outside.** After its worker, each unit goes to one `apogee:reviewer`
+  with the unit's brief and diff: it checks the unit against its brief before anything is
+  integrated, which `/apogee:finish` cannot do, since it reviews the branch as a whole. A
+  `blocker` or `major` finding sends the unit back to its worker once with the findings; `minor`
+  ones go to your report. This narrows errors; it does not replace step 4. After the workflow,
+  verify and commit (steps 4 and 5) as in the ordinary protocol, and report (step 6) with what
+  the script sent back and why.
