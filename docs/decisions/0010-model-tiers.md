@@ -120,3 +120,14 @@ agent type (`worker` to build, `reviewer` to test a hypothesis) for its model an
 whether the SubagentStart rules reach a teammate is not established, so the brief restates the
 hard rules. Verification and commits stay with the lead. Workflows remain the user's own tool for
 large one-off work such as broad research; Apogee does not drive them.
+
+## Amendment (2026-12-05) — `--workflow`: the lead writes the orchestration as a script
+
+`/apogee:lead --workflow <task>` lets the lead run a phase as a dynamic workflow instead of
+dispatching subagents turn by turn: for wide, uniform work and for units that each deserve an
+independent check. Verified in this repository on 2026-12-05 with a two-agent probe: an
+`agent()` call with `agentType: 'apogee:scout'` ran on Haiku (the definition's model, no `model`
+passed) and received the SubagentStart rules, while the default workflow agent ran on the session
+model (Opus) and received no Apogee rules. So every call names an Apogee type, which keeps both
+the tiers and the rules. Verification and commits stay with the lead, and the shared-tree rule of
+the ordinary protocol applies; worktree isolation stays off.

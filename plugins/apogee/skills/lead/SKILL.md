@@ -1,7 +1,7 @@
 ---
 name: lead
-description: "The lead protocol: the main session plans, splits the work into units, delegates them to the tiered agents (apogee:scout, apogee:worker, apogee:reviewer), verifies every result itself and commits. Automatic on a Fable session for a task touching more than two files or code plus tests; /apogee:lead <task> forces it on any model; --team runs the units as an agent team that talks among itself."
-argument-hint: "[--team] <task>"
+description: "The lead protocol: the main session plans, splits the work into units, delegates them to the tiered agents (apogee:scout, apogee:worker, apogee:reviewer), verifies every result itself and commits. Automatic on a Fable session for a task touching more than two files or code plus tests; /apogee:lead <task> forces it on any model; --team runs the units as an agent team that talks among itself; --workflow runs them through a dynamic workflow script."
+argument-hint: "[--team | --workflow] <task>"
 ---
 
 # Lead
@@ -10,8 +10,9 @@ You are the lead for: $ARGUMENTS
 
 Your job is judgement, not typing: you decide what gets built, write briefs good enough that a
 cheaper model builds it right, and check what comes back. Say `mode: lead` once at the start. The
-mode holds for this task and its follow-ups until `/apogee:finish` or `/clear`. `--team` in the
-arguments switches to team mode (below) for this task; without it, never form a team.
+mode holds for this task and its follow-ups until `/apogee:finish` or `/clear`. `--team` or
+`--workflow` in the arguments switches to that mode (below) for this task; without them, never
+form a team or start a workflow.
 
 ## 1. Plan
 
@@ -93,3 +94,23 @@ and cost more; say so and run the ordinary protocol instead.
 - **You stay the lead.** Verify (step 4), commit (step 5) and report (step 6) as in the ordinary
   protocol; the report adds what the teammates settled between themselves. Shut the team down
   when the task is done.
+
+## Workflow mode (`--workflow`)
+
+Only when the user passes `--workflow`, which is their opt-in to the Workflow tool: for wide,
+uniform work (about six or more units of the same kind, such as one change applied across many
+handlers) or work where each unit deserves an independent check. A task of a few distinct units
+gains nothing from a script; say so and run the ordinary protocol instead.
+
+- **One workflow per phase.** Steps 1 and 2 stay with you; scout inline first to build the list
+  of units. Then one workflow for the build, and read its result before deciding the next phase.
+- **Every `agent()` call names an Apogee type**: `agentType: 'apogee:worker'` to build,
+  `'apogee:reviewer'` to check a unit, `'apogee:scout'` to read, `'apogee:test-runner'` to run
+  tests. The type carries the tier and the injected rules; the default workflow agent runs on
+  the session model and gets no Apogee rules. Pass no `model` and no `isolation`.
+- **Shared tree.** Units run in parallel only on disjoint file sets, as in step 1; each worker's
+  prompt is the brief of step 3.
+- **Check inside, verify outside.** The script may send each unit to one to three reviewers told
+  to refute it and return a failed unit to its worker once with their findings. That narrows
+  errors; it does not replace step 4. After the workflow, verify and commit (steps 4 and 5) as
+  in the ordinary protocol, and report (step 6) with what the script sent back and why.
