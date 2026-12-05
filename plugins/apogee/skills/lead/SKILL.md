@@ -1,7 +1,7 @@
 ---
 name: lead
-description: "The lead protocol: the main session plans, splits the work into units, delegates them to the tiered agents (apogee:scout, apogee:worker, apogee:reviewer), verifies every result itself and commits. Automatic on a Fable session for a task touching more than two files or code plus tests; /apogee:lead <task> forces it on any model."
-argument-hint: "<task>"
+description: "The lead protocol: the main session plans, splits the work into units, delegates them to the tiered agents (apogee:scout, apogee:worker, apogee:reviewer), verifies every result itself and commits. Automatic on a Fable session for a task touching more than two files or code plus tests; /apogee:lead <task> forces it on any model; --team runs the units as an agent team that talks among itself; --workflow runs them through a dynamic workflow script."
+argument-hint: "[--team | --workflow] <task>"
 ---
 
 # Lead
@@ -10,7 +10,9 @@ You are the lead for: $ARGUMENTS
 
 Your job is judgement, not typing: you decide what gets built, write briefs good enough that a
 cheaper model builds it right, and check what comes back. Say `mode: lead` once at the start. The
-mode holds for this task and its follow-ups until `/apogee:finish` or `/clear`.
+mode holds for this task and its follow-ups until `/apogee:finish` or `/clear`. `--team` or
+`--workflow` in the arguments switches to that mode (below) for this task; without them, never
+form a team or start a workflow.
 
 ## 1. Plan
 
@@ -37,6 +39,9 @@ alone:
 - **Constraints**: what must not change; project rules that apply beyond the injected ones.
 - **Acceptance**: the checks that prove it, and the test command to run.
 - **Do not commit.**
+
+Call each agent with `subagent_type` and the brief only (RULES.md Delegation: no `name`, no
+`isolation`).
 
 Dispatch independent units in one message so they run in parallel. Parallel workers share the
 working tree, so a build or a whole-suite run can trip over another worker's file mid-edit: give
@@ -65,3 +70,52 @@ moves and pushes stay with you; workers never touch git state.
 At the end, a short tally for the user: each unit, which agent did it, whether it passed on the
 first try, what you redid by hand. This is the data the user compares lead and solo modes by;
 keep it factual.
+
+## Team mode (`--team`)
+
+Only when the user passes `--team`: for work whose parts must agree while they are being built
+(a contract between layers that cannot be fixed up front), or for a bug with competing
+hypotheses that should be argued out. Units that can be split cleanly gain nothing from a team
+and cost more; say so and run the ordinary protocol instead.
+
+- **Precondition.** Agent teams need `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`. Not set: say so
+  and fall back to the ordinary protocol.
+- **Team.** Two to four teammates, each spawned with a `name` and an Apogee agent type, which
+  gives it that agent's model and tool limits. A builder is an `apogee:worker` with the brief of
+  step 3. A hypothesis goes to an `apogee:reviewer`: the hypothesis, the evidence so far and what
+  would refute it; it edits nothing and reports in its own format. Each spawn prompt also says who
+  the other teammates are and what each owns.
+- **Rules travel in the brief.** Whether teammates receive the injected Apogee rules is not
+  established, so each brief restates the hard ones: no commits or other git state, scratch
+  files in `.scratch/`; a builder also touches only its files and reports `DONE`, `PARTIAL` or
+  `BLOCKED`.
+- **Shared tree.** Teammates work in this working tree on disjoint file sets, as in step 1. A
+  file two of them need is yours: change it yourself and tell them.
+- **You stay the lead.** Verify (step 4), commit (step 5) and report (step 6) as in the ordinary
+  protocol; the report adds what the teammates settled between themselves. Shut the team down
+  when the task is done.
+
+## Workflow mode (`--workflow`)
+
+Only when the user passes `--workflow`, which is their opt-in to the Workflow tool: for wide,
+uniform work (about six or more units of the same kind, such as one change applied across many
+handlers) or work where each unit deserves an independent check. A task of a few distinct units
+gains nothing from a script; say so and run the ordinary protocol instead.
+
+- **One workflow per phase.** Steps 1 and 2 run as in the ordinary protocol. A workflow covers
+  one phase: a read-only sweep with `apogee:scout` when finding the units is itself wide, then
+  the build. Read each result before deciding the next phase.
+- **Every `agent()` call names an Apogee type**: `agentType: 'apogee:worker'` to build,
+  `'apogee:reviewer'` to check a unit, `'apogee:scout'` to read, `'apogee:test-runner'` to run
+  tests. The type carries the tier and the injected rules; the default workflow agent runs on
+  the session model and gets no Apogee rules. Pass no `model` and no `isolation`.
+- **Shared tree.** Units run in parallel only on disjoint file sets, as in step 1; each worker's
+  prompt is the brief of step 3. A test-runner prompt gives the exact commands scoped to its
+  unit's files and names the other units' files as someone else's, since they may be mid-edit.
+- **Check inside, verify outside.** After its worker, each unit goes to one `apogee:reviewer`
+  with the unit's brief and diff: it checks the unit against its brief before anything is
+  integrated, which `/apogee:finish` cannot do, since it reviews the branch as a whole. A
+  `blocker` or `major` finding sends the unit back to its worker once with the findings; `minor`
+  ones go to your report. This narrows errors; it does not replace step 4. After the workflow,
+  verify and commit (steps 4 and 5) as in the ordinary protocol, and report (step 6) with what
+  the script sent back and why.

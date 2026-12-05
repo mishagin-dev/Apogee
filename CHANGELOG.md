@@ -4,6 +4,27 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.0] - 2026-12-05
+
+A major release with one breaking change: the `/apogee:merge` alias, deprecated since 4.0.0, is
+gone; `/apogee:finish` closes every unit of work. The lead protocol gains two opt-in modes
+([ADR 0010](docs/decisions/0010-model-tiers.md)).
+
+### Added
+- Run the lead's units as an agent team with `/apogee:lead --team`
+- Run a lead phase as a dynamic workflow of tiered Apogee agents with `/apogee:lead --workflow`
+
+### Changed
+- Call agents without `name` or `isolation` outside team mode
+- Record subagents over teams and workflows for the lead protocol
+
+### Removed
+- **Breaking:** the deprecated `/apogee:merge` alias; use `/apogee:finish`
+
+### Fixed
+- Give reviewer teammates their own brief
+- Pin down the per-unit check in workflow mode
+
 ## [4.8.0] - 2026-12-05
 
 ### Added

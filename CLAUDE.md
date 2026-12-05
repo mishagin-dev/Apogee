@@ -46,8 +46,7 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
 - Plugin/command/skill names are namespaced `/apogee:<name>`, including the three universal skills
   (`br`, `git-commit`, `git-flow`), bundled under `plugins/apogee/skills/` since the
   ADR 0002 amendment (2026-07-07) — a project that installs the plugin gets them automatically, no
-  separate global setup step. The old global `~/.claude/skills/` copies are left in place until
-  manually cleaned up post-release (see the amendment for why).
+  separate global setup step.
 - Tracker is `br` (beads_rust), not `bd` — ADR 0001. Don't reintroduce `bd` invocations.
 - Apogee is its own project; CCDK (`peterkrueck/Claude-Code-Development-Kit`) is credited as the
   starting point it kept a couple of ideas from, and its copyright line stays in `LICENSE`. Never

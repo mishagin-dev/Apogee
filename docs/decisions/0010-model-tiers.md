@@ -101,3 +101,35 @@ document against the code (`readme`, `public-docs validate`); `researcher` (Sonn
 sourced, dated evidence on one external question without concluding (`research`,
 `plan-feature`). None is a delegation tier, all are read-only, and all are in the SubagentStart
 matcher.
+
+## Amendment (2026-12-05) — subagents, not teams, by default; `--team` on request
+
+Claude Code offers three other ways to run several agents: agent teams (separate instances that
+message each other, experimental), subagent worktree isolation, and workflows (`ultracode`, a
+script that holds the plan). The lead protocol stays on subagents: its units are split up front
+into disjoint file sets, so the workers have nothing to negotiate, and a team costs a full
+instance per teammate. Two traps follow from the platform defaults and are written into RULES.md
+and `lead`: with teams enabled, an `Agent` call that passes `name` starts a teammate instead of a
+subagent, and `isolation: worktree` branches off the default branch rather than the work branch.
+
+The original rejection of an Agent Teams plugin stands for the default: every teammate is a full
+session. `/apogee:lead
+--team <task>` is a per-task opt-in on the platform's own teams, for the cases a team can win: parts that must agree
+while they are built, and a bug with competing hypotheses. Teammates are spawned with an Apogee
+agent type (`worker` to build, `reviewer` to test a hypothesis) for its model and tool limits;
+whether the SubagentStart rules reach a teammate is not established, so the brief restates the
+hard rules. Verification and commits stay with the lead. Workflows remain the user's own tool for
+large one-off work such as broad research; Apogee does not drive them.
+
+## Amendment (2026-12-05) — `--workflow`: the lead writes the orchestration as a script
+
+`/apogee:lead --workflow <task>` lets the lead run a phase as a dynamic workflow instead of
+dispatching subagents turn by turn: for wide, uniform work and for units that each deserve an
+independent check. Verified in this repository on 2026-12-05 with a two-agent probe: an
+`agent()` call with `agentType: 'apogee:scout'` ran on Haiku (the definition's model, no `model`
+passed) and received the SubagentStart rules, while the default workflow agent ran on the session
+model (Opus) and received no Apogee rules. So every call names an Apogee type, which keeps both
+the tiers and the rules. Verification and commits stay with the lead, and the shared-tree rule of
+the ordinary protocol applies; worktree isolation stays off. This narrows the previous
+amendment's "Apogee does not drive them": Apogee drives a workflow only under `--workflow`;
+workflows for other work remain the user's own tool.

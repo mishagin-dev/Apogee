@@ -70,3 +70,8 @@ the skill carries `ultrathink` and `effort: xhigh`, which raise reasoning for th
 content runs in: inside `start` they would apply to every branch opened. The research skill also
 makes a second opinion from `agy` a required step before the conclusion, recorded in the note's
 **Second opinion** section (or `Unavailable: <reason>`), and the close checks for it.
+
+## Amendment (2026-12-05) — the `merge` alias is removed
+
+The `/apogee:merge` alias is gone in 5.0.0, as the 2026-10-29 amendment planned. `/apogee:finish`
+is the only way to close a unit of work.
