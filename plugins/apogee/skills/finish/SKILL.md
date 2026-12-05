@@ -111,8 +111,9 @@ tree, a failing gate, open steps), STOP and surface it.
    (`git -C <path> push origin develop`, then delete its published work branch), since the
    superproject's `develop` now pins those commits. Never `main`, never tags. A push of
    `develop` rejected as non-fast-forward (another session pushed in between):
-   `git merge --ff-only origin/develop` fails, so `git fetch origin` and `git merge origin/develop`
-   on `develop`, re-run the tests of the change, push again; a conflict → STOP and report.
+   `git fetch origin` and `git merge origin/develop` on `develop` (the one hand merge allowed: it
+   only joins develop with its own remote), re-run the tests of the change, push again; a
+   conflict → STOP and report.
 9. **Close the epic** (beads): `br epic close-eligible`; log
    `br comments add <epicId> --message "finish: merged <branch> into develop"`.
 10. **Report:** branch, commit count, one-line summary, docs touched, worktrees removed, pushed or
