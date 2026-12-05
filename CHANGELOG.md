@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.2] - 2026-12-05
+
+### Fixed
+- Load the project context from the skills that need it: `lead`, `plan-feature` and `run-plan`
+  run `/apogee:prime` when `docs/apogee/ai-context` was not read in the session
+- Hint `/apogee:prime` at session start in every project with `docs/apogee/`, not only with
+  `.beads/`, and not for `/apogee:init`
+
 ## [5.0.1] - 2026-12-05
 
 ### Fixed
