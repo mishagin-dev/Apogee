@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: "Hand the current task over to a fresh session: write docs/apogee/handoff.md (goal, state, decisions, dead ends, next step), which the next session receives at start. Use when the user asks for a handoff or a new session, or says they are switching model or machine."
+description: "Hand the current task over to a fresh session on this machine: write docs/apogee/handoff.md (goal, state, decisions, dead ends, next step), which the next session here receives at start. Use when the user asks for a handoff or a new session, or says they are switching model."
 argument-hint: "[note]"
 ---
 
@@ -20,8 +20,10 @@ Only what the next session cannot get from the code, `git log` or `docs/apogee/`
 1. **State.** Run `git branch --show-current`, `git rev-parse --short HEAD`, `git status --short`.
    Uncommitted changes are listed by file with one line each on what they are and whether they
    are finished; a half-done edit says where it stops.
-2. **Write** `docs/apogee/handoff.md` (the `docs/apogee/` of the project root; overwrite any older
-   one, there is only ever one):
+2. **Write** `docs/apogee/handoff.md` (the `docs/apogee/` of the project root; there is only ever
+   one). If one already exists, nobody has picked it up yet (an unattended run's report, another
+   worktree's task): read it, and keep what is still open in the new file or ask the user before
+   replacing it.
 
 ```markdown
 ---

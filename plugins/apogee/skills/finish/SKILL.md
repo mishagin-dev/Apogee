@@ -50,7 +50,7 @@ tree, a failing gate, open steps), STOP and surface it.
    and the blockers left in this session: it runs as a separate agent on Sonnet that sees the diff
    but not this conversation. Then, when any doc under `docs/` declares `sources:` overlapping
    the branch's changed files and was not itself touched on the branch, run
-   `apogee:public-docs update`. `update-docs` edits local-only files (`docs/apogee/`, the root
+   `apogee:public-docs update <base>`. `update-docs` edits local-only files (`docs/apogee/`, the root
    `CLAUDE.md`), so there is nothing to commit; only public-docs output under `docs/` (and a
    tracked `CLAUDE.md`, if the project tracks it) commits through `apogee:git-commit`.
 4. **Clean tree.** `git status` must be empty. Dirty → STOP; show `git status` and
