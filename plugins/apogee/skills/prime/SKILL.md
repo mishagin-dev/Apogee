@@ -39,7 +39,7 @@ After reading, briefly confirm:
 - Anything from the `docs/apogee/README.md` index that is relevant to the task (a domain note, the
   design system), so the user knows it was seen
 - A handoff from a previous session, if the session-start hook injected one (it then moves
-  `docs/apogee/handoffs/<checkout>.md` to `<checkout>.picked-up.md`): its task and Next step,
-  which become the task unless the user gave another
+  `docs/apogee/handoffs/<stem>.md` to `<stem>.picked-up.md`) or the user picked one from its
+  list: its task and Next step, which become the task unless the user gave another
 
 Then process the user's request: $ARGUMENTS
