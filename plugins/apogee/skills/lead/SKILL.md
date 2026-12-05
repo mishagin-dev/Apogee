@@ -1,7 +1,7 @@
 ---
 name: lead
 description: "The lead protocol: the main session plans, splits the work into units, delegates them to the tiered agents (apogee:scout, apogee:worker, apogee:reviewer), verifies every result itself and commits. Automatic on a Fable session for a task touching more than two files or code plus tests; /apogee:lead <task> forces it on any model; --team runs the units as an agent team that talks among itself; --workflow runs them through a dynamic workflow script."
-argument-hint: "[--team | --workflow] <task>"
+argument-hint: "[--team | --workflow] <task | plan>"
 ---
 
 # Lead
@@ -20,6 +20,13 @@ If `docs/apogee/ai-context/` exists and was not read in this session, run `/apog
 this task first (the Skill tool, `apogee:prime`): it loads the index and the core docs the plan
 depends on, and only reads. A handoff or an attached file adds to that context; it does not
 replace it.
+
+**The task `plan`.** The word `plan` instead of a task means the plan approved last in this
+session (`/apogee:plan-feature`), else the newest file in `.claude/plans/`; its title is the task
+and its steps are the first draft of the units. Say which plan you took, in one line.
+
+**The branch.** On `develop` or the production branch, open the unit first with `/apogee:start
+feature <slug>` (slug from the task, shown in the report); on a work branch, continue on it.
 
 ## 1. Plan
 
