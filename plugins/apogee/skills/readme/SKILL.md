@@ -8,8 +8,6 @@ user-invocable: true
 
 > **Purpose:** Generate a README that converts skimmers into users and satisfies deep readers — then validate it with an independent fact-and-quality check.
 
-**YOU MUST EXECUTE THIS WORKFLOW. Do not just describe it.**
-
 ## Quick Start
 
 ```bash
@@ -26,10 +24,10 @@ These are non-negotiable. Every README this skill produces follows them.
 
 ### 1. Lead with the problem, not the framework
 
-Bad: "A DevOps layer implementing the Three Ways for agent workflows."
-Good: "Coding agents forget everything between sessions. This fixes that."
+Bad: "An event-sourced orchestration layer for distributed job pipelines."
+Good: "Your nightly jobs fail silently. This tells you which one and why."
 
-The reader should understand what pain you solve in one sentence. No jargon, no framework names, no theory. The problem is the hook. (Note: framework references like Three Ways and Meadows belong in the body as design rationale — just don't lead with them.)
+The reader should understand what pain you solve in one sentence. No jargon, no framework names, no theory. The problem is the hook. Design rationale and the frameworks behind it belong in the body, not the lead.
 
 ### 2. Acknowledge prior art
 
@@ -257,8 +255,6 @@ State what's genuinely new about your approach — once.}
 - Use markdown inside details blocks, not inline HTML (`<code>`, `<a href>`, `<br>`)
 - Trailing blank line before `</details>`
 - No emoji unless the user's existing content uses them
-- Flywheel/differentiator concept: state ONCE in "The Problem", demonstrate ONCE in "See It Work"
-- Never use phrases: "What N months taught me", "This is what makes X different", "I come from X so I applied Y"
 
 Write the generated README to `README.md`.
 
@@ -280,18 +276,14 @@ B. QUALITY: flag real instances, quoting the sentence, of: flywheel echo (core v
 Each finding: [high|medium|low] <section>: <quote> — what is wrong — evidence — suggested fix.
 ```
 
-Judge the findings as `review-work` does: fix the valid ones, reject what misread intent, and say
-which you rejected and why. If the agent cannot run, fall back to `/apogee:second-opinion` (the
-`agy` CLI) with the same brief.
+Judge the findings as `review-work` does, and reject what misread intent with one line each. A
+valid FACTS finding is fixed at once: a false claim never ships. Valid QUALITY findings go to the
+user through `AskUserQuestion`: fix them all, pick which, or ship as is. If the agent cannot run,
+fall back to `/apogee:second-opinion` (the `agy` CLI) with the same brief.
 
-Present the review findings to the user. If significant issues found, offer:
-- "Fix — apply review recommendations automatically"
-- "Show me — display findings, I'll decide"
-- "Ship it — good enough"
+### Step 6: Apply Fixes
 
-### Step 6: Apply Fixes (if requested)
-
-Apply review-recommended fixes. Re-check the changed sections against the anti-pattern table to confirm.
+Apply the fixes chosen, then re-read the changed sections against The Patterns.
 
 ### Step 7: Report
 
@@ -307,58 +299,6 @@ Apply review-recommended fixes. Re-check the changed sections against the anti-p
 ```
 
 ---
-
-## Anti-Patterns to Detect
-
-When rewriting or validating, flag these:
-
-| Anti-Pattern | Detection | Fix |
-|-------------|-----------|-----|
-| **Flywheel echo** | Core value prop stated 3+ times | State once, demonstrate once |
-| **Framework-first** | Opens with methodology name, not problem | Rewrite lead as problem statement |
-| **Guru tone** | "What I learned", "This is what makes X different" | Strip, let the tool speak |
-| **Jargon before definition** | Domain terms used before they're explained | Define on first use or use plain language |
-| **Buried trust info** | Security/permissions info below the fold | Move near install |
-| **No visible uninstall** | Uninstall not findable within 10 seconds | Add near install block |
-| **Install scatter** | Same install command in 3+ locations | One hero install, one canonical reference |
-| **Theory before try** | Architecture/philosophy before examples | Reorder: examples first, theory in details |
-| **Claim without evidence** | "Best", "different", "unique" without demo | Replace with concrete example or remove |
-
----
-
-## Examples
-
-### Generating a README from scratch for a new project
-
-**User says:** `/apogee:readme`
-
-**What happens:**
-1. Pre-flight detects no existing README.md and proceeds to generate from scratch.
-2. The skill reads project context (manifest files, source directories, license) and runs a short interview asking about the problem, the fix, the audience, install command, quick demo, and trust concerns.
-3. A README is generated following all 8 gold-standard patterns (problem-first lead, trust block near install, collapsed depth, etc.) and validated by an independent fact-and-quality check.
-
-**Result:** A complete `README.md` written to disk that converts skimmers into users and serves deep readers, with a review verdict confirming quality.
-
-### Validating an existing README without changes
-
-**User says:** `/apogee:readme --validate`
-
-**What happens:**
-1. Pre-flight confirms README.md exists and enters validate-only mode, skipping the interview and generation steps.
-2. An independent check evaluates the README against the 8 patterns and the anti-pattern detection table (flywheel echo, guru tone, buried trust info, etc.).
-3. Findings are presented with options to auto-fix, review manually, or ship as-is.
-
-**Result:** A detailed review report identifying specific anti-patterns and structural issues in the existing README, with actionable fix suggestions.
-
-## Troubleshooting
-
-| Problem | Cause | Solution |
-|---------|-------|----------|
-| Review validation step fails | The check agent could not run | Retry; fall back to `/apogee:second-opinion` with the same brief |
-| Generated README has no trust block | No trust concerns were selected during the interview (step 3f answered "None of the above") | If your tool does run hooks, modify config, or make network calls, re-run `/apogee:readme --rewrite` and select the applicable trust concerns |
-| `<details>` blocks render as raw HTML on GitHub | Missing blank line after `<summary>` tag or before `</details>` | The skill enforces this formatting rule, but manual edits may break it. Ensure there is a blank line after every `<summary>...</summary>` line and before every `</details>` |
-| Interview keeps asking questions the project manifest already answers | The manifest file format is not recognized by the context-gathering step | Ensure your project has a standard manifest (`package.json`, `go.mod`, `pyproject.toml`, `Cargo.toml`) in the repo root |
-| Anti-pattern detection flags false positives on rewrite | Some content patterns trigger heuristic detection even when intentional | Review each finding during the review step and select "Ship it" for intentional choices. The detection is heuristic, not absolute |
 
 ## See Also
 
