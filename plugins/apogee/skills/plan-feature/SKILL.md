@@ -40,9 +40,11 @@ With `--lead`, write the plan as steps, each with its file list and its test com
 splits the work by file sets, and a list it does not have to guess keeps parallel units apart.
 
 After the plan is approved:
-- **With `--lead`:** run `/apogee:lead plan` (plus `--team` or `--workflow` if given). The lead
-  takes this plan, opens the branch through `/apogee:start` when the session is on `develop`, and
-  closes through `/apogee:finish` as usual. In a beads project, `run-plan` is the alternative.
+- **With `--lead`:** run `/apogee:lead plan` (plus `--team` or `--workflow` if given); the user's
+  flag outranks the plan-approval hook's `run-plan` hand-off. In a beads project, still record the
+  epic and its steps with the hook's commands, so the lead's `/apogee:start` can link the epic
+  (`epic: <id>`). The lead takes this plan, opens the branch when the session is on `develop`,
+  and ends by pointing at `/apogee:finish`.
 - **Otherwise:** in a beads + git-flow project record it in `br` as an epic plus child steps (the
   plan-approval hook injects the exact commands) and hand off to `/apogee:run-plan`; else open the
   work with `/apogee:start` (and close it with `/apogee:finish`).

@@ -23,10 +23,10 @@ replace it.
 
 **The task `plan`.** The word `plan` instead of a task means the plan approved last in this
 session (`/apogee:plan-feature`), else the newest file in `.claude/plans/`; its title is the task
-and its steps are the first draft of the units. Say which plan you took, in one line.
-
-**The branch.** On `develop` or the production branch, open the unit first with `/apogee:start
-feature <slug>` (slug from the task, shown in the report); on a work branch, continue on it.
+and its steps are the first draft of the units. Say which plan you took, in one line; no approved
+plan and no file there: say so and stop. For a `plan` task on `develop` or the production branch,
+open the unit first with `/apogee:start <slug>` (slug from the plan's title; start infers the
+type, and a research plan has no branch to open); on a work branch, continue on it.
 
 ## 1. Plan
 
@@ -83,7 +83,8 @@ moves and pushes stay with you; workers never touch git state.
 
 At the end, a short tally for the user: each unit, which agent did it, whether it passed on the
 first try, what you redid by hand. This is the data the user compares lead and solo modes by;
-keep it factual.
+keep it factual. Close with the next step: `/apogee:finish` runs the review, the docs and the
+merge.
 
 ## Team mode (`--team`)
 
