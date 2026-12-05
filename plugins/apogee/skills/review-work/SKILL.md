@@ -51,7 +51,8 @@ code via the project's runner.
 
 - **Failures are findings**, ahead of everything the reviewers produce.
 - **Pre-existing failures** are not this branch's. When a test fails and checking is cheap, run the
-  same tests on the base in a throwaway worktree (`git worktree add <tmp> <base>`, removed after);
+  same tests on the base in a throwaway worktree (`git worktree add --detach .scratch/<name> <base>`,
+  owned and removed as RULES.md "Worktrees" says: the base is usually checked out already);
   otherwise state "fails, origin unverified". Failures that also fail on the base are reported
   separately and not fixed here.
 - **No tests cover the changed code** → a TESTS finding; continue.

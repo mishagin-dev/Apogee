@@ -2,7 +2,9 @@
 
 Shared by `/apogee:release` (a `release/<version>` branch cut from `develop`) and `/apogee:finish`
 on a `hotfix/<version>` branch. Both arrive here on the branch, with `<version>` fixed (the branch
-slug). Everything below is idempotent: re-running on a partially prepared branch must not
+slug). Two forms derive from it: `<number>`, the version without any `v` prefix, which goes into
+manifests, the CHANGELOG header and commit subjects; and `<tag>`, the tag git-flow creates,
+`gitflow.prefix.versiontag` + `<version>`. Everything below is idempotent: re-running on a partially prepared branch must not
 duplicate a CHANGELOG section or create a redundant commit. The branch type (`release` or
 `hotfix`) is the current branch's git-flow prefix and fills `<type>` in the printed commands.
 
@@ -46,7 +48,9 @@ c. **If nothing matched** → **"CHANGELOG + git tag only" mode**. Surface this 
 d. **Tag-prefix inference:** if the repo already has tags, match the most recent tag's prefix
    style (`v1.2.3` vs `1.2.3`). If no tags exist yet (first release), default to bare `X.Y.Z`
    unless `go.mod` is present at the repo root, in which case default to `v`-prefixed (Go's
-   convention for `go get` resolution).
+   convention for `go get` resolution). When `gitflow.prefix.versiontag` is set, git-flow adds
+   that prefix to the tag itself: `<version>` (and so the branch) stays bare, or the tag doubles
+   it (`vv1.9.0`).
 
 e. **README badge nudge:** grep `README.md` (if present) for a version-badge-like pattern
    (`shields.io`, `badge`, or the literal current version string, when one was found in
@@ -58,7 +62,8 @@ e. **README badge nudge:** grep `README.md` (if present) for a version-badge-lik
 
 ## B. Bump version
 
-Write `<version>` into whatever section A detected/the user confirmed:
+Write `<number>` into whatever section A
+detected/the user confirmed:
 
 - Apogee-plugin lockstep pair → both `plugin.json` (`.version`) and `marketplace.json`
   (`.plugins[] | select(.name == "apogee") | .version`).
@@ -69,13 +74,15 @@ Write `<version>` into whatever section A detected/the user confirmed:
 - Nothing detected → skip this step entirely; the release is tracked via CHANGELOG + tag only.
 
 **Idempotency:** before editing each file, read its current version. If it already reads
-`<version>`, leave that file untouched — this makes a re-run on a resumed branch a no-op here.
+`<number>`, leave that file untouched — this makes a re-run on a resumed branch a no-op here.
 
 ---
 
 ## C. Refresh CHANGELOG
 
-**Idempotency first:** check whether `CHANGELOG.md` already starts with `## [<version>]`. If
+**Idempotency first:** check whether `CHANGELOG.md` already has a `## [<number>]` heading
+anywhere (`grep -qF "## [<number>]" CHANGELOG.md`; an `## [Unreleased]` section may sit above
+it). If
 so, skip this entire step — the changelog was already refreshed by a prior partial run. Do
 **not** prepend a duplicate section.
 
@@ -95,7 +102,7 @@ Otherwise, generate the entry:
 3. **Write** a new section at the top of `CHANGELOG.md` (create the file with a Keep a
    Changelog + SemVer header if absent):
    ```markdown
-   ## [<version>] - <YYYY-MM-DD>     # date from `date +%F`
+   ## [<number>] - <YYYY-MM-DD>     # date from `date +%F`
 
    ### Added
    - <subject>
@@ -135,10 +142,10 @@ Do not commit anything before this gate passes.
 Via the **`apogee:git-commit` skill** (bundled with this plugin; if unavailable, `git commit -F -` directly,
 the message in a quoted heredoc as in its step 5, no temp file):
 
-1. `docs(changelog): Update for <version>` — only if C actually wrote a new section
+1. `docs(changelog): Update for <number>` — only if C actually wrote a new section
    (skip this commit if C was a no-op on resume).
-2. `chore(release): Bump version to <version>` — only if B actually changed a file
-   (skip this commit if the version source was already at `<version>` on resume, or if there
+2. `chore(release): Bump version to <number>` — only if B actually changed a file
+   (skip this commit if the version source was already at `<number>` on resume, or if there
    was no version source to bump).
 
 **Idempotency:** stage only the files each commit is about (never `git add -A`/`git add .`).
@@ -152,10 +159,10 @@ version source exists), skip that commit rather than erroring on an empty diff.
 Report to the user first, reflecting what actually happened in this run (not a fixed template):
 
 - Version decided, and why.
-- What was bumped: either "plugin.json + marketplace.json confirmed at `<version>`" (Apogee's own
+- What was bumped: either "plugin.json + marketplace.json confirmed at `<number>`" (Apogee's own
   repo), or the specific standalone file(s) bumped, or "no version manifest — CHANGELOG + git tag
   only" if A(c) applied.
-- CHANGELOG confirmed at `<version>`.
+- CHANGELOG confirmed at `<number>`.
 - Which CI-gate command was run (tier 1/2/3 from D) and that it passed.
 - The README badge nudge, if A(e) found one.
 
@@ -178,7 +185,7 @@ with the prep committed; nothing else is pending.
 ```
 GIT_MERGE_AUTOEDIT=no git flow <type> finish -m "<version>" <version>
 git push origin main develop --tags
-gh release create <version> --notes-file "<notes path>" --verify-tag     # or: glab release create <version> -F "<notes path>"
+gh release create <tag> --notes-file "<notes path>" --verify-tag     # or: glab release create <tag> -F "<notes path>"
 ```
 
 `-m` is required: without it `finish` opens an editor, and an editor that writes nothing
@@ -190,11 +197,11 @@ changes". Recovery for that state: `git commit --no-edit --cleanup=strip` (the `
 drops the template's `#` lines from the message), then re-run the finish. The third command publishes
 the release with the notes file as its description; pick `gh` or `glab` from `remote.origin.url`
 (the git-flow skill's "Publishing the release" procedure). If the project's CI already publishes a
-release on tag push, print `gh release edit <version> --notes-file "<notes path>"` instead, so
+release on tag push, print `gh release edit <tag> --notes-file "<notes path>"` instead, so
 the polished notes replace the generated ones rather than colliding with them.
 
 Do not run any of them, even if asked in the same breath: the hook denies the finish and the push
-to an agent ([ADR 0007](../../../../docs/decisions/0007-production-branch-wall.md)), and the point
+to an agent ([ADR 0007](../../../../../docs/decisions/0007-production-branch-wall.md)), and the point
 of the wall is that no phrasing unlocks it.
 
 **After the hand-over, the release branch is the operator's.** Make no further commit on it, not
@@ -212,7 +219,7 @@ steps are:
 
 1. **Publish the release.** The third command printed in F (`gh release create ...
    --notes-file`, or `glab`) does it; the notes file from F is the release description, no
-   second draft. Verify with `gh release view <version>`.
+   second draft. Verify with `gh release view <tag>`.
 2. **Only when A(a) matched (releasing Apogee itself):** propagate to running Claude Code
    sessions:
    ```
