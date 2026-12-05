@@ -1,6 +1,6 @@
 ---
 name: lead
-description: The lead protocol. The main session plans, splits the work into units, delegates them to the tiered agents (apogee:scout on Haiku, apogee:worker on Sonnet, apogee:reviewer on Opus), verifies every result itself and commits. Used automatically by a Fable session for any task touching more than two files or code plus tests; /apogee:lead <task> forces it on any model, to compare a Fable lead with an Opus lead.
+description: "The lead protocol: the main session plans, splits the work into units, delegates them to the tiered agents (apogee:scout, apogee:worker, apogee:reviewer), verifies every result itself and commits. Automatic on a Fable session for a task touching more than two files or code plus tests; /apogee:lead <task> forces it on any model."
 argument-hint: "<task>"
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: readme
-description: 'Generate a gold-standard README for any project. Interviews you about the problem, generates a draft following battle-tested patterns, then validates it with an independent fact-and-quality check. Use when asked to write, generate, improve, or rewrite a README. Triggers: "readme", "write readme", "generate readme", "improve readme", "rewrite readme".'
+description: "Write or rewrite a whole README: interviews the user, drafts it on proven patterns, then has it fact-checked against the code. Use when the user asks to write, generate, improve or rewrite the README as a document; not for adding or fixing a line in it, which is an ordinary edit."
 user-invocable: true
 ---
 
