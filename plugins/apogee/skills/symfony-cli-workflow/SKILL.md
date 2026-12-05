@@ -246,4 +246,4 @@ bash "<skill-dir>/scripts/smoke.sh"
 ```
 
 A `404` on `/` is normal for a project with no route there; the script fails only on no response or
-a `5xx`. Guard the path: an empty `bash ""` hangs waiting on stdin.
+a `5xx`.

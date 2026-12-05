@@ -8,7 +8,7 @@ user-invocable: false
 
 # Research
 
-ultrathink. A research item answers a question the project has to decide on, so the answer is
+A research item answers a question the project has to decide on, so the answer is
 worth the deepest reasoning available: weigh the evidence, look for what would prove the draft
 wrong, and only then conclude. This skill holds the whole research procedure; `/apogee:start
 research` and `/apogee:finish` hand over to it, so the extended reasoning applies to research and

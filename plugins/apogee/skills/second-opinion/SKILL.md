@@ -165,14 +165,3 @@ the synthesis, not just the raw second opinion.
 report that plainly and continue with your own analysis. Do NOT silently fall back to a weaker
 model; a weak second opinion isn't worth the false confidence it creates. Tell the user the opinion
 was unavailable and why.
-
-## Important Rules
-
-1. **Never fall back to a lesser model.** A Pro-tier model or nothing.
-2. **Don't over-use.** This is for genuinely tricky decisions, not routine coding questions.
-3. **Shell quoting matters.** For prompts containing single quotes, escape with `'\''`. For
-   long prompts, put the context after the question inside the same quoted argument; never pipe
-   it, `agy -p` ignores stdin.
-4. **Command must start with `agy`** (matches `Bash(agy:*)`), run in the foreground, with
-   `--mode plan`, never `--dangerously-skip-permissions`. Never wrap in `$()` or redirect to
-   `/tmp/`.

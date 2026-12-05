@@ -106,16 +106,7 @@ Examples:
 
 ### Step 4: Keep Docs Lean
 
-Only document non-obvious complexity that can't be inferred from reading the code:
-- Architecture decisions and their rationale
-- Non-obvious constraints (e.g., "audio must never be stored")
-- Cross-cutting concerns that span multiple files
-- External service configurations
-
-Do NOT document:
-- What a function does (the code shows this)
-- Standard framework patterns (the framework docs cover this)
-- Obvious file purposes (e.g., "utils.ts contains utility functions")
+Apply "What NOT to Document" and its density test to every line you add.
 
 ### Step 5: Create Missing Files
 
@@ -159,15 +150,10 @@ A core doc is **missing** when it does not exist **or** still carries the `apoge
 
 ## Bloat Check
 
-After updating, silently check `progress.md`:
-- Each completed phase row: ~10 words max in "What" column — trim immediately if longer
-- No duplication with spec.md — if progress.md restates architecture details, delete and cross-reference
-- Dead items: remove completed checklist items done 2+ weeks with no ongoing relevance
+After updating, apply the progress.md rules above once more to the whole file.
 
 **Net-line audit.** These docs are local-only (git-excluded), so git cannot measure them: record
 `wc -l` of each doc before editing and compare after. If this run added 10 or more lines and
 deleted none, stop and re-read what you added: documentation that only grows is
 documentation nobody prunes. Find the lines the additions made redundant, or justify to yourself
 why none exist, before finishing.
-
-Then check if CLAUDE.md would also benefit from an update based on the changes made.
