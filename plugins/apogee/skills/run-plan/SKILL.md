@@ -114,10 +114,12 @@ Repeat until termination (see below). Each iteration:
    epic → the loop is done (success termination).
 
 2. **Open or resume the epic.** If the epic's `external_ref` is set and that branch exists
-   locally, check it out. If the branch is gone but `develop` already holds its merge
-   (`git log develop --merges --oneline --grep "<branch>"`), a previous finish stopped after the
-   merge: run only its tail (push `develop` if a remote exists, `br epic close-eligible`, the log
-   line) and go to step 5. Otherwise run `/apogee:start <feature|bugfix> <epic-slug> epic: <epicId>`
+   locally, check it out. If the branch is gone locally, a previous finish may have stopped after
+   the merge. It did when `origin/<branch>` still exists and is an ancestor of `develop`
+   (`git merge-base --is-ancestor origin/<branch> develop`), or, with no remote branch, when
+   `git log develop --oneline --fixed-strings --grep "Merge branch '<branch>' into develop"`
+   finds the merge. Then run only finish steps 8-9 (publish, close the epic) and go to step 5.
+   Otherwise run `/apogee:start <feature|bugfix> <epic-slug> epic: <epicId>`
    (`bugfix` for a bug-labeled epic). It opens the branch off a fresh `develop`, links the epic,
    publishes the branch and logs the comment; the loop adds nothing on top.
 

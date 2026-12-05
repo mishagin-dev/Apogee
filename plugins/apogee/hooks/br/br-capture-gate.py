@@ -67,8 +67,9 @@ def _plan_approved(tool_response) -> bool:
         return True
     if not isinstance(tool_response, dict):
         return False
-    # The plan text itself is not scanned: a plan may well say "reject invalid tokens".
-    status = {k: v for k, v in tool_response.items() if k != "plan"}
+    # Free text is not scanned: a plan may say "reject invalid tokens", a file may be named
+    # cancel-stale-jobs.md.
+    status = {k: v for k, v in tool_response.items() if k not in ("plan", "filePath")}
     flat = json.dumps(status).lower()
     if "reject" in flat or "denied" in flat or "cancel" in flat:
         return False

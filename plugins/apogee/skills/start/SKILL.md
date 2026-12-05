@@ -56,7 +56,9 @@ Skip for `research`.
    open **hotfix** → STOP: git-flow allows one at a time; finish the open one first.
 4. **Fresh base.** If a remote exists, bring the base (`develop` for feature/bugfix, the production
    branch for hotfix) level with `origin`: git-flow refuses to start from a base that is behind.
-   - Base not checked out: `git fetch origin <base>:<base>` (fast-forward only).
+   - Base not checked out here: `git fetch origin <base>:<base>` (fast-forward only). Checked out
+     in another worktree, git refuses that: `git fetch origin`, then
+     `git -C <that worktree> merge --ff-only origin/<base>` (for `develop` only).
    - `develop` checked out: `git fetch origin`, then `git merge --ff-only origin/develop`.
    - Production branch checked out: switch to `develop` first (`git switch develop`), then
      `git fetch origin <prod>:<prod>`; a merge while the production branch is checked out is

@@ -35,6 +35,6 @@ command -v br >/dev/null 2>&1 || exit 0    # br CLI unavailable -> no-op
 cd "$root" 2>/dev/null || exit 0
 # The upstream guide tells agents to stage .beads/ with the code; in Apogee it is local-only
 # (ADR 0001 amendment), so that line is dropped and the local rule stated instead.
-br robot-docs guide --no-db "$@" 2>/dev/null | grep -v 'Stage code and .beads changes together' || true
+br robot-docs guide --no-db "$@" 2>/dev/null | grep -viE 'stage.*\.beads' || true
 echo "Apogee: .beads/ is local-only (kept out of git); never stage or commit it."
 exit 0

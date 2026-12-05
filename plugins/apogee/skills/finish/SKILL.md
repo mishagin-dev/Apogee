@@ -92,8 +92,11 @@ tree, a failing gate, open steps), STOP and surface it.
      `apogee:cleanup`'s inventory (`--no-size`); only a `REMOVE` verdict lets you delete the
      directory by its path and `git worktree prune` the gitdirs, else STOP and report.
 
-   If a remote exists, bring `develop` level with `origin` first, as `/apogee:start` does
-   (`git fetch origin develop:develop` from a work branch): another session may have pushed it.
+   If a remote exists, bring `develop` level with `origin` first: another session may have
+   pushed it. `git fetch origin develop:develop`; git refuses when `develop` is checked out in
+   some worktree, and there `git fetch origin` then `git -C <that worktree> merge --ff-only
+   origin/develop` does it. Still refused (local `develop` diverged) → STOP and report. A zone
+   close does the same on the main checkout before running the printed finish.
    Then, via the `apogee:git-flow` skill's command map:
    ```bash
    git flow <type> finish <slug>
