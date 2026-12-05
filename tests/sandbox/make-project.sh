@@ -19,6 +19,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ROOT="${1:-$(mktemp -d)}"
 mkdir -p "$ROOT"
+ROOT="$(cd "$ROOT" && pwd)"   # absolute: the script cds into the project below
 PROJECT="$ROOT/project"
 REMOTE="$ROOT/remote.git"
 
