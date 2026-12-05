@@ -26,14 +26,14 @@ Only what the next session cannot get from the code, `git log` or `docs/apogee/`
    are finished; a half-done edit says where it stops.
 2. **Write** `docs/apogee/handoffs/<YYYY-MM-DD-HHMM>-<name>.md` (`date +%Y-%m-%d-%H%M`) in the
    `docs/apogee/` of the project root (in a zone worktree too). Name and time keep parallel
-   sessions in the same checkout from overwriting each other's file. Your own earlier handoff
-   from this session (an unattended report rewritten after each unit) keeps its file name and is
-   replaced; other files there belong to other sessions and are left alone.
+   sessions in the same checkout from overwriting each other's file. A second handoff from this
+   session replaces its own earlier file under the same name; other files there belong to other
+   sessions and are left alone.
 
 ```markdown
 ---
 written: <YYYY-MM-DD HH:MM>
-checkout: <git rev-parse --show-toplevel, of the superproject in a submodule>
+checkout: <git rev-parse --show-toplevel; in a submodule, of the outermost superproject>
 branch: <branch>
 head: <short sha>
 ---
@@ -75,7 +75,8 @@ head: <short sha>
 ## Report
 
 Two lines: the file written (with its name) and its next step; then tell the user to run
-`/clear` or open a new session. The session-start hook gives the next session the file when it is
-the only one waiting, warns if the checkout, branch or HEAD differs since, and moves it to
-`<stem>.picked-up.md`, so it is picked up once. When several are waiting, the session lists them
-and asks which one to continue.
+`/clear` or open a new session in the same checkout. The session-start hook gives the next
+session there the file when it is the only fresh one waiting, warns if the branch or HEAD has
+moved since, and moves it to `<stem>.picked-up.md`, so it is picked up once. Otherwise (several
+waiting, written in another checkout, older than a week) the session lists them and asks which
+one to continue.

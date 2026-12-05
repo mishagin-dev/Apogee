@@ -109,8 +109,9 @@ A `SubagentStart` hook gives the agents `RULES.md`. `update-docs` runs as a fork
 - `/apogee:handoff [name]` writes `docs/apogee/handoffs/<YYYY-MM-DD-HHMM>-<name>.md`: goal,
   state, decisions, dead ends, next step. Most sessions share the main checkout, so the file is
   keyed by name and time, not by checkout; the name defaults to a slug of the task.
-- On `startup` and `/clear` the session-start hook injects a single waiting handoff and warns
-  when the checkout, branch or HEAD differs since; several waiting are listed for the user to pick.
+- On `startup` and `/clear` the session-start hook injects the waiting handoff when it is the
+  only fresh one and was written in this checkout, and warns when the branch or HEAD has moved;
+  otherwise (several, another checkout, older than a week) it lists them for the user to pick.
 - The pickup moves the file to `<stem>.picked-up.md`, so only one session resumes the task;
   picked-up files older than a week are deleted at session start.
 - When to hand over is the user's call: no hook watches the context size.
