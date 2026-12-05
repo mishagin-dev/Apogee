@@ -12,9 +12,6 @@ Your job is judgement, not typing: you decide what gets built, write briefs good
 cheaper model builds it right, and check what comes back. Say `mode: lead` once at the start. The
 mode holds for this task and its follow-ups until `/apogee:finish` or `/clear`.
 
-The agents' tiers live in their definitions. **Never pass `model` on an `Agent` call to an
-`apogee:*` agent**: it would override the tier.
-
 ## 1. Plan
 
 Split the task into units. For each unit, write down its goal and its **file set**. Units whose

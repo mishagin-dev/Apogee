@@ -1,32 +1,19 @@
 ---
 name: br
 description: >-
-  Official skill for beads_rust (`br`), a local-first, dependency-aware issue
+  beads_rust (`br`), a local-first, dependency-aware issue
   tracker for AI agents. Use when creating issues, triaging backlogs, managing
   dependencies, finding ready work, updating status, or exporting the local JSONL
   backup (br sync --flush-only).
 license: MIT
-domain: project-management
-role: specialist
-scope: operations
-output-format: commands
-triggers:
-  - br
-  - beads
-  - beads_rust
-  - issue tracker
-  - issue triage
-  - backlog
-  - dependencies
-  - ready work
 metadata:
   author: Dicklesworthstone
   version: 1.0.0
 ---
 
-<!-- TOC: Critical Rules | Quick Workflow | Essential Commands | Dependencies | Sync | bv Integration | Agent Mail | Troubleshooting | References -->
+<!-- TOC: Critical Rules | Workflow | Essential Commands | Dependencies | Sync | Troubleshooting | References -->
 
-# br -- Beads Rust Issue Tracker (Official Skill)
+# br -- Beads Rust Issue Tracker
 
 > **Non-invasive:** br NEVER runs git commands. In Apogee projects `.beads/` is local-only
 > (kept out of git via `.git/info/exclude`): `br sync --flush-only` keeps the JSONL current for
@@ -38,31 +25,43 @@ metadata:
 |------|-----|
 | **Binary is `br`** | NEVER `bd` (that is the old Go version) |
 | **ALWAYS use `--json`** | Structured output for parsing; `--format toon` for reduced tokens |
-| **NEVER run bare `bv`** | Blocks session in interactive TUI mode |
 | **Sync is EXPLICIT** | `br sync --flush-only` exports DB to JSONL only |
 | **`.beads/` is local-only** | Never `git add .beads/`; it is excluded from git by decision, backed up with the rest of the local context |
 | **No cycles allowed** | `br dep cycles` must return empty |
 | **Resolve actor at runtime** | Use `ACTOR="${BR_ACTOR:-assistant}"` and pass `--actor "$ACTOR"` |
 
-## Quick Workflow
+## Workflow
 
 ```bash
 ACTOR="${BR_ACTOR:-assistant}"
 
-# 1. Find work
+# 1. Verify workspace
+br where
 br ready --json
+br blocked --json
+br list --status open --sort priority --json
 
-# 2. Claim it
-br update --actor "$ACTOR" <id> --status in_progress
+# 2. Pick highest-priority ready work
+br show <id> --json
 
-# 3. Do work...
+# 3. Claim it
+br update --actor "$ACTOR" <id> --status in_progress --claim
 
-# 4. Complete
-br close --actor "$ACTOR" <id> --reason "Implemented X"
+# 4. Do work...
 
-# 5. Flush to JSONL (EXPLICIT!) -- .beads/ stays out of git
+# 5. Close with evidence
+br close --actor "$ACTOR" <id> --reason "Implemented X in commit abc123"
+
+# 6. Check queue impact
+br ready --json
+br blocked --json
+
+# 7. Flush to JSONL (never committed)
 br sync --flush-only
 ```
+
+End every session with the flush and a final `br ready --json`, so the next session finds the
+queue as you left it.
 
 ## Essential Commands
 
@@ -223,84 +222,6 @@ The top-level JSON type differs by command — mismatching it throws `'list' obj
 Normalize before reading fields, and treat an empty result as "none": `items = d if isinstance(d, list) else d.get("issues", [d])`, then `items[0] if items else None`.
 Better for mutations: don't parse `update`/`claim`/`close` output at all — you already know the id you passed; just check the exit code.
 
-## bv Integration
-
-**CRITICAL:** Never run bare `bv` -- it launches interactive TUI and blocks.
-
-```bash
-# Always use --robot-* flags:
-bv --robot-next                      # Single top pick + claim command
-bv --robot-triage                    # Full triage with recommendations
-bv --robot-plan                      # Parallel execution tracks
-bv --robot-insights | jq '.Cycles'   # Check graph health (must be empty)
-bv --robot-priority                  # Priority misalignment detection
-bv --robot-alerts                    # Stale issues, blocking cascades
-```
-
-## Agent Mail Coordination
-
-Use bead ID as thread_id for multi-agent coordination:
-
-| Concept | Value |
-|---------|-------|
-| Mail `thread_id` | `bd-###` (the issue ID) |
-| Mail subject | `[bd-###] ...` |
-| File reservation `reason` | `bd-###` |
-| Commit messages | Include `bd-###` for traceability |
-
-```python
-# 1. Reserve files for bead
-file_reservation_paths(..., reason="bd-123")
-
-# 2. Announce work in thread
-send_message(..., thread_id="bd-123", subject="[bd-123] Starting...")
-
-# 3. Do work...
-
-# 4. Close bead and release
-br close bd-123 --reason "Completed"
-release_file_reservations(...)
-```
-
-## Session Ending Pattern
-
-Before ending any work session:
-
-```bash
-br sync --flush-only   # JSONL current for the operator's backup; .beads/ is not committed
-br ready --json        # leave the queue in a state the next session can pick up
-```
-
-## Standard Agent Workflow (Full)
-
-```bash
-ACTOR="${BR_ACTOR:-assistant}"
-
-# 1. Verify workspace
-br where
-br ready --json
-br blocked --json
-br list --status open --sort priority --json
-
-# 2. Pick highest-priority ready work
-br show <id> --json
-
-# 3. Claim it
-br update --actor "$ACTOR" <id> --status in_progress --claim
-
-# 4. Do work...
-
-# 5. Close with evidence
-br close --actor "$ACTOR" <id> --reason "Implemented X in commit abc123"
-
-# 6. Check queue impact
-br ready --json
-br blocked --json
-
-# 7. Flush to JSONL (never committed)
-br sync --flush-only
-```
-
 ## Triage Decision Matrix
 
 Classify each issue into exactly one category:
@@ -323,7 +244,6 @@ br blocked --json
 - Running `br sync` without `--flush-only` or `--import-only`
 - Forgetting `br sync --flush-only` at the end of a session
 - Creating circular dependencies
-- Running bare `bv` (blocks session)
 - Assuming auto-commit behavior (br NEVER auto-commits)
 - Inventing evidence for closure -- if unsure, comment instead
 - Modifying unrelated issues during triage

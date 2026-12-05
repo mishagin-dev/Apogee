@@ -116,38 +116,16 @@ Falls back to session auth if provider is unavailable.
 
 ## Gotchas
 
-- **Use `git commit -F -` with a quoted heredoc, not `-m`.** `-m` collapses the
-  multi-line body and breaks 72-column wrapping. `-F -` reads the message from
-  stdin exactly (verified: `git log -1 --format=%B` returns it intact). Quote the
-  heredoc marker (`<<'EOF'`) so `$` and backticks in the message stay literal.
 - **`gather-context.sh` won't see untracked files.** `git diff` ignores them,
   so the fallback covers only *modified tracked* files. New files must be
   `git add`-ed first; the script prints the exact `git add` lines for them.
 - **Non-ASCII is rejected.** The validator flags any byte outside printable
   ASCII — Cyrillic, smart quotes, em-dashes (`—`) all fail. Use plain ASCII
   punctuation (`-`, `"`, `'`).
-- **The validator needs the real `git`/`grep`.** Run the scripts with `bash`
-  in the target repo; `check-message.sh` uses POSIX `grep` features only, so
-  it works with both BSD (macOS) and GNU (Linux) grep.
-
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
 | `ERROR: not inside a git work tree` | `cd` into the repo before running the scripts. |
 | `gather-context.sh` exits 2, "only untracked files exist" | `git add` the listed files, then re-run. |
-| `FAIL: subject must match …` | Add a valid `type` prefix from the allowed list. |
-| `FAIL: subject is N chars; hard cap is 72` | Shorten the subject; move detail to the body. |
-| `FAIL: message contains non-ASCII characters` | Replace the flagged characters (em-dash, Cyrillic, smart quotes) with ASCII. |
 | Body merged into one line after commit | You used `-m`; amend with `git commit --amend -F - <<'EOF'`. |
-
-## No hook backs this
-
-There used to be a PreToolUse hook denying `git commit -m` / `-am` / bare
-`git commit`. [ADR 0005](../../../../docs/decisions/0005-enforcement-safety-only.md)
-removed it: a badly-formatted commit message is a `git commit --amend` away
-from fixed, and the rule was already stated three times in this file.
-
-So the `-F -` pattern in step 5 of the Workflow is now a convention you
-follow, not one you are forced into. Follow it anyway — `-m` collapses the
-multi-line body, which is the actual reason for the rule.

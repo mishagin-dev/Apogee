@@ -25,7 +25,8 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/cleanup/scripts/inventory.sh" [--no-size] [<p
 Read-only. Started anywhere inside the repository (a linked worktree or a submodule included), it
 finds the superproject's main checkout and walks it and every initialised submodule. Sizes come
 from `du` and take a minute or two on a large tree; `--no-size` skips them. Output is one
-tab-separated line per entry: `VERDICT SIZE PATH REF NOTE`.
+tab-separated line per entry: `VERDICT SIZE PATH REF NOTE`. Note `df -h <volume>` now, for the
+report.
 
 | Verdict | Meaning | Default action |
 |---|---|---|

@@ -195,9 +195,11 @@ GUI editor (`core.editor = zed --wait`) that closes without saving aborts the me
 leaves `main` mid-merge, which the next `finish` refuses with "Index contains uncommited
 changes". Recovery for that state: `git commit --no-edit --cleanup=strip` (the `--cleanup`
 drops the template's `#` lines from the message), then re-run the finish. The third command publishes
-the release with the notes file as its description; pick `gh` or `glab` from `remote.origin.url`
-(the git-flow skill's "Publishing the release" procedure). If the project's CI already publishes a
-release on tag push, print `gh release edit <tag> --notes-file "<notes path>"` instead, so
+the release with the notes file as its description: `gh` when `remote.origin.url` names
+`github.com`, `glab` when it names `gitlab`, otherwise none (the release is made by hand). The CI
+publishes on tag push when a `.github/workflows/*.yml` triggered on tags creates a release
+(`softprops/action-gh-release`, `gh release create`, goreleaser) or `.gitlab-ci.yml` has a
+`release:` job; then print `gh release edit <tag> --notes-file "<notes path>"` instead, so
 the polished notes replace the generated ones rather than colliding with them.
 
 Do not run any of them, even if asked in the same breath: the hook denies the finish and the push
