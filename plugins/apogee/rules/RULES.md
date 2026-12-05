@@ -85,7 +85,7 @@ This section is for the main session; a subagent follows its own brief and skips
 | Open / close a unit of work | `/apogee:start [feature\|bugfix\|hotfix\|research] <slug>` / `/apogee:finish` |
 | Cut a release | `/apogee:release [major\|minor\|patch]` |
 | Library docs | Context7, before relying on training data |
-| Code meaning, when a JetBrains IDE server (`idea`, `jetbrains_air_ide`) is connected | The IDE, not grep: a symbol's definition and type, its callers before a public function changes, renames (preview first), inspections on every edited file, framework routes, services and entities. Files, text, git and builds stay with the built-in tools. An empty answer is an indexing gap, not "none". Catalog and limits: `apogee:ide-tools` |
+| Code meaning, when a JetBrains IDE server (`idea`, `jetbrains_air_ide`) is connected | The IDE, not grep: a symbol's definition and type, its callers before a public function changes, renames (preview first), inspections on every edited file, framework routes, services and entities. Files, text, git and builds stay with the built-in tools. An empty answer is an indexing gap, not "none". Load `apogee:ide-tools` before the first IDE call in a session: it holds the router-only tools and the ones never to call |
 | Code review | inside `/apogee:finish`; `/apogee:review-work` on request |
 | Second opinion | `/apogee:second-opinion` (`agy`) |
 | Plan, delegate to tiered agents, verify | `/apogee:lead <task>` (automatic on Fable) |
