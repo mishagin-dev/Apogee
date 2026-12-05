@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.1.0] - 2026-12-05
+
+### Added
+- `/apogee:plan-feature --lead [--team | --workflow]` carries the approved plan out through
+  `/apogee:lead` right after approval
+- Without `--lead`, `plan-feature` asks after approval how to carry the plan out: as usual, or
+  through the lead with subagents, a team or a workflow
+- `/apogee:lead plan` takes the plan approved last in the session (else the newest file in
+  `.claude/plans/`) and opens the branch with `/apogee:start` when the session is on `develop`
+- Plans from `plan-feature` are written as steps, each with its file list and test command
+
+### Fixed
+- The lead and plan-feature hand-off no longer conflicts with the `br` plan-approval hook: the
+  epic is recorded either way, and the user's choice decides what runs next
+
 ## [5.0.2] - 2026-12-05
 
 ### Fixed

@@ -257,11 +257,11 @@ refreshes the ones whose sources changed.
 | Skill | Purpose |
 |---|---|
 | `/apogee:init`, `/apogee:prime` | Onboard a project once; load its context every session |
-| `/apogee:plan-feature` | Plan in Plan Mode with parallel research and a second opinion |
+| `/apogee:plan-feature` | Plan in Plan Mode with parallel research and a second opinion; after approval asks how to carry the plan out (as usual or through `/apogee:lead`, with subagents, a team or a workflow); `--lead [--team \| --workflow]` answers in advance |
 | `/apogee:start`, `/apogee:finish` | Open and close every unit of work (feature, bugfix, hotfix, research) |
 | `/apogee:release` | Prepare a release from `develop`; you run the finish |
 | `/apogee:run-plan` | Execute an approved `br` plan unattended, epic by epic |
-| `/apogee:lead` | Lead a task on any model: split it, delegate to `worker` agents, verify and commit yourself |
+| `/apogee:lead` | Lead a task, or `plan` (the last approved plan), on any model: split it, delegate to `worker` agents, verify and commit yourself; `--team` and `--workflow` are the opt-in modes |
 | `/apogee:review-work` | The review loop `finish` runs: tests of the change, `/code-review` for bugs, a rules audit and an intent check, fixes, tests again |
 | `/apogee:update-docs`, `/apogee:public-docs` | Agent context and human docs, respectively |
 | `/apogee:unattended` | Work on while you are away: no questions, decisions logged, a handoff left as the morning report |

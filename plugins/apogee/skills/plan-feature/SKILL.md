@@ -1,7 +1,7 @@
 ---
 name: plan-feature
-description: "Plan a feature in Plan Mode with parallel research and an independent second opinion before exiting."
-argument-hint: "[feature description]"
+description: "Plan a feature in Plan Mode with parallel research and an independent second opinion before exiting. After approval it asks how to carry the plan out: as usual, or through /apogee:lead with subagents, a team or a workflow; --lead [--team | --workflow] answers in advance."
+argument-hint: "[--lead [--team | --workflow]] [feature description]"
 effort: high
 ---
 
@@ -9,7 +9,12 @@ effort: high
 
 Plan a feature with parallel research and an independent second opinion (`apogee:second-opinion`) before exiting plan mode. Designed to run inside Plan Mode (toggle with Shift+Tab).
 
-**Usage:** `/apogee:plan-feature [feature description]`
+**Usage:** `/apogee:plan-feature [--lead [--team | --workflow]] [feature description]`
+
+`--lead` is the user's request to carry the plan out as soon as they approve it, through
+`/apogee:lead`; `--team` or `--workflow` after it picks the lead's mode and is passed on. Without
+`--lead`, the way to carry the plan out is asked after approval. The flags are not part of the
+feature description.
 
 ---
 
@@ -32,9 +37,22 @@ external question, `apogee:scout` for code search). Treat training data as poten
 For architecture decisions, state the tradeoff, not just the chosen option. For UI flows, plan how you'll verify the change end-to-end (manual browser test, simulator run, integration test — whatever applies). The review and the tests of the change run inside `/apogee:finish`; don't plan a separate review step.
 
 Before exiting plan mode, invoke `/apogee:second-opinion` on the draft. You are the authority — the second model's role is to flag blind spots or alternatives worth considering, not to overwrite your judgment. Note what you took vs rejected, then exit plan mode with the synthesized plan.
-After the plan is approved: in a beads + git-flow project record it in `br` as an epic plus child
-steps (the plan-approval hook injects the exact commands) and hand off to `/apogee:run-plan`; otherwise open the work with `/apogee:start` (and
-close it with `/apogee:finish`).
+
+Write the plan as steps, each with its file list and its test command: a lead, if chosen, splits
+the work by file sets, and a list it does not have to guess keeps parallel units apart.
+
+After the plan is approved, without `--lead`, ask through `AskUserQuestion`, one question with
+four options: as usual, lead with subagents, lead as a team (`--team`), lead through a workflow
+(`--workflow`). Recommend lead with subagents on a Fable session (RULES.md Delegation), as usual
+on any other. The user has just seen the plan, so the choice is informed; `--lead` already made
+it, so it skips the question. In a beads project, record the epic and its steps with the
+plan-approval hook's commands first, whatever the choice; the question, not the hook's "hand off
+to run-plan without asking", decides what runs next. Then:
+- **Lead (by flag or answer):** run `/apogee:lead plan` (plus `--team` or `--workflow`). Its
+  `/apogee:start` links the recorded epic (`epic: <id>`). The lead takes this plan, opens the
+  branch when the session is on `develop`, and ends by pointing at `/apogee:finish`.
+- **As usual:** in a beads + git-flow project hand off to `/apogee:run-plan`; else open the work
+  with `/apogee:start` (and close it with `/apogee:finish`).
 
 ---
 
