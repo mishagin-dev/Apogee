@@ -165,8 +165,8 @@ move its old toolkit sections out of `CLAUDE.md`.
 
 1. **Once per project:** `/apogee:init` in Plan Mode. It reads the codebase and fills
    `docs/apogee/ai-context/` and `CLAUDE.md` with what it found, for you to approve.
-2. **Every session:** `/apogee:prime`. In projects with both `.beads/` and `docs/apogee/`, a
-   session-start hook reminds the agent to run it.
+2. **Every session:** `/apogee:prime`. A session-start hook reminds the agent to run it, and
+   `/apogee:lead`, `/apogee:plan-feature` and `/apogee:run-plan` run it themselves.
 3. **Every piece of work:** `/apogee:start <type> <slug>`, work, `/apogee:finish`.
 
 | Type | Opens | Finish does |

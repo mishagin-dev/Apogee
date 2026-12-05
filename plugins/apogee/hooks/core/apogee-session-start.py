@@ -21,10 +21,11 @@ Four jobs:
    scaffold marker); a repo that was never set up with Apogee is left alone. The list is
    `config/exclude-list.txt`, shared with `setup.sh`.
 
-2. **Prime directive.** For projects the user manages with Apogee, every session should begin with
+2. **Prime directive.** A session in a project with `docs/apogee/` should load it with
    `/apogee:prime`. A hook cannot run a slash command, so this injects an additionalContext
-   directive. Trigger: `.beads/` AND `docs/apogee/` at the same repo root. Only `startup` and
-   `clear` sessions — re-priming a resumed or compacted session is redundant and noisy.
+   directive; it is a hint the model may pass over for an explicit command, which is why lead,
+   plan-feature and run-plan run prime themselves. Trigger: `docs/apogee/` here or above. Only
+   `startup` and `clear` sessions: re-priming a resumed or compacted session is redundant.
 
 3. **Cleanup reminder.** Parallel agents leave linked worktrees behind, each with its own build
    directory. On `startup` and `clear`, in a repo with `docs/apogee/` at its root, this counts the
@@ -60,9 +61,10 @@ import sys
 import time
 
 PRIME_DIRECTIVE = (
-    "This is an Apogee-managed project (beads tracker detected). "
-    "Before doing anything else, run the /apogee:prime command to load project "
-    "context (docs/apogee)."
+    "This is an Apogee-managed project: its context is in docs/apogee. Load it with "
+    "/apogee:prime before working on a task, unless the task is /apogee:init (which writes "
+    "those docs) or the docs were already read in this session. /apogee:lead, "
+    "/apogee:plan-feature and /apogee:run-plan load it themselves."
 )
 
 # Only auto-prime fresh sessions, not resumed/compacted ones.
@@ -429,20 +431,6 @@ def hook_part_indices(event: str) -> list[int]:
     return out
 
 
-def find_apogee_root(start: str) -> bool:
-    """True if `start` or any ancestor is a Apogee project root."""
-    dir_ = os.path.abspath(start)
-    while True:
-        beads = os.path.isdir(os.path.join(dir_, ".beads"))
-        aictx = os.path.isdir(os.path.join(dir_, "docs", "apogee"))
-        if beads and aictx:
-            return True
-        parent = os.path.dirname(dir_)
-        if parent == dir_:
-            return False
-        dir_ = parent
-
-
 def main() -> None:
     raw = sys.stdin.read()
     data = json.loads(raw) if raw.strip() else {}
@@ -455,7 +443,7 @@ def main() -> None:
 
     context = []
     if data.get("source", "") in ACTIVE_SOURCES:
-        if find_apogee_root(cwd):
+        if apogee_docs_dir(cwd):
             context.append(PRIME_DIRECTIVE)
         reminder = cleanup_reminder(cwd)
         if reminder:

@@ -68,14 +68,14 @@ that every `${CLAUDE_PLUGIN_ROOT}` path in `hooks.json` still resolves.
 
 Every hook no-ops unless its trigger is present in the project:
 
-- **`.beads/`** → `br-capture-gate`, `br-prime`, `apogee-session-start`.
+- **`.beads/`** → `br-capture-gate`, `br-prime`.
 - **git-flow config** (`gitflow.branch.*`) → `enforce-git-flow-skill`, `unfinished-branch-nudge`.
 - **any `mcp__` tool call, `WebFetch`, `WebSearch`, or an `agy` command via Bash** →
   `security-scan.sh` (the one unconditional hook).
 
 So enabling the plugin globally behaves like the old global wiring — the machinery only engages in real
-managed projects. A project is considered **Apogee-managed** when it has both `.beads/` **and**
-`docs/apogee/` at the same root. Full catalog: [HOOKS.md](HOOKS.md).
+managed projects. A project is **Apogee-managed** when it has `docs/apogee/`; the tracker hooks
+also need `.beads/`. Full catalog: [HOOKS.md](HOOKS.md).
 
 ## The work loop
 
