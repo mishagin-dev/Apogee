@@ -122,7 +122,7 @@ Hooks run locally on tool calls; none of them sends data anywhere. At session st
 counts the repo's git worktrees and, when some look done or stale, has the agent offer
 `/apogee:cleanup`; it deletes nothing. The permission baseline
 allows the plugin's own commands (`br`, `agy`, `git diff`, pushes of `develop` and work branches)
-and the JetBrains and Context7 MCP tools,
+and the JetBrains IDE (`idea`) and Context7 MCP tools,
 and denies destructive ones (`sudo`, `rm -rf`, `git push --force`, `git reset --hard`, pushes of
 `main` and tags).
 
