@@ -8,9 +8,9 @@ document implementers read.
 # <Component or feature name, own term>
 
 Version: <N>   Date: <YYYY-MM-DD>
-Sources: public docs <links>, observed behavior in reference version <N>, standards <RFC/ISO>
-Provenance note: no reference code, resources or texts were used; screenshots consulted during
-research are not attached.
+Standards: <RFC/ISO, where one applies>
+(Sources and provenance stay in the local research directory, not here: this file is committed
+and names no reference product.)
 
 ## 1. Purpose and scope
 What the feature does for the user; what is in and out of scope for this version.
@@ -21,9 +21,9 @@ What the feature does for the user; what is in and out of scope for this version
 
 ## 3. Behavior
 Given / When / Then rows, one observable behavior each.
-| ID | Given | When | Then | Source |
-|----|-------|------|------|--------|
-| FR-001 | | | | |
+| ID | Given | When | Then | Research note |
+|----|-------|------|------|---------------|
+| FR-001 | | | | <id in the local research log> |
 
 ## 4. Edge cases and errors
 | ID | Condition | Expected behavior | Information the user must get (not wording) |
@@ -41,8 +41,9 @@ spacing or animation; those come from the product's own design decisions.
 ## 7. Non-functional
 Performance targets, platforms, security constraints (what is never logged or stored), accessibility.
 
-## 8. Deliberate differences from the reference
-Behaviors intentionally not reproduced or improved, with the reason.
+## 8. Deliberate choices
+Behaviors the product chose on purpose where the domain usually does otherwise, with the reason;
+the comparison with the reference itself stays in the research directory.
 
 ## 9. Open questions
 | ID | Question | Status |

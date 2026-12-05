@@ -82,3 +82,22 @@ Claude Code already has what is needed: a plugin can ship agents with a fixed `m
   together with the lead's closing tally (which unit, which agent, first try or redone).
 - Parallel workers share one working tree, so they run in parallel only on disjoint file sets,
   the same rule as Decompose.
+
+## Amendment (2026-12-05) — a fourth agent, `rules-auditor`
+
+`apogee:rules-auditor` (Sonnet, effort high, read-only) carries the rules-audit brief that
+`review-work` step 2b used to paste, together with all of RULES.md, into an `Explore` agent on
+every run. It is not a delegation tier: only `review-work` calls it, with the range and the test
+output. The SubagentStart matcher includes it, so it gets RULES.md like the other three; in a
+project without `docs/apogee/` the hook is silent and `review-work` pastes RULES.md instead. Agent
+bodies are written in XML sections (`role`, `context`, `rules`, `workflow`, `output_format`).
+
+## Amendment (2026-12-05) — skill-called agents
+
+Three more agents follow the `rules-auditor` pattern: a brief or a noisy job a skill used to
+carry inline moves into a fixed definition. `test-runner` (Haiku) runs the tests of a change and
+returns only the failures (`review-work`, `lead`); `fact-checker` (Sonnet) checks a human-facing
+document against the code (`readme`, `public-docs validate`); `researcher` (Sonnet) gathers
+sourced, dated evidence on one external question without concluding (`research`,
+`plan-feature`). None is a delegation tier, all are read-only, and all are in the SubagentStart
+matcher.

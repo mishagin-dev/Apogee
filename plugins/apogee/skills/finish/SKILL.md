@@ -50,7 +50,7 @@ tree, a failing gate, open steps), STOP and surface it.
    and the blockers left in this session: it runs as a separate agent on Sonnet that sees the diff
    but not this conversation. Then, when any doc under `docs/` declares `sources:` overlapping
    the branch's changed files and was not itself touched on the branch, run
-   `apogee:public-docs update`. `update-docs` edits local-only files (`docs/apogee/`, the root
+   `apogee:public-docs update <base>`. `update-docs` edits local-only files (`docs/apogee/`, the root
    `CLAUDE.md`), so there is nothing to commit; only public-docs output under `docs/` (and a
    tracked `CLAUDE.md`, if the project tracks it) commits through `apogee:git-commit`.
 4. **Clean tree.** `git status` must be empty. Dirty → STOP; show `git status` and
@@ -92,6 +92,11 @@ tree, a failing gate, open steps), STOP and surface it.
      `apogee:cleanup`'s inventory (`--no-size`); only a `REMOVE` verdict lets you delete the
      directory by its path and `git worktree prune` the gitdirs, else STOP and report.
 
+   If a remote exists, bring `develop` level with `origin` first: another session may have
+   pushed it. `git fetch origin develop:develop`; git refuses when `develop` is checked out in
+   some worktree, and there `git fetch origin` then `git -C <that worktree> merge --ff-only
+   origin/develop` does it. Still refused (local `develop` diverged) → STOP and report. A zone
+   close does the same on the main checkout before running the printed finish.
    Then, via the `apogee:git-flow` skill's command map:
    ```bash
    git flow <type> finish <slug>
@@ -104,7 +109,11 @@ tree, a failing gate, open steps), STOP and surface it.
    (`git push origin --delete <type>/<slug>`) if it was published. In a superproject, push each
    submodule first: after a zone close that is each zone submodule's `develop`
    (`git -C <path> push origin develop`, then delete its published work branch), since the
-   superproject's `develop` now pins those commits. Never `main`, never tags.
+   superproject's `develop` now pins those commits. Never `main`, never tags. A push of
+   `develop` rejected as non-fast-forward (another session pushed in between):
+   `git fetch origin` and `git merge origin/develop` on `develop` (the one hand merge allowed: it
+   only joins develop with its own remote), re-run the tests of the change, push again; a
+   conflict → STOP and report.
 9. **Close the epic** (beads): `br epic close-eligible`; log
    `br comments add <epicId> --message "finish: merged <branch> into develop"`.
 10. **Report:** branch, commit count, one-line summary, docs touched, worktrees removed, pushed or

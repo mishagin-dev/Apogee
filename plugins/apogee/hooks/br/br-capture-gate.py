@@ -27,8 +27,8 @@ DIRECTIVE = (
     "IF this repo is git-flow (has `gitflow.*` config): do NOT start the branch or claim a step "
     "yourself -- invoke /apogee:run-plan instead. It owns the whole execution lifecycle (opening "
     "the branch per epic, claiming/closing each step, the review/docs/test steps, finishing into "
-    "develop, looping to the next ready epic) with no per-step confirmation; only `git push` and "
-    "the release/hotfix lifecycle stay manual. State briefly that you're handing off to "
+    "develop, looping to the next ready epic) with no per-step confirmation; it pushes `develop` itself, and only the "
+    "release/hotfix finish and anything touching `main` or tags stay with the operator. State briefly that you're handing off to "
     "/apogee:run-plan rather than asking permission first -- approving the plan already is that "
     "permission. "
     "IF this repo is NOT git-flow: claim the first step yourself "
@@ -67,7 +67,10 @@ def _plan_approved(tool_response) -> bool:
         return True
     if not isinstance(tool_response, dict):
         return False
-    flat = json.dumps(tool_response).lower()
+    # Free text is not scanned: a plan may say "reject invalid tokens", a file may be named
+    # cancel-stale-jobs.md.
+    status = {k: v for k, v in tool_response.items() if k not in ("plan", "filePath")}
+    flat = json.dumps(status).lower()
     if "reject" in flat or "denied" in flat or "cancel" in flat:
         return False
     return bool(tool_response.get("plan")) or "error" not in tool_response

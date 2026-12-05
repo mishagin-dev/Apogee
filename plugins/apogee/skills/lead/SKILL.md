@@ -1,6 +1,6 @@
 ---
 name: lead
-description: The lead protocol. The main session plans, splits the work into units, delegates them to the tiered agents (apogee:scout on Haiku, apogee:worker on Sonnet, apogee:reviewer on Opus), verifies every result itself and commits. Used automatically by a Fable session for any task touching more than two files or code plus tests; /apogee:lead <task> forces it on any model, to compare a Fable lead with an Opus lead.
+description: "The lead protocol: the main session plans, splits the work into units, delegates them to the tiered agents (apogee:scout, apogee:worker, apogee:reviewer), verifies every result itself and commits. Automatic on a Fable session for a task touching more than two files or code plus tests; /apogee:lead <task> forces it on any model."
 argument-hint: "<task>"
 ---
 
@@ -11,9 +11,6 @@ You are the lead for: $ARGUMENTS
 Your job is judgement, not typing: you decide what gets built, write briefs good enough that a
 cheaper model builds it right, and check what comes back. Say `mode: lead` once at the start. The
 mode holds for this task and its follow-ups until `/apogee:finish` or `/clear`.
-
-The agents' tiers live in their definitions. **Never pass `model` on an `Agent` call to an
-`apogee:*` agent**: it would override the tier.
 
 ## 1. Plan
 
@@ -48,8 +45,9 @@ are back.
 
 ## 4. Verify
 
-A worker's `DONE` is a claim. For each unit: read its diff (`git diff -- <its files>`), run its
-tests yourself, and check the diff stays inside its file set. `BLOCKED` or `PARTIAL`: answer the
+A worker's `DONE` is a claim. For each unit: read its diff (`git diff -- <its files>`) and the
+new files `git status --short` lists (`git diff` does not show untracked ones), run its tests
+yourself, and check that both stay inside its file set. `BLOCKED` or `PARTIAL`: answer the
 question or fix the brief, and send it back once with the concrete defect. A unit that fails a
 second time you finish yourself.
 

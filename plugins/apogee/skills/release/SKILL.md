@@ -10,11 +10,8 @@ disable-model-invocation: true
 Own a project's release lifecycle up to the finish: detect where its version lives, bump it (in
 lockstep across every place found), refresh the CHANGELOG, gate on the project's test/validate
 command, commit the release prep, write the release notes to a temp file, then **stop and hand
-the finish to the operator**. By decision
-([ADR 0007](../../../../docs/decisions/0007-production-branch-wall.md)) an agent never merges into
-the production branch, never creates or pushes a tag: the `enforce-git-flow-skill` hook refuses
-`git flow release|hotfix finish` outright. This command ends by printing the three commands the
-operator runs in a terminal.
+the finish to the operator**: it ends by printing the three commands the operator runs in a
+terminal ([ADR 0007](../../../../docs/decisions/0007-production-branch-wall.md)).
 
 **Context from user:** $ARGUMENTS
 
@@ -110,7 +107,9 @@ see it even on resume.
    - `$ARGUMENTS` has a bump keyword (`major`/`minor`/`patch`) → apply that bump to `last`
      instead of the scanned suggestion.
    - Otherwise → use the scanned suggestion.
-   - Apply the tag-prefix style resolved in section A(d).
+   - Apply the tag-prefix style resolved in section A(d). Manifests and the CHANGELOG header
+     always get the bare number (`1.9.0`); the reference names the two forms `<number>` and
+     `<tag>`.
 
 4. **Confirm with the user** before proceeding — this is a deliberate decision, not a
    rubber-stamp. Show:

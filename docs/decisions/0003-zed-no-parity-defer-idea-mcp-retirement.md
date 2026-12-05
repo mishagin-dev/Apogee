@@ -226,3 +226,14 @@ now self-contained after `lib/idea_symbols.py`'s deletion.
 Steps 4-8 remain pending the trigger stated above: the user explicitly confirming the migration is
 complete. Note that those steps' line-number references are now stale for anything under
 `plugins/apogee/hooks/idea/` — re-locate by search, as this ADR already instructs.
+
+## Amendment (2026-12-05) — JetBrains stays; `ide-tools` succeeds `idea-mcp`
+
+The migration trigger above was never met: the user stays on JetBrains (moving from RustRover to
+IntelliJ IDEA), so the JetBrains machinery is no longer pending retirement. On 2026-10-20 (`870076d`) `idea-nudge.py` and
+the `apogee:idea-mcp` skill were dropped because the IDE's MCP server and plugin describe their own
+tools. The `apogee:ide-tools` skill (2026-12-05) replaces it for what the server does not describe:
+the router-only tools behind `execute_tool`, the tools an agent must not call, and why an answer
+comes back empty. The rule of when to ask the IDE lives in `rules/RULES.md` "Tools" (ADR 0009). The
+`mcp__idea__*` baseline permission in `setup.sh` stays by the user's decision; the IDE's own MCP
+settings switch off what the skill forbids. This retires the checklist above.

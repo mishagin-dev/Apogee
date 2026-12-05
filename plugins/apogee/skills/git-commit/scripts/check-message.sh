@@ -22,7 +22,9 @@ err()  { echo "FAIL: $1"; errors=$((errors + 1)); }
 warn() { echo "WARN: $1"; }
 
 # Split into lines (preserve blank lines).
-mapfile -t lines <<< "$msg"
+# A read loop, not mapfile: macOS ships bash 3.2, which has no mapfile.
+lines=()
+while IFS= read -r line || [ -n "$line" ]; do lines+=("$line"); done <<< "$msg"
 subject="${lines[0]:-}"
 
 allowed='feat|fix|docs|style|refactor|perf|test|chore|ci'

@@ -31,11 +31,22 @@ Four jobs:
    worktrees of the repo and its first-level submodules. When one is stale or holds no unpushed
    commit, or there are many, it injects one line pointing at `/apogee:cleanup`. Context only.
 
-With `--subagent` it serves the `SubagentStart` event for the agents that change files: Apogee's
-own (`apogee:scout`, `worker`, `reviewer`) and `general-purpose`, which also runs every
+4. **Handoff pickup.** `/apogee:handoff` writes `docs/apogee/handoff.md` for the next session. On
+   `startup` and `clear` this injects that file, with a warning when the branch or HEAD has moved
+   since it was written, and moves it to `handoff.picked-up.md`: one session picks it up.
+
+**Rules in parts.** Claude Code keeps at most 10,000 characters of one hook's additionalContext
+in context; past that it saves the output to a file and shows a 2 KB preview. The limit is per
+hook command, so the rules go out as parts: `--rules N` prints part N, cut at section headings to
+at most RULES_PART_CHARS, and hooks.json runs one command per part. Jobs 1-4 run in the command
+without `--rules` and stay short. The self-test checks that hooks.json has a command for every
+part, so a rule file that grows fails `validate.sh` instead of going silently missing.
+
+With `--subagent --rules N` it serves the `SubagentStart` event for the agents listed in the
+hooks.json matcher: Apogee's own (`apogee:*`) and `general-purpose`, which also runs every
 `context: fork` skill such as `update-docs` (the matcher is in hooks.json). A subagent does not
-see what SessionStart injected into the main conversation, so it gets `RULES.md` here, under the
-same `docs/apogee/` gate. Nothing else runs in that mode.
+see what SessionStart injected into the main conversation, so it gets `RULES.md` here, in parts,
+under the same `docs/apogee/` gate. Nothing else runs in that mode.
 
 Fail-open: any parse/IO error exits 0 with no output, so session start is never blocked.
 """
@@ -74,6 +85,12 @@ LIVE_WORKTREE_THRESHOLD = 5
 IDLE_MINUTES = 120
 # Session start must stay fast; counting stops refining past this.
 SCAN_BUDGET_SECONDS = 2
+# A handoff is meant to be about 40 lines; past this it is cut so the output stays under the
+# 10,000-character hook limit together with the notices.
+HANDOFF_MAX_CHARS = 7000
+# One part of the rules per hook command, under Claude Code's 10,000-character hook limit.
+RULES_PART_CHARS = 9000
+HOOKS_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks.json")
 
 
 def _git(args, cwd, timeout=3):
@@ -205,14 +222,79 @@ def cleanup_reminder(cwd: str) -> str:
 
 def has_apogee_docs(start: str) -> bool:
     """True if `start` or an ancestor holds `docs/apogee/` (a project set up with Apogee)."""
+    return bool(apogee_docs_dir(start))
+
+
+def apogee_docs_dir(start: str) -> str:
+    """The nearest `docs/apogee/` at `start` or above; '' if none."""
     dir_ = os.path.abspath(start)
     while True:
-        if os.path.isdir(os.path.join(dir_, "docs", "apogee")):
-            return True
+        candidate = os.path.join(dir_, "docs", "apogee")
+        if os.path.isdir(candidate):
+            return candidate
         parent = os.path.dirname(dir_)
         if parent == dir_:
-            return False
+            return ""
         dir_ = parent
+
+
+def _frontmatter(text: str) -> dict[str, str]:
+    """`key: value` pairs of a leading `---` block; {} if there is none."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    fields = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return fields
+        key, sep, value = line.partition(":")
+        if sep:
+            fields[key.strip()] = value.strip()
+    return {}
+
+
+def handoff_context(cwd: str) -> str:
+    """The handoff for a fresh session, with a staleness warning; '' if there is none.
+
+    The file is picked up once: it is moved to `handoff.picked-up.md`, so a later session does
+    not resume a task that may be finished by then.
+    """
+    docs = apogee_docs_dir(cwd)
+    path = os.path.join(docs, "handoff.md") if docs else ""
+    picked = os.path.join(docs, "handoff.picked-up.md") if docs else ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read(HANDOFF_MAX_CHARS + 1)
+    except OSError:
+        return ""
+    try:
+        os.replace(path, picked)
+    except OSError:
+        return ""
+    if not text.strip():
+        return ""
+    meta = _frontmatter(text)
+    notes = []
+    root = os.path.dirname(os.path.dirname(docs))  # the handoff's git state is the project's
+    branch = _git(["branch", "--show-current"], root)
+    head = _git(["rev-parse", "--short", "HEAD"], root)
+    if meta.get("branch") and branch and meta["branch"] != branch:
+        notes.append(f"It was written on branch {meta['branch']}; this session is on {branch}.")
+    if meta.get("head") and head and not head.startswith(meta["head"]) and not meta["head"].startswith(head):
+        notes.append(f"HEAD moved since ({meta['head']} -> {head}): read `git log --oneline "
+                     f"{meta['head']}..HEAD` before trusting its State section.")
+    if len(text) > HANDOFF_MAX_CHARS:
+        text = text[:HANDOFF_MAX_CHARS]
+        notes.append(f"The handoff is longer than {HANDOFF_MAX_CHARS} characters; read the rest "
+                     "from the file.")
+    written = meta.get("written", "at an unknown time")
+    header = (
+        f"A previous session handed this task over (written {written}); the file is now {picked}, "
+        "so later sessions do not pick it up again. Tell the user "
+        "in one line that you picked it up, then continue from its Next step unless they ask for "
+        "something else."
+    )
+    return "\n".join([header, *notes, "", text.strip()])
 
 
 def load_rules(files: tuple[str, ...] = RULES_FILES, preamble: str = RULES_PREAMBLE) -> str:
@@ -225,6 +307,70 @@ def load_rules(files: tuple[str, ...] = RULES_FILES, preamble: str = RULES_PREAM
         except OSError:
             continue
     return (preamble + "\n\n" + "\n\n".join(parts)) if parts else ""
+
+
+def split_parts(text: str, limit: int = RULES_PART_CHARS) -> list[str]:
+    """`text` packed into pieces of at most about `limit` characters, cut only at `## ` headings.
+
+    A single section longer than `limit` stays whole; the self-test then fails on the part size.
+    """
+    pieces = text.split("\n## ")
+    sections = [pieces[0].strip("\n")] + ["## " + p.strip("\n") for p in pieces[1:]]
+    out, cur = [], ""
+    for sec in filter(None, sections):
+        cand = sec if not cur else cur + "\n\n" + sec
+        if len(cand) <= limit or not cur:
+            cur = cand
+            continue
+        out.append(cur)
+        cur = sec
+    if cur:
+        out.append(cur)
+    return out
+
+
+def rule_parts(files: tuple[str, ...] = RULES_FILES, preamble: str = RULES_PREAMBLE) -> list[str]:
+    """The rules as parts that each fit one hook's output, labelled `part i of n`."""
+    rules = load_rules(files, preamble)
+    if not rules:
+        return []
+    budget = RULES_PART_CHARS - 200  # room for the label
+    parts = split_parts(rules, budget)
+    n = len(parts)
+    if n == 1:
+        return parts
+    return [f"[Apogee rules, part {i + 1} of {n}]\n\n{part}" for i, part in enumerate(parts)]
+
+
+def rules_main(index: int, subagent: bool) -> None:
+    """Print part `index` of the rules for SessionStart, or of RULES.md for SubagentStart."""
+    raw = sys.stdin.read()
+    data = json.loads(raw) if raw.strip() else {}
+    cwd = data.get("cwd") or os.getcwd()
+    if not os.path.isdir(cwd) or not has_apogee_docs(cwd):
+        return
+    parts = rule_parts(("RULES.md",), SUBAGENT_PREAMBLE) if subagent else rule_parts()
+    if index >= len(parts):
+        return
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "SubagentStart" if subagent else "SessionStart",
+            "additionalContext": parts[index],
+        }
+    }))
+
+
+def hook_part_indices(event: str) -> list[int]:
+    """The N of every `--rules N` command hooks.json runs for `event`, in order."""
+    with open(HOOKS_JSON, encoding="utf-8") as f:
+        config = json.load(f)
+    out = []
+    for group in config["hooks"].get(event, []):
+        for hook in group.get("hooks", []):
+            words = hook.get("command", "").split()
+            if "--rules" in words:
+                out.append(int(words[words.index("--rules") + 1]))
+    return out
 
 
 def find_apogee_root(start: str) -> bool:
@@ -241,24 +387,6 @@ def find_apogee_root(start: str) -> bool:
         dir_ = parent
 
 
-def subagent_main() -> None:
-    """SubagentStart: RULES.md for an Apogee agent, gated like the session-start injection."""
-    raw = sys.stdin.read()
-    data = json.loads(raw) if raw.strip() else {}
-    cwd = data.get("cwd") or os.getcwd()
-    if not os.path.isdir(cwd) or not has_apogee_docs(cwd):
-        return
-    rules = load_rules(("RULES.md",), SUBAGENT_PREAMBLE)
-    if not rules:
-        return
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "SubagentStart",
-            "additionalContext": rules,
-        }
-    }))
-
-
 def main() -> None:
     raw = sys.stdin.read()
     data = json.loads(raw) if raw.strip() else {}
@@ -270,16 +398,15 @@ def main() -> None:
     maintain_excludes(cwd)
 
     context = []
-    if has_apogee_docs(cwd):
-        rules = load_rules()
-        if rules:
-            context.append(rules)
     if data.get("source", "") in ACTIVE_SOURCES:
         if find_apogee_root(cwd):
             context.append(PRIME_DIRECTIVE)
         reminder = cleanup_reminder(cwd)
         if reminder:
             context.append(reminder)
+        handoff = handoff_context(cwd)
+        if handoff:
+            context.append(handoff)
     if not context:
         return
 
@@ -343,8 +470,8 @@ def _run_self_test() -> None:
           (sub_rules.startswith(SUBAGENT_PREAMBLE), "the rules" in sub_rules, "how to be" in sub_rules),
           (True, True, False))
 
-    def run_subagent(cwd):
-        """subagent_main on a fake SubagentStart payload; its stdout, parsed or None."""
+    def run_rules(cwd, index, subagent):
+        """rules_main on a fake payload; its stdout, parsed or None."""
         import contextlib
         import io
         out = io.StringIO()
@@ -352,18 +479,37 @@ def _run_self_test() -> None:
         sys.stdin = io.StringIO(json.dumps({"cwd": cwd, "agent_type": "apogee:worker"}))
         try:
             with contextlib.redirect_stdout(out):
-                subagent_main()
+                rules_main(index, subagent)
         finally:
             sys.stdin = saved
         return json.loads(out.getvalue()) if out.getvalue().strip() else None
 
     with tempfile.TemporaryDirectory() as tmp:
-        check("subagent hook: no docs/apogee -> silent", run_subagent(tmp), None)
+        check("subagent hook: no docs/apogee -> silent", run_rules(tmp, 0, True), None)
         os.makedirs(os.path.join(tmp, "docs", "apogee"))
-        payload = (run_subagent(tmp) or {}).get("hookSpecificOutput", {})
+        payload = (run_rules(tmp, 0, True) or {}).get("hookSpecificOutput", {})
         check("subagent hook: event name", payload.get("hookEventName"), "SubagentStart")
         check("subagent hook: injects the subagent rules",
-              payload.get("additionalContext", "").startswith(SUBAGENT_PREAMBLE), True)
+              SUBAGENT_PREAMBLE in payload.get("additionalContext", ""), True)
+        check("part past the last -> silent", run_rules(tmp, 99, False), None)
+
+    for event, files, preamble in (("SessionStart", RULES_FILES, RULES_PREAMBLE),
+                                   ("SubagentStart", ("RULES.md",), SUBAGENT_PREAMBLE)):
+        parts = rule_parts(files, preamble)
+        check(f"{event}: every part under the hook limit",
+              all(len(p) <= RULES_PART_CHARS for p in parts), True)
+        indices = hook_part_indices(event)
+        check(f"{event}: hooks.json runs each part once, from 0 up, at least {len(parts)}",
+              (indices == list(range(len(indices))), len(indices) >= len(parts)), (True, True))
+        joined = "\n".join(parts)
+        check(f"{event}: no rule text lost",
+              all(line in joined for line in load_rules(files, preamble).splitlines() if line.strip()),
+              True)
+    sample = "# T\n\n" + "\n\n".join(f"## S{i}\n\n" + ("word " * 300) for i in range(6))
+    cut = split_parts(sample, 4000)
+    check("split: at headings, each under the limit",
+          (len(cut) > 1, all(len(c) <= 4000 for c in cut), all(c.lstrip().startswith(("#", "word")) for c in cut)),
+          (True, True, True))
     with tempfile.TemporaryDirectory() as tmp:
         check("no docs/apogee -> no rules", has_apogee_docs(tmp), False)
         sub = os.path.join(tmp, "app", "submodule")
@@ -403,6 +549,46 @@ def _run_self_test() -> None:
         subprocess.run(["rm", "-rf", os.path.join(tmp, "gone")], check=True)
         check("counts live, prunable, idle", worktree_counts(repo), (2, 1, 1))
 
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
+               "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        for args in (["init", "-q", "-b", "develop"], ["commit", "-q", "--allow-empty", "-m", "c0"]):
+            subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True, env=env)
+        docs = os.path.join(tmp, "docs", "apogee")
+        os.makedirs(docs)
+        sub = os.path.join(tmp, "src")
+        os.makedirs(sub)
+        check("handoff: no file -> nothing", handoff_context(sub), "")
+        head = _git(["rev-parse", "--short", "HEAD"], tmp)
+
+        def write_handoff():
+            with open(os.path.join(docs, "handoff.md"), "w", encoding="utf-8") as f:
+                f.write(f"---\nwritten: 2026-12-04 10:00\nbranch: develop\nhead: {head}\n---\n\n"
+                        "# Handoff: x\n")
+
+        write_handoff()
+        fresh = handoff_context(sub)
+        check("handoff: injected from a subdirectory", "# Handoff: x" in fresh, True)
+        check("handoff: current -> no warning", ("HEAD moved" in fresh, "this session is on" in fresh),
+              (False, False))
+        check("handoff: picked up once", (handoff_context(sub), sorted(os.listdir(docs))),
+              ("", ["handoff.picked-up.md"]))
+        nested = os.path.join(sub, "nested")
+        os.makedirs(nested)
+        subprocess.run(["git", "-C", nested, "init", "-q", "-b", "other"], check=True, capture_output=True, env=env)
+        write_handoff()
+        check("handoff: git state read at the project root, not a nested repo",
+              "this session is on" in handoff_context(nested), False)
+        write_handoff()
+        subprocess.run(["git", "-C", tmp, "commit", "-q", "--allow-empty", "-m", "c1"], check=True,
+                       capture_output=True, env=env)
+        subprocess.run(["git", "-C", tmp, "checkout", "-q", "-b", "feature/y"], check=True,
+                       capture_output=True, env=env)
+        moved = handoff_context(sub)
+        check("handoff: moved -> both warnings", ("HEAD moved" in moved, "this session is on feature/y" in moved),
+              (True, True))
+
     print("\n" + ("All tests passed." if ok else "SOME TESTS FAILED."))
     raise SystemExit(0 if ok else 1)
 
@@ -412,7 +598,10 @@ if __name__ == "__main__":
         _run_self_test()
     else:
         try:
-            subagent_main() if "--subagent" in sys.argv else main()
+            if "--rules" in sys.argv:
+                rules_main(int(sys.argv[sys.argv.index("--rules") + 1]), "--subagent" in sys.argv)
+            else:
+                main()
         except Exception:
             # Fail-open: never block session start.
             pass

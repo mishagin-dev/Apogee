@@ -1,12 +1,12 @@
 ---
 name: symfony-cli-workflow
-description: 'Work on Symfony projects (8.1 by default; version-aware for 7.4 LTS and 6.4 LTS) through the official `symfony` CLI — `symfony console`, `symfony composer`, `symfony php`, `symfony server:*`, `symfony run` — instead of bare `php bin/console`, `composer` or `vendor/bin/*`. A Symfony app is a project with `bin/console` and `symfony/framework-bundle` (or a `symfony.lock`); `symfony/*` packages alone do not make one. Use it whenever a task in such an app touches Doctrine entities or migrations, Twig templates, Messenger workers, MakerBundle generators, the local web server, PHPUnit, or an error mentioning `bin/console`, a `Connection refused` to a Docker database, or a maker crash, even when the user only says "add an entity", "run the migrations" or "start the app". Its command forms take precedence over generic PHP or Composer guidance from other skills. Not for production deployment or Platform.sh/Upsun operations.'
+description: "Symfony apps (bin/console plus symfony/framework-bundle or symfony.lock): run console, composer, php, the local server and tests through the `symfony` CLI instead of bare php bin/console, composer or vendor/bin. Use for Doctrine, migrations, Twig, Messenger, MakerBundle, PHPUnit or a bin/console error in such an app; not for production deployment."
 ---
 
 # Symfony CLI workflow
 
-Drive a Symfony project through the `symfony` binary. Default to Symfony 8.1 conventions, but
-read the project's real version first and adapt. Everything here was checked against Symfony CLI
+Drive a Symfony project through the `symfony` binary. Default to the current 8.x conventions,
+but read the project's real version first and adapt. Everything here was checked against Symfony CLI
 5.19–5.20, Symfony 8.1, PHP 8.4/8.5; anything marked *unverified* is a documented behaviour that
 was not reproduced — confirm it with `symfony help <cmd>` or `symfony console help <cmd>` before
 relying on it.
@@ -46,12 +46,14 @@ prints the subcommand's help text, not a recognisable error.
 
 **Version matrix** — refuse to proceed on a mismatch until the user decides how to fix it:
 
-| Symfony | Minimum PHP | Status (2026) | Treat as |
-|---|---|---|---|
-| 8.1 | 8.4 | current stable | default conventions in this skill |
-| 8.0 | 8.4 | previous minor | same as 8.1 unless a feature is 8.1-only |
-| 7.4 | 8.2 | LTS | 8.0 feature set + deprecations still present; see `references/versions.md` |
-| 6.4 | 8.1 | LTS, security-only soon | legacy: old namespaces still work, do not use 7+/8+ APIs |
+| Symfony | Minimum PHP | Treat as |
+|---|---|---|
+| 8.x | 8.4 | default conventions in this skill; check the minor's UPGRADE file for what it adds |
+| 7.4 | 8.2 | LTS: 8.0 feature set + deprecations still present; see `references/versions.md` |
+| 6.4 | 8.1 | LTS, legacy: old namespaces still work, do not use 7+/8+ APIs |
+
+Which versions are maintained, and until when, changes every six months: read it from
+`https://symfony.com/releases` when it matters, not from memory.
 
 When unsure whether a command, flag or API exists in the project's version, check instead of
 guessing: `symfony console list`, `symfony console help <command>`, `vendor/symfony/*/CHANGELOG.md`,
@@ -244,4 +246,4 @@ bash "<skill-dir>/scripts/smoke.sh"
 ```
 
 A `404` on `/` is normal for a project with no route there; the script fails only on no response or
-a `5xx`. Guard the path: an empty `bash ""` hangs waiting on stdin.
+a `5xx`.

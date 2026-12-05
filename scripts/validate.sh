@@ -360,6 +360,12 @@ else
     echo "FAIL tests/check-local-names.sh (run it directly for details)"
     fail=1
 fi
+if bash "${REPO_ROOT}/tests/hook-units.sh" >/dev/null 2>&1; then
+    echo "ok  tests/hook-units.sh"
+else
+    echo "FAIL tests/hook-units.sh (run it directly for details)"
+    fail=1
+fi
 echo "Stage 9 done."
 
 # ---------------------------------------------------------------------------

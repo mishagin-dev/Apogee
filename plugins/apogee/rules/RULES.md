@@ -21,8 +21,9 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
 
 ## Delegation
 
-Apogee ships three agents with fixed tiers: `apogee:scout` (Haiku, read-only search),
+Apogee ships three agents to delegate to, with fixed tiers: `apogee:scout` (Haiku, read-only search),
 `apogee:worker` (Sonnet, implements a brief, never commits), `apogee:reviewer` (Opus, review).
+Skills call four more themselves: `rules-auditor`, `test-runner`, `fact-checker`, `researcher`.
 This section is for the main session; a subagent follows its own brief and skips it.
 
 - **The session model sets the mode.** On a Fable model you are the lead: a task that touches
@@ -85,11 +86,13 @@ This section is for the main session; a subagent follows its own brief and skips
 | Open / close a unit of work | `/apogee:start [feature\|bugfix\|hotfix\|research] <slug>` / `/apogee:finish` |
 | Cut a release | `/apogee:release [major\|minor\|patch]` |
 | Library docs | Context7, before relying on training data |
-| IDE inspections, rename, call graph, run configs (JetBrains) | `mcp__idea__*`, schema loaded with `ToolSearch("select:mcp__idea__<tool>")` first; only where the shell has no equivalent, a bounded grep is cheaper for search; ignore when no IDE is open |
+| Code meaning, when a JetBrains IDE server (`idea`, `jetbrains_air_ide`) is connected | The IDE, not grep: a symbol's definition and type, its callers before a public function changes, renames (preview first), inspections on every edited file, framework routes, services and entities. Files, text, git and builds stay with the built-in tools. An empty answer is an indexing gap, not "none". Load `apogee:ide-tools` before the first IDE call in a session: it holds the router-only tools and the ones never to call |
 | Code review | inside `/apogee:finish`; `/apogee:review-work` on request |
 | Second opinion | `/apogee:second-opinion` (`agy`) |
 | Plan, delegate to tiered agents, verify | `/apogee:lead <task>` (automatic on Fable) |
 | Agent context / human docs | `/apogee:update-docs` / `/apogee:public-docs` |
+| Continue a task in a fresh session | `/apogee:handoff`, then `/clear` |
+| Work on while the user is away (overnight) | `/apogee:unattended` |
 
 ## Shell output
 

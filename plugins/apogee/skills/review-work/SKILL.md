@@ -47,11 +47,13 @@ release preparation and in CI.
 
 Run the tests that cover what the branch changed, with the targeted form the project's `CLAUDE.md`
 Testing section documents (HTML comments stripped); without one, the test files for the changed
-code via the project's runner.
+code via the project's runner. Run them through `apogee:test-runner` (the commands and the
+directory in the brief): it returns the verdict and the failures, not the whole output.
 
 - **Failures are findings**, ahead of everything the reviewers produce.
 - **Pre-existing failures** are not this branch's. When a test fails and checking is cheap, run the
-  same tests on the base in a throwaway worktree (`git worktree add <tmp> <base>`, removed after);
+  same tests on the base in a throwaway worktree (`git worktree add --detach .scratch/<name> <base>`,
+  owned and removed as RULES.md "Worktrees" says: the base is usually checked out already);
   otherwise state "fails, origin unverified". Failures that also fail on the base are reported
   separately and not fixed here.
 - **No tests cover the changed code** → a TESTS finding; continue.
@@ -79,30 +81,10 @@ on the same range, and say so in the report.
 
 ### 2b. Rules audit
 
-Spawn **one** read-only agent (`subagent_type: "Explore"`), named Rules Auditor, with the branch
-diff, the step 1 test output, the contents of `${CLAUDE_PLUGIN_ROOT}/rules/RULES.md` pasted in (a
-subagent cannot resolve the plugin path), and this brief:
-
-```
-You are a Rules Auditor. The toolkit rules (RULES.md) are pasted below; read CLAUDE.md for this
-project's own rules, decisions and exceptions (CLAUDE.md wins on conflict), then check ONLY the diff
-against these categories. Do not look for general bugs; another pass does that.
-
-COMPLIANCE — violations of RULES.md and of the rules and decisions in CLAUDE.md. Cite the rule.
-SIMPLICITY — a new abstraction, layer, option or flag with a single user or none; a generic
-solution built for one case; speculative extensibility. Cite the line.
-TESTS — new behaviour without tests; tests asserting exact strings where structure would do.
-LANGUAGE — identifiers, comments and docs in English; no narrating comments.
-AI TOOLING — nothing under .claude/, docs/apogee/, .beads/, .scratch/, or CLAUDE.md/GEMINI.md/AGENTS.md is
-staged or referenced as a deliverable (these are local-only by decision).
-
-Any claim about a third-party library or API must be checked against its current documentation via
-Context7 (resolve-library-id, then query-docs) before you report it. Tag each such finding
-[verified] or [unverified]; unverified claims are discarded by the judge.
-
-For each finding: - [high|medium|low] `file:line` — what. **Rule:** which rule. [verified|unverified|n/a]
-If a category has nothing, write "No issues found." Do not invent issues to seem thorough.
-```
+Spawn `apogee:rules-auditor` with the range (`<base>...HEAD`) and the step 1 test output. Its
+definition holds the categories and the report format, and the SubagentStart hook gives it
+RULES.md in a project with `docs/apogee/`. Without one, the hook stays silent: paste
+`${CLAUDE_PLUGIN_ROOT}/rules/RULES.md` into the brief. A prose branch passes "prose branch, no tests" as the test output.
 
 ### 2c. Intent verdict
 
@@ -137,7 +119,8 @@ for; otherwise it goes to the report for the user to decide.
 
 ## Step 4: Tests of the change (after)
 
-Only when step 3 changed code. Re-run the step 1 tests, plus tests for whatever the fixes touched.
+Only when step 3 changed code. Re-run the step 1 tests, plus tests for whatever the fixes touched,
+through `apogee:test-runner` again.
 
 - Green → done.
 - Red → repair and re-run, at most **two rounds**. Still red after the second → STOP: leave the

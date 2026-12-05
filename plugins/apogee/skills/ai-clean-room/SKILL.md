@@ -29,7 +29,7 @@ to improvise the heavy process from memory.
 ## 1. How research and implementation relate
 
 - Research (feature inventories, documentation summaries, screenshots, notes) lives in a
-  git-ignored directory of the project (for example `docs/apogee/business/` or `research/`). It
+  local-only directory of the project, kept out of git (for example `docs/apogee/research/`). It
   is context for writing the spec and for product decisions. It is never committed.
 - The spec and the decision records live in the project's normal docs and are the input for
   implementation. They describe behavior and decisions in the team's own words, with no quotes
@@ -59,7 +59,7 @@ specific element (a name, an icon style, a format, a message) or when the user a
 
 Screenshots are fine in research for understanding what a feature does. Rules that keep them
 harmless:
-- They stay in the git-ignored research directory, never in the repository, docs that ship, or
+- They stay in the local-only research directory, never in the repository, docs that ship, or
   issue tracker attachments that become public.
 - The spec describes what the screenshot shows functionally ("the transfer list shows name, size,
   progress and a cancel control per row"), not how it looks.
@@ -71,13 +71,13 @@ harmless:
 
 ## 4. Minimal process
 
-1. **Scope note** (once, in the project docs): reference product and version, what is being
+1. **Scope note** (once, in the local-only research directory): reference product and version, what is being
    reproduced functionally, what is deliberately the product's own (name, design, texts), the
    reference's license/ToS read and respected, confirmation that no reference code is in reach.
-2. **Research** into the git-ignored directory, with a line per source (public doc URL, "observed
+2. **Research** into the same directory, with a line per source (public doc URL, "observed
    in version N", screenshot file).
 3. **Spec** per `references/spec-template.md`: behavior, formats, protocols, edge cases, non-goals,
-   deliberate differences. Own terminology; mark any reference term kept for interoperability.
+   deliberate choices. Own terminology; mark any reference term kept for interoperability.
 4. **Implement** from the spec in the normal workflow (issue tracker, branches, reviews). Code,
    identifiers, strings and assets are the product's own.
 5. **Before release** run `references/release-check.md`: name clearance, no reference marks in
