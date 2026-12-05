@@ -4,6 +4,30 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.8.0] - 2026-12-05
+
+### Added
+- Hand a task over to a fresh session with `/apogee:handoff`; the next session picks it up once
+- Let a session work on while the user is away (`/apogee:unattended`)
+- Add the JetBrains IDE MCP catalog skill (`ide-tools`)
+- Add the rules-auditor, test-runner, fact-checker and researcher agents
+
+### Changed
+- Write the agent prompts in XML sections
+- Narrow skill descriptions that over-trigger; second-opinion runs only when asked or called
+- Slim br, readme, git-flow and release, and drop rules repeated from RULES.md
+- Describe lead and solo modes in the README
+- Record ide-tools as the idea-mcp successor
+
+### Fixed
+- Inject the rules in parts under the hook output limit
+- Validate commit messages under macOS bash 3.2
+- Correct the br ready output, plan approval and the .beads rule
+- Repair base sync in start and finish, release versions and run-plan resume
+- Keep reference names out of the ai-clean-room spec
+- Close gaps in public-docs, handoff, unattended and init
+- Accept a relative path in make-project.sh
+
 ## [4.7.0] - 2026-12-04
 
 ### Added
