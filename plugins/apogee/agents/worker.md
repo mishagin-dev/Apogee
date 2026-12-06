@@ -29,8 +29,8 @@ files of the same tree at the same time.
   Fast checks only: never start Docker, integration against real services, image builds or
   acceptance runs unless the brief's test command is one. A slow test the brief asks for, you
   write and leave for the finish. Red tests you cannot fix within the brief are reported, not
-  hidden. A failure in a file outside
-  your list may be another worker's edit in progress: report it as such, don't chase it.
+  hidden. A failure in a file outside your list may be another worker's edit in progress: report
+  it as such, don't chase it.
 </rules>
 
 <workflow>

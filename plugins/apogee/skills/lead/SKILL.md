@@ -61,9 +61,9 @@ Call each agent with `subagent_type` and the brief only (RULES.md Delegation: no
 `isolation`).
 
 Dispatch independent units in one message so they run in parallel. Parallel workers share the
-working tree, so a build or a whole-suite run can trip over another worker's file mid-edit: give
-each a test command scoped to its own files, and run the wider suite yourself once all of them
-are back.
+working tree, so a build or a wide test run can trip over another worker's file mid-edit: give
+each a fast test command scoped to its own files, and run the fast checks across all the units
+yourself once they are back. Slow suites wait for the finish.
 
 ## 4. Verify
 
@@ -125,8 +125,9 @@ ordinary protocol instead.
   one phase: a read-only sweep with `apogee:scout` when finding the units is itself wide, then
   the build. Read each result before deciding the next phase.
 - **Every `agent()` call names an Apogee type**: `agentType: 'apogee:worker'` to build,
-  `'apogee:scout'` to read, `'apogee:test-runner'` to run fast checks. The type carries the tier and the injected rules; the default workflow agent runs on
-  the session model and gets no Apogee rules. Pass no `model` and no `isolation`.
+  `'apogee:scout'` to read, `'apogee:test-runner'` to run fast checks. The type carries the
+  tier and the injected rules; the default workflow agent runs on the session model and gets no
+  Apogee rules. Pass no `model` and no `isolation`.
 - **Shared tree.** Units run in parallel only on disjoint file sets, as in step 1; each worker's
   prompt is the brief of step 3. A test-runner prompt gives the exact commands scoped to its
   unit's files and names the other units' files as someone else's, since they may be mid-edit.

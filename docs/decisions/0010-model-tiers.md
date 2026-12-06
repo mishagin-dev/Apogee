@@ -138,3 +138,15 @@ the tiers and the rules. Verification and commits stay with the lead, and the sh
 the ordinary protocol applies; worktree isolation stays off. This narrows the previous
 amendment's "Apogee does not drive them": Apogee drives a workflow only under `--workflow`;
 workflows for other work remain the user's own tool.
+
+## Amendment (2026-12-06) — review once, at the finish; fast checks per unit
+
+The owner's decision after a host project spent a share of its plan limit reviewing every unit with
+`apogee:reviewer` and running its Docker suites per round, then skipped `review-work` at the finish
+because those reviews had run. A unit, in any mode, ends on fast checks (unit tests, lint,
+typecheck, static analysis); slow suites (integration against services or Docker, image builds,
+browser and acceptance runs) are written with the change and run once per branch, in
+`review-work`'s tests of the change. The branch is reviewed once, in `/apogee:finish`; a reviewer
+per unit runs only for an area the owner named (the project's `CLAUDE.md` or the approved plan),
+and never replaces the finish's review. This narrows the previous amendment: `--workflow` is for
+wide, uniform work only, with no reviewer per unit.
