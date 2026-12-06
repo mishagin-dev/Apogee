@@ -153,7 +153,8 @@ Every command is a reviewable action. Keep each one obvious about what it touche
   their own commands, not chained after reads. Delete by named path, never by wildcard, glob or
   `find -delete`.
 - **A denied action stays denied.** Don't retry it in another form or chain other commands onto
-  it. Tell the user what was blocked and why it was needed; they run it or approve it.
+  it. Tell the user what was blocked and why it was needed; they run it or approve it. A call
+  the user interrupted counts as denied: ask before running it again.
 - **A pending decision holds the steps it decides.** Once you have asked the user, or reported a
   refusal they have to settle, take no step that removes one of the options (merge, finish, push,
   delete, rewrite) until they answer; work that keeps every option open may go on. Ask through
