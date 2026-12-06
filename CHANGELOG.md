@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.3.0] - 2026-12-06
+
+### Added
+- A unit of work ends on fast checks only (unit tests, lint, typecheck, static analysis); slow
+  suites (integration against real services or Docker, image builds, browser and acceptance runs)
+  are written with the change and run once per branch, in `review-work`'s tests of the change.
+  The scaffold's Testing section asks a project for the fast, the slow and the full form
+
+### Changed
+- The branch is reviewed once, in `/apogee:finish`: `lead` sends no reviewer per unit, its
+  `--workflow` mode included, unless the owner named the area for a separate review, and a review
+  on the way never replaces `review-work` (ADR 0010, amendment of 2026-12-06)
+- A library question the docs leave open (a signature, a default, a behaviour) goes to the
+  library's source at the project's version: the IDE when the library is on disk and indexed,
+  else Context7's source tools. `researcher`, `rules-auditor` and `fact-checker` share the wording
+
+### Fixed
+- `review-work` reports a valid finding in code the branch neither changed nor newly relies on
+  (a standalone `br` issue in a beads project) instead of fixing it on the branch
+
 ## [5.2.1] - 2026-12-06
 
 ### Fixed
