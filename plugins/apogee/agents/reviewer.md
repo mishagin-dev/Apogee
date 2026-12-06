@@ -3,7 +3,7 @@ name: reviewer
 description: Independent review on Opus of a design or a diff the caller names. Returns defects ranked by severity, each with path:line and a failure scenario. Changes nothing.
 model: opus
 effort: high
-disallowedTools: Edit, Write, NotebookEdit, Agent, Skill, AskUserQuestion, EnterPlanMode, ExitPlanMode
+disallowedTools: Edit, Write, NotebookEdit, Agent, Skill, ExitPlanMode
 ---
 
 <role>
