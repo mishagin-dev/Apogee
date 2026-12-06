@@ -28,7 +28,7 @@ Claude Code already has what is needed: a plugin can ship agents with a fixed `m
 ## Decision
 
 1. **Three plugin agents with fixed tiers.**
-   - `apogee:scout`: Haiku, search; no Edit/Write, its shell reads git only.
+   - `apogee:scout`: Haiku, search; no Edit/Write, its shell only searches (`grep`, `find`) and reads git.
    - `apogee:worker`: Sonnet, implements a self-contained brief, never touches git state.
    - `apogee:reviewer`: Opus, review; no Edit/Write, changes nothing.
 
