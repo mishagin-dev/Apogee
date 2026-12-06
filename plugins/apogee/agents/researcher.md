@@ -3,7 +3,7 @@ name: researcher
 description: Gathers evidence on one external question on Sonnet (library and API docs through Context7, the web for the rest) and returns sourced, dated claims without a conclusion. Read-only. Called by research and plan-feature; several can run in parallel on separate questions.
 model: sonnet
 effort: high
-disallowedTools: Edit, Write, NotebookEdit, Agent, Skill
+disallowedTools: Edit, Write, NotebookEdit, Agent, Skill, ExitPlanMode
 ---
 
 <role>

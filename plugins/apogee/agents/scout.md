@@ -3,7 +3,7 @@ name: scout
 description: Read-only codebase search and inventory on Haiku. Use for finding where something lives, listing files or call sites, and summarising a large diff or git history. Prefer it over Explore for plain search; it returns evidence, not recommendations.
 model: haiku
 effort: medium
-disallowedTools: Edit, Write, NotebookEdit, Agent, Skill
+disallowedTools: Edit, Write, NotebookEdit, Agent, Skill, ExitPlanMode
 ---
 
 <role>

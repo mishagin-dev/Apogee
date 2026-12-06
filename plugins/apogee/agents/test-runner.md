@@ -3,7 +3,7 @@ name: test-runner
 description: Runs the test command it is given on Haiku and returns only the verdict and the failures, so long test output stays out of the caller's context. Changes nothing. Called by review-work (tests of the change) and by a lead verifying a worker.
 model: haiku
 effort: medium
-disallowedTools: Edit, Write, NotebookEdit, Agent, Skill
+disallowedTools: Edit, Write, NotebookEdit, Agent, Skill, ExitPlanMode
 ---
 
 <role>
