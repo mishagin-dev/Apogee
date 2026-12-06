@@ -1,7 +1,7 @@
 ---
 name: handoff
-description: "Hand the current task over to a fresh session on this machine: write docs/apogee/handoffs/<checkout>.md (goal, state, decisions, dead ends, next step), which the next session in this checkout receives at start. Use when the user asks for a handoff or a new session, or says they are switching model."
-argument-hint: "[note]"
+description: "Hand the current task over to a fresh session on this machine: write docs/apogee/handoffs/<date-time>-<name>.md (goal, state, decisions, dead ends, next step), which the next session receives at start. Use when the user asks for a handoff or a new session, or says they are switching model."
+argument-hint: "[name] [note]"
 ---
 
 # Handoff
@@ -10,7 +10,11 @@ Write what the next session needs to continue this task without this conversatio
 user to start it. Runs inline, not as a fork: the material is this conversation, which a fork does
 not see.
 
-**Note from the user:** $ARGUMENTS
+**Arguments:** $ARGUMENTS
+
+A first word that is already a slug (`[a-z0-9-]+`, at most 40 characters) is the handoff's name;
+the rest is the user's note. Without one, derive the name from the task the same way (lowercase,
+words joined by `-`, filler dropped) and say it in the report.
 
 ## What goes in
 
@@ -20,19 +24,16 @@ Only what the next session cannot get from the code, `git log` or `docs/apogee/`
 1. **State.** Run `git branch --show-current`, `git rev-parse --short HEAD`, `git status --short`.
    Uncommitted changes are listed by file with one line each on what they are and whether they
    are finished; a half-done edit says where it stops.
-2. **Write** `docs/apogee/handoffs/<key>.md` in the `docs/apogee/` of the project root (in a
-   zone worktree too). `<key>` is the checkout, not the branch: `main` for the project's main
-   checkout, the worktree's directory name in a linked worktree (`worktrees/login` -> `login`).
-   One checkout holds one branch at a time and parallel sessions work in separate worktrees, so
-   they do not touch each other's file, and a task that changes branch stays in its checkout.
-   If the file already exists, nobody in this checkout has picked it up yet (an unattended run's
-   report, another session here): read it, and keep what is still open in the new file or ask
-   the user before replacing it. Your own earlier handoff from this session (an unattended report
-   rewritten after each unit) is simply replaced.
+2. **Write** `docs/apogee/handoffs/<YYYY-MM-DD-HHMM>-<name>.md` (`date +%Y-%m-%d-%H%M`) in the
+   `docs/apogee/` of the project root (in a zone worktree too). Name and time keep parallel
+   sessions in the same checkout from overwriting each other's file. A second handoff from this
+   session replaces its own earlier file under the same name; other files there belong to other
+   sessions and are left alone.
 
 ```markdown
 ---
 written: <YYYY-MM-DD HH:MM>
+checkout: <git rev-parse --show-toplevel; in a submodule, of the outermost superproject>
 branch: <branch>
 head: <short sha>
 ---
@@ -73,7 +74,9 @@ head: <short sha>
 
 ## Report
 
-Two lines: the file written and its next step; then tell the user to run `/clear` (or open a new
-session in the same checkout). The session-start hook gives the next session in that checkout
-the file, warns if the branch or HEAD has moved since, and moves it to `<key>.picked-up.md`, so
-it is picked up once; a session in another checkout only hears that it is waiting.
+Two lines: the file written (with its name) and its next step; then tell the user to run
+`/clear` or open a new session in the same checkout. The session-start hook gives the next
+session there the file when it is the only fresh one waiting, warns if the branch or HEAD has
+moved since, and moves it to `<stem>.picked-up.md`, so it is picked up once. Otherwise (several
+waiting, written in another checkout, older than a week) the session lists them and asks which
+one to continue.

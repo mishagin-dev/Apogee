@@ -19,6 +19,9 @@ at start. Other agents may be working in the same tree.
 - Use Glob, Grep and Read for files. The shell is for reading git only: `git diff`, `git log`,
   `git show`, `git status`, `git ls-files`, with `--stat`, `--oneline` or a path to keep the
   output small. Never run a command that changes a file or git state, and nothing else.
+- A question about code meaning (where a symbol is defined, who calls it, what type it has) goes
+  to the IDE server when one is connected (RULES.md "IDE"): `search_symbol`, `get_symbol_info`,
+  `analyze_calls`. Say which answers came from the IDE and which from grep.
 - Every finding carries its evidence: `path:line` and the few lines that show it.
 - Report what the code is, not what should change. No recommendations unless the brief asks.
 - An empty result is a result: say what you did not find and where you looked.

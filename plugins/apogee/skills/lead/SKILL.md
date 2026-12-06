@@ -38,8 +38,9 @@ one file) you do yourself.
 ## 2. Scout
 
 Unknowns first: where things live, who calls what, what a large diff contains. Ask `apogee:scout`,
-several in parallel when the questions are independent. Its shell reads git only. Read the
-evidence it returns; it is not a conclusion.
+several in parallel when the questions are independent. Its shell reads git only; callers and
+definitions it takes from the IDE server when one is connected. Read the evidence it returns; it
+is not a conclusion.
 
 ## 3. Brief and dispatch
 
@@ -51,7 +52,8 @@ alone:
 - **Context**: the facts it needs that the files don't show (decisions taken, the API to use,
   the pattern to copy, with `path:line`).
 - **Constraints**: what must not change; project rules that apply beyond the injected ones.
-- **Acceptance**: the checks that prove it, and the test command to run.
+- **Acceptance**: the checks that prove it, and the test command to run. With an IDE server
+  connected, the `projectPath` its calls need.
 - **Do not commit.**
 
 Call each agent with `subagent_type` and the brief only (RULES.md Delegation: no `name`, no
