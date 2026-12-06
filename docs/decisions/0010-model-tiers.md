@@ -34,7 +34,10 @@ Claude Code already has what is needed: a plugin can ship agents with a fixed `m
 
    Each pins its `effort`, because a subagent on another model does not inherit the session's.
    Validate stage 7b enforces the pairing. Tools are restricted with `disallowedTools` rather
-   than an allowlist, so read-only MCP servers such as Context7 stay available. Bash stays with
+   than an allowlist, so read-only MCP servers such as Context7 stay available. The list names
+   only what a subagent would otherwise have: Claude Code already withholds `AskUserQuestion`
+   and the plan-mode tools from every subagent, while `Agent` (nested subagents) and `Skill`
+   need denying. Bash stays with
    all three (scout needs `git diff`/`log`), so "changes nothing" and "never touches git state"
    are instructions, not a sandbox; the PreToolUse hooks (the wall, the secret scan) still run
    inside every subagent.
