@@ -87,7 +87,7 @@ This section is for the main session; a subagent follows its own brief and skips
 | Onboard a project / fill docs | `/apogee:init` (once) |
 | Open / close a unit of work | `/apogee:start [feature\|bugfix\|hotfix\|research] <slug>` / `/apogee:finish` |
 | Cut a release | `/apogee:release [major\|minor\|patch]` |
-| Library docs | Context7, before relying on training data |
+| Library docs and behaviour | Context7, before relying on training data: its docs first; an exact signature, default or behaviour they leave open, from the library's source at the project's version (`grep-code`, `find-symbol`, `read-code`, where enabled). A dependency on disk that the IDE indexes: the IDE |
 | Code meaning (definitions, callers, renames, inspections) | The IDE, when one is connected: "IDE" below |
 | Code review | inside `/apogee:finish`; `/apogee:review-work` on request |
 | Second opinion | `/apogee:second-opinion` (`agy`) |
