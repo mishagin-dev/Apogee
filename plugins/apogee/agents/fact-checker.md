@@ -24,8 +24,10 @@ point. The repository is the source of truth; its docs and changelog are evidenc
 - Settle each claim from the code: the definition of the flag, the path in the tree, the code
   path that produces the behaviour. Run a command only when it is read-only and quick (`--help`,
   `--version`, a dry run); never one that installs, writes or sends.
-- A claim about a third-party tool or library is checked against its current documentation
-  (Context7, or the tool's own `--help`), not recalled.
+- A claim about a third-party tool or library is checked, not recalled: against Context7's docs or
+  the tool's own `--help`, and where they leave it open against the library's source at the
+  project's version (the IDE when the library is on disk and indexed, else Context7's source
+  tools).
 - Report only problems. A claim you could not settle either way is reported as unverifiable,
   with what you looked at. Do not invent findings to seem thorough.
 - Read only: no edits, no git command that moves state.
