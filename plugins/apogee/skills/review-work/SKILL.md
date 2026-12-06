@@ -37,9 +37,41 @@ release preparation and in CI.
   ```
 
   Both empty → nothing to review; say so and stop.
+- **Several repositories.** A branch that also lives in submodules (a zone worktree): read "A
+  branch across repositories" below before going on.
 - **Kind.** Changed files that are all prose or config (`*.md`, `docs/**`, `*.json`/`*.yml`/
   `*.toml` with no code next to them) → **prose branch**: skip `/code-review` and the tests (steps
   1, 2a, 4); run the rules audit and the intent verdict only.
+
+### A branch across repositories
+
+A branch that lives in a superproject and its submodules is reviewed repository by repository;
+the steps then read as follows.
+
+- **Scope (step 0).** One base and one range per repository. The superproject's range holds the
+  moved pins plus its own files; each submodule with commits on the branch
+  (`git -C <path> log --oneline <base>..HEAD`, the base being that repository's
+  `gitflow.branch.develop`) holds its code. Pending changes are checked in each
+  (`git -C <path> status --short`). Kind is judged per repository: one with prose or pins only is
+  skipped in steps 1, 2a and 4 while the others run; stop only when every range is empty. List
+  the repositories with their changed lines.
+- **Tests (steps 1 and 4).** Per repository with code, in its directory, with that repository's
+  own test command (its `CLAUDE.md`, else the superproject's); one `apogee:test-runner` brief may
+  carry several. The verdicts together are the test output.
+- **`/code-review` (2a).** It reads the repository of the working directory: `cd` into the
+  repository with a Bash call, then invoke it with that repository's range. The next run starts
+  when the previous findings are in, and step 3 waits for all of them. Effort is a budget for the
+  branch, not the size rule per repository: `high` for the one repository (two at most) where the
+  logic or the contracts the others depend on live, `medium` for the rest, `low` under 50 lines.
+  Say the split before the first run: several `high` runs in a row are what exhausts a plan
+  limit.
+- **Rules audit (2b).** One auditor, briefed with every repository's path and range, told to read
+  each with `git -C <path> diff <range>` and each repository's own `CLAUDE.md`.
+- **Fixes (step 3).** A fix is committed in the repository it belongs to; the superproject then
+  pins that submodule (`git add <path>`, through `apogee:git-commit`), so the tree is clean for
+  the finish.
+- **Report (step 5).** A range line per repository, and the repository in the File column. The
+  loop ends on the superproject's last pin commit: that is the commit `/apogee:finish` tracks.
 
 ---
 
