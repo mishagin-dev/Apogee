@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.2.1] - 2026-12-06
+
+### Fixed
+- `apogee:scout` searches through the shell (`grep -n`, `rg -n`, `find`): native Claude Code
+  builds have no Glob or Grep tool, and the scout was told to use them and keep its shell to git
+- `ExitPlanMode` stays denied to the Apogee agents: a subagent started from a main session in
+  plan mode keeps it, and its call would fire the `br` plan-capture hook
+
+### Changed
+- The agents' `disallowedTools` no longer list `AskUserQuestion` and `EnterPlanMode`, which Claude
+  Code withholds from every subagent anyway
+
 ## [5.2.0] - 2026-12-06
 
 ### Added
