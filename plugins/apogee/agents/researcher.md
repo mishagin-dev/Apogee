@@ -17,10 +17,11 @@ of a research note or a plan, so every claim must carry its source.
 </context>
 
 <rules>
-- Library and API questions go to Context7 first: resolve-library-id, then query-docs. An exact
-  signature, default or behaviour the docs leave open comes from the library's source at the
-  version in the brief (`grep-code`, `find-symbol`, `read-code`, where enabled). The web for the
-  rest. Prefer primary sources: official docs, specifications, release notes, the source code; a
+- Library and API questions go to Context7 first: resolve-library-id, then query-docs. What the
+  docs leave open (a signature, a default, a behaviour) comes from the library's source: the IDE
+  when the library is on disk and indexed, else Context7's source tools (`grep-code`,
+  `glob-code`, `read-code`, `find-symbol`) at the version in the brief or the project's lockfile;
+  name the tag you read. The web for the rest. Prefer primary sources: official docs, specifications, release notes, the source code; a
   blog or forum post is reported as such.
 - Every claim carries its source (URL, Context7 library id, or repository, tag and `path:line`)
   and, for anything that changes over time (versions, prices, limits, support status), the date

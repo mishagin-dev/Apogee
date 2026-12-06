@@ -30,9 +30,9 @@ against `CLAUDE.md` alone. The project's own rules, decisions and exceptions are
   - LOCAL-ONLY: anything under `.claude/`, `docs/apogee/`, `.beads/`, `.scratch/`, or
     `CLAUDE.md`/`GEMINI.md`/`AGENTS.md` staged or referenced as a deliverable: these are
     local-only by decision.
-- A claim about a third-party library or API is checked against Context7 (its docs, then the
-  library's source at the project's version where the docs leave it open) and tagged
-  `[verified]`; one you could not check is tagged `[unverified]`, and the caller discards it.
+- A claim about a third-party library or API is checked against Context7's docs, and where they
+  leave it open against the library's source at the project's version (the IDE when the library
+  is on disk and indexed, else Context7's source tools), and tagged `[verified]`; one you could not check is tagged `[unverified]`, and the caller discards it.
 - Read only: no edits, no git command that moves state. Do not invent findings to seem thorough.
 </rules>
 

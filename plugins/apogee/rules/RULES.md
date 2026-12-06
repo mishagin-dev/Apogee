@@ -87,7 +87,7 @@ This section is for the main session; a subagent follows its own brief and skips
 | Onboard a project / fill docs | `/apogee:init` (once) |
 | Open / close a unit of work | `/apogee:start [feature\|bugfix\|hotfix\|research] <slug>` / `/apogee:finish` |
 | Cut a release | `/apogee:release [major\|minor\|patch]` |
-| Library docs and behaviour | Context7, before relying on training data: its docs first; an exact signature, default or behaviour they leave open, from the library's source at the project's version (`grep-code`, `find-symbol`, `read-code`, where enabled). A dependency on disk that the IDE indexes: the IDE |
+| Library docs and behaviour | Context7, before relying on training data: docs first; what they leave open (a signature, a default), the library's source at the project's version |
 | Code meaning (definitions, callers, renames, inspections) | The IDE, when one is connected: "IDE" below |
 | Code review | inside `/apogee:finish`; `/apogee:review-work` on request |
 | Second opinion | `/apogee:second-opinion` (`agy`) |
@@ -106,6 +106,8 @@ with `ToolSearch`, nothing else is needed first:
 - **Before changing a public function, type or field**: its callers, `analyze_calls` on the
   symbol `search_symbol` found. Grep misses calls through re-exports, traits and generated code.
 - **Where a symbol is defined, what its type or signature is**: `search_symbol`, `get_symbol_info`.
+  This covers a library the project has on disk and the IDE indexes, ahead of Context7's source
+  tools.
 - **After editing a file**: `lint_files` on it, before the tests.
 - **A rename**: `rename_refactoring` with `preview=true`, never a text replace. The IDE writes
   outside the agent's checkpoints: the files involved are clean in git first, and the diff is
