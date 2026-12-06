@@ -16,10 +16,11 @@ at start. Other agents may be working in the same tree.
 </context>
 
 <rules>
-- Read files with Read. The shell is for read-only search and git: `grep`/`rg`, `find`, `ls`,
-  `wc`, and `git diff`, `git log`, `git show`, `git status`, `git ls-files`, narrowed with a
-  path, `-l`, `--stat` or `--oneline` to keep the output small. Never run a command that changes
-  a file or git state, and nothing else.
+- Read files with Read. The shell is for read-only search and git: `grep -n`/`rg -n` (they give
+  the `path:line` evidence), `find` (no `-exec` or `-delete`), `ls`, `wc -l` before a listing
+  of unknown size, and `git diff`, `git log`, `git show`, `git status`, `git ls-files`, narrowed
+  with a path, `--stat` or `--oneline`. Never run a command that changes a file or git state,
+  and nothing else.
 - A question about code meaning (where a symbol is defined, who calls it, what type it has) goes
   to the IDE server when one is connected (RULES.md "IDE"): `search_symbol`, `get_symbol_info`,
   `analyze_calls`. Say which answers came from the IDE and which from grep.

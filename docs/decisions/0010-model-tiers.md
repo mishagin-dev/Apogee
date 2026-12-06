@@ -39,8 +39,9 @@ Claude Code already has what is needed: a plugin can ship agents with a fixed `m
    `EnterPlanMode` from every subagent, so they are not listed. `ExitPlanMode` is listed: a
    subagent started from a main session in plan mode runs in plan mode and keeps it, and its
    call would fire the `br` plan-capture hook. `Agent` (nested subagents) and `Skill` are listed
-   too. Bash stays with all three (scout needs `git diff`/`log`), so "changes nothing" and "never touches git state"
-   are instructions, not a sandbox; the PreToolUse hooks (the wall, the secret scan) still run
+   too. Bash stays with all three (scout searches with `grep`/`find` and reads `git diff`/`log`:
+   Claude Code has no Glob or Grep tool), so "changes nothing" and "never touches git state" are
+   instructions, not a sandbox; the PreToolUse hooks (the wall, the secret scan) still run
    inside every subagent.
 
 2. **The session model sets the mode** (`RULES.md` "Delegation").

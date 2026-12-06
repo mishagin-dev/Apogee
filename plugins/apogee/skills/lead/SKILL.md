@@ -38,9 +38,9 @@ one file) you do yourself.
 ## 2. Scout
 
 Unknowns first: where things live, who calls what, what a large diff contains. Ask `apogee:scout`,
-several in parallel when the questions are independent. Its shell only searches and reads git; callers and
-definitions it takes from the IDE server when one is connected. Read the evidence it returns; it
-is not a conclusion.
+several in parallel when the questions are independent. Its shell only searches and reads git;
+callers and definitions it takes from the IDE server when one is connected. Read the evidence it
+returns; it is not a conclusion.
 
 ## 3. Brief and dispatch
 
