@@ -112,6 +112,7 @@ Combine the step 1 failures, the `/code-review` findings, the Rules Auditor's, a
 |---|---|---|
 | Valid (high/medium) | The reasoning holds and you agree | Fix it now, on the branch |
 | Valid (low) | Real but minor | Report; fix only if asked |
+| Pre-existing | Real at any severity, in code the branch neither changed nor newly relies on | Report (a standalone `br` issue in a beads project, not under the branch's epic); not fixed on this branch |
 | False positive | The reviewer lacked context, or the behaviour is intentional | Reject with one line |
 | Unverified | A library/API claim tagged `[unverified]` | Discard |
 
@@ -147,8 +148,8 @@ Tests of the change: before N passed / M failed → after N passed (or: no tests
 | 2 | rules | Rejected | SIMPLICITY | src/y.ts:10 | Intentional extension point (ADR 3) | — |
 ```
 
-Pre-existing failures, deferred low findings and a large-fix warning (fixes over ~100 lines: "a
-second review may be worth it") go below the table. No findings at all → one line.
+Pre-existing failures and findings, deferred low findings and a large-fix warning (fixes over
+~100 lines: "a second review may be worth it") go below the table. No findings at all → one line.
 
 The loop ends on the last commit it made; `/apogee:finish` uses that commit to know the review
 and the tests are current.
