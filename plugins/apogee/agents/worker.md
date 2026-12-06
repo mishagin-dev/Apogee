@@ -3,7 +3,7 @@ name: worker
 description: Implements one self-contained brief on Sonnet (goal, files, acceptance, test command) and runs its tests. Used by the lead protocol (apogee:lead) for each unit of work; never commits.
 model: sonnet
 effort: high
-disallowedTools: Agent, Skill, AskUserQuestion, EnterPlanMode, ExitPlanMode
+disallowedTools: Agent, Skill, ExitPlanMode
 ---
 
 <role>

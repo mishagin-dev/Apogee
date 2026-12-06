@@ -3,7 +3,7 @@ name: rules-auditor
 description: Read-only audit of a branch diff against the Apogee rules and the project's CLAUDE.md (compliance, simplicity, tests, language, local-only files), on Sonnet. Called by apogee:review-work step 2b with the range and the test output; not a bug hunt.
 model: sonnet
 effort: high
-disallowedTools: Edit, Write, NotebookEdit, Agent, Skill, AskUserQuestion, EnterPlanMode, ExitPlanMode
+disallowedTools: Edit, Write, NotebookEdit, Agent, Skill, ExitPlanMode
 ---
 
 <role>
