@@ -1,6 +1,6 @@
 ---
 name: ide-tools
-description: "Catalog, call syntax and limits of the JetBrains IDE MCP server (`idea`, or `jetbrains_air_ide` inside Air): symbols and callers, safe rename, inspections, Symfony/Twig/Doctrine facts, local database, coverage, debugger, router-only tools via execute_tool, and which tools are never used. Read before the first IDE call in a session, or when an IDE tool fails or returns nothing."
+description: "Full catalog of a JetBrains IDE MCP server (any server with search_symbol, e.g. idea, rustrover, jetbrains_air_ide), for any language the IDE indexes: router-only tools through execute_tool (debugger, database, coverage, structural search, framework facts), call syntax, why a tool returns nothing, and which tools are never used. The everyday calls (callers, definitions, lint, rename) need no skill: RULES.md \"IDE\". Read before an IDE tool not named there, or when one fails or returns nothing."
 ---
 
 # IDE tools over MCP
@@ -19,13 +19,12 @@ The IDE can reach a session in two ways. Both serve the same tools from the same
 | `jetbrains_air_ide` | Injected by the IDE's own agent chat (Air) into the session it launches; private to that session and authenticated by the IDE | Bound to the project the chat was opened in; its tools may have no `projectPath` parameter |
 | A global entry, usually named after the IDE (e.g. `idea`) | The user's MCP config, pointing at the IDE's built-in MCP server; reachable from any session while the IDE runs | Serves every project open in the IDE: pass `projectPath` on every call |
 
-A JetBrains server offers `search_symbol`, `get_symbol_info` and `execute_tool`. When several
-are connected, use the first present:
+A JetBrains server is recognised by its tools (`search_symbol`, `get_symbol_info`,
+`execute_tool`), not by its name. When several are connected, use the first present:
 
 1. `jetbrains_air_ide`;
-2. `idea`, with `projectPath` = the root of the project open in the IDE (file paths in
-   arguments are relative to it);
-3. any other server with those tools (another JetBrains IDE), the same way as `idea`.
+2. a server from the user's config (`idea`, `rustrover`, …) whose IDE has this project open,
+   with `projectPath` = the root of that project (file paths in arguments are relative to it).
 
 Load a tool's schema with `ToolSearch` before its first call.
 
@@ -34,6 +33,8 @@ the session started (servers connect only at session start). Say so once and con
 built-in tools. Never start the IDE or edit its configuration yourself.
 
 ## 2. Direct tools — use them without being asked
+
+RULES.md "IDE" names when to call the first five; they need no skill loaded.
 
 | Task | Tool | Notes |
 |---|---|---|
@@ -82,6 +83,7 @@ only a CSV header) where the code clearly has matches, look for one of these cau
 | No callers (`analyze_calls` "No callable symbol found"), no run points for files with tests, no dependencies | The build model is not attached (Cargo, Composer, Gradle, Maven project not linked) |
 | A framework tool says the plugin is not enabled | The framework plugin is off for this project |
 | Inspections flag valid modern syntax | The IDE's language level is older than the project's |
+| Nothing for files under `worktrees/` or another linked worktree | The worktree is excluded from, or outside, the project the IDE opened; ask about the symbol in the main checkout's copy, or read the worktree's files directly |
 
 Report the gap and its likely fix to the user once per session, fall back to the built-in
 tools, and never conclude "there are none". Do not change the IDE's project files yourself.
