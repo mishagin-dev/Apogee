@@ -13,8 +13,10 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
   Sequential when their files overlap, parallel when they don't. State the split and the order
   before starting.
 - **Review and docs are part of the finish.** `/apogee:finish` runs the review loop
-  (`/apogee:review-work`: tests of the change, review, fixes, tests again) and `/apogee:update-docs`;
-  don't run them separately unless the user asks.
+  (`/apogee:review-work`: tests of the change, review, fixes, tests again) and `/apogee:update-docs`,
+  once per branch. No review of a unit or a round on the way, unless the user asks or the owner
+  named the area for a separate review (the project's `CLAUDE.md` or the approved plan); a review
+  on the way never replaces the finish's.
 - **Track work in `br`** (projects with `.beads/`): the work exists as an issue before code
   changes; claim the step you start, close it when done; one epic per branch via `external_ref`.
   `br` is the project's memory across sessions: code no issue reflects is lost to the next one.
@@ -206,6 +208,9 @@ topics.
 - One definition per constant, parsing rule or validation set; two sources of the same set will
   diverge.
 - Bash: `set -euo pipefail` unless a commented reason says otherwise.
-- **Test your own work.** On a feature, bugfix or hotfix, run the tests that cover what you
-  changed, while developing and before `/apogee:finish`; add tests for new behaviour. The full
-  suite runs only in the release preparation, or when the user asks; CI runs it again.
+- **Test your own work.** On a feature, bugfix or hotfix, run the fast checks of what you changed
+  while developing and at the end of each unit: unit tests, lint, typecheck, static analysis; add
+  tests for new behaviour. The slow ones (integration against real services or Docker, image
+  builds, browser and acceptance runs) are written with the change and run once per branch, in the
+  finish's tests of the change. The full suite runs only in the release preparation, or when the
+  user asks; CI runs it again.

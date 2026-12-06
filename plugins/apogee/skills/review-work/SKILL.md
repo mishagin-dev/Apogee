@@ -50,6 +50,10 @@ Testing section documents (HTML comments stripped); without one, the test files 
 code via the project's runner. Run them through `apogee:test-runner` (the commands and the
 directory in the brief): it returns the verdict and the failures, not the whole output.
 
+This is the one place the slow tests of the change run: integration against real services or
+Docker, image builds, browser and acceptance runs for the areas the branch touched. The units on
+the way ran fast checks only (RULES.md "Test your own work").
+
 - **Failures are findings**, ahead of everything the reviewers produce.
 - **Pre-existing failures** are not this branch's. When a test fails and checking is cheap, run the
   same tests on the base in a throwaway worktree (`git worktree add --detach .scratch/<name> <base>`,
@@ -120,7 +124,7 @@ for; otherwise it goes to the report for the user to decide.
 ## Step 4: Tests of the change (after)
 
 Only when step 3 changed code. Re-run the step 1 tests, plus tests for whatever the fixes touched,
-through `apogee:test-runner` again.
+through `apogee:test-runner` again; a slow suite only when a fix touched the area it covers.
 
 - Green → done.
 - Red → repair and re-run, at most **two rounds**. Still red after the second → STOP: leave the
