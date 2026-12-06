@@ -49,7 +49,7 @@ Claude Code can read files and grep code. Only document what **cannot be inferre
 |----------------|-----|---------|
 | Standard language conventions | Claude already knows them | Only project-specific deviations |
 | Response JSON examples | Claude reads actual source files | Request contract + error codes only |
-| File-by-file descriptions | Claude can Glob and Read | Only non-obvious file purposes |
+| File-by-file descriptions | Claude can list and read files | Only non-obvious file purposes |
 | Completed checklist items | Done = in git history | Remove from progress.md |
 | ASCII art diagrams | Many lines, low value | Use compact tables |
 
