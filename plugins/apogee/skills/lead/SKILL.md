@@ -53,7 +53,7 @@ alone:
   the pattern to copy, with `path:line`).
 - **Constraints**: what must not change; project rules that apply beyond the injected ones.
 - **Acceptance**: the checks that prove it, and the test command to run. With an IDE server
-  connected, `lint_files` on the edited files too, and `projectPath` if the server needs one.
+  connected, the `projectPath` its calls need.
 - **Do not commit.**
 
 Call each agent with `subagent_type` and the brief only (RULES.md Delegation: no `name`, no

@@ -107,14 +107,15 @@ with `ToolSearch`, nothing else is needed first:
   symbol `search_symbol` found. Grep misses calls through re-exports, traits and generated code.
 - **Where a symbol is defined, what its type or signature is**: `search_symbol`, `get_symbol_info`.
 - **After editing a file**: `lint_files` on it, before the tests.
-- **A rename**: `rename_refactoring` with `preview=true`, never a text replace.
+- **A rename**: `rename_refactoring` with `preview=true`, never a text replace. The IDE writes
+  outside the agent's checkpoints: the files involved are clean in git first, and the diff is
+  reviewed after.
 
 A server from the user's MCP config serves every open project: pass `projectPath`, the root of the
-project open in the IDE. An empty answer is an indexing gap (an excluded folder, an unlinked build
-model, a linked worktree outside the IDE project), not "none": fall back to the built-in tools and
-say so once. Files, text, git and builds stay with the built-in tools. Explore and Plan agents get
-none of these rules: a brief that asks them about code meaning names the server and the tools. Any other IDE tool (router-only ones, debugger, database, the ones never to
-call): load `apogee:ide-tools` first.
+project open in the IDE. An empty answer is an indexing gap, not "none": fall back to the built-in
+tools and say so once. Agents outside the Apogee set (Explore, Plan) get none of these rules: a
+brief that asks them about code meaning names the server and the tools. In the main session, any
+other IDE tool, or a gap to diagnose, goes through `apogee:ide-tools` first.
 
 ## Shell output
 

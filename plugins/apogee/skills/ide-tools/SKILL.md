@@ -19,8 +19,8 @@ The IDE can reach a session in two ways. Both serve the same tools from the same
 | `jetbrains_air_ide` | Injected by the IDE's own agent chat (Air) into the session it launches; private to that session and authenticated by the IDE | Bound to the project the chat was opened in; its tools may have no `projectPath` parameter |
 | A global entry, usually named after the IDE (e.g. `idea`) | The user's MCP config, pointing at the IDE's built-in MCP server; reachable from any session while the IDE runs | Serves every project open in the IDE: pass `projectPath` on every call |
 
-A JetBrains server is recognised by its tools (`search_symbol`, `get_symbol_info`,
-`execute_tool`), not by its name. When several are connected, use the first present:
+A JetBrains server is recognised by its tools (`search_symbol` and `get_symbol_info`), not by
+its name. When several are connected, use the first present:
 
 1. `jetbrains_air_ide`;
 2. a server from the user's config (`idea`, `rustrover`, …) whose IDE has this project open,
