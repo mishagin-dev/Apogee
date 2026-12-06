@@ -37,13 +37,41 @@ release preparation and in CI.
   ```
 
   Both empty → nothing to review; say so and stop.
-- **Several repositories.** A branch that also lives in submodules (a zone worktree) has one
-  range per repository: the superproject's shows only the moved pins, the code is in each
-  submodule with commits on the branch (`git -C <path> log --oneline <base>..HEAD`). List them
-  with their changed lines; Kind below is judged per repository.
+- **Several repositories.** A branch that also lives in submodules (a zone worktree): read "A
+  branch across repositories" below before going on.
 - **Kind.** Changed files that are all prose or config (`*.md`, `docs/**`, `*.json`/`*.yml`/
   `*.toml` with no code next to them) → **prose branch**: skip `/code-review` and the tests (steps
   1, 2a, 4); run the rules audit and the intent verdict only.
+
+### A branch across repositories
+
+A branch that lives in a superproject and its submodules is reviewed repository by repository;
+the steps then read as follows.
+
+- **Scope (step 0).** One base and one range per repository. The superproject's range holds the
+  moved pins plus its own files; each submodule with commits on the branch
+  (`git -C <path> log --oneline <base>..HEAD`, the base being that repository's
+  `gitflow.branch.develop`) holds its code. Pending changes are checked in each
+  (`git -C <path> status --short`). Kind is judged per repository: one with prose or pins only is
+  skipped in steps 1, 2a and 4 while the others run; stop only when every range is empty. List
+  the repositories with their changed lines.
+- **Tests (steps 1 and 4).** Per repository with code, in its directory, with that repository's
+  own test command (its `CLAUDE.md`, else the superproject's); one `apogee:test-runner` brief may
+  carry several. The verdicts together are the test output.
+- **`/code-review` (2a).** It reads the repository of the working directory: `cd` into the
+  repository with a Bash call, then invoke it with that repository's range. The next run starts
+  when the previous findings are in, and step 3 waits for all of them. Effort is a budget for the
+  branch, not the size rule per repository: `high` for the one repository (two at most) where the
+  logic or the contracts the others depend on live, `medium` for the rest, `low` under 50 lines.
+  Say the split before the first run: several `high` runs in a row are what exhausts a plan
+  limit.
+- **Rules audit (2b).** One auditor, briefed with every repository's path and range, told to read
+  each with `git -C <path> diff <range>` and each repository's own `CLAUDE.md`.
+- **Fixes (step 3).** A fix is committed in the repository it belongs to; the superproject then
+  pins that submodule (`git add <path>`, through `apogee:git-commit`), so the tree is clean for
+  the finish.
+- **Report (step 5).** A range line per repository, and the repository in the File column. The
+  loop ends on the superproject's last pin commit: that is the commit `/apogee:finish` tracks.
 
 ---
 
@@ -79,12 +107,6 @@ only the commits ahead of the branch's upstream, and `/apogee:start` publishes t
 already-pushed work would be left out. A range covers commits only, so commit pending changes
 (step 0 lists them) through `apogee:git-commit` before this step.
 
-**A branch across repositories.** `/code-review` reads one repository, so run it once in each
-repository whose range holds code, from inside it, one after another. Effort is then a budget
-for the branch, not a rule per repository: `high` only where the logic or the contracts the other
-repositories depend on live, `medium` for the rest, `low` under 50 lines. Say the split before the
-first run; several `high` runs in a row are what exhausts a plan limit.
-
 `/code-review` runs as a background subagent and its findings arrive as a later notification.
 Start it, run 2b and 2c while it works, and do not start step 3 before its findings are in. Take
 its verified findings as the bug and security list.
@@ -95,8 +117,7 @@ on the same range, and say so in the report.
 
 ### 2b. Rules audit
 
-Spawn `apogee:rules-auditor` with the range (`<base>...HEAD`; for a branch across repositories,
-one auditor with every repository's path and range) and the step 1 test output. Its
+Spawn `apogee:rules-auditor` with the range (`<base>...HEAD`) and the step 1 test output. Its
 definition holds the categories and the report format, and the SubagentStart hook gives it
 RULES.md in a project with `docs/apogee/`. Without one, the hook stays silent: paste
 `${CLAUDE_PLUGIN_ROOT}/rules/RULES.md` into the brief. A prose branch passes "prose branch, no tests" as the test output.
