@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.2.0] - 2026-12-06
+
+### Added
+- Handoff files are named by date, time and name
+  (`docs/apogee/handoffs/<YYYY-MM-DD-HHMM>-<name>.md`), so parallel sessions in one checkout no
+  longer overwrite each other; the name is `/apogee:handoff`'s first argument or derived from the
+  task
+- A `RULES.md` "IDE" section says when to call a connected JetBrains IDE server (any server with
+  `search_symbol`, whatever its name): callers before changing a public symbol, definitions and
+  types, `lint_files` after an edit, renames through `rename_refactoring`. These calls need no
+  skill loaded first; `apogee:scout` uses them, and Explore briefs from `plan-feature` name them
+
+### Fixed
+- Session start takes a handoff by itself only when it is the single fresh one and was written in
+  this checkout; otherwise it lists the waiting ones. Picked-up files are pruned a week after
+  pickup, and handoffs older than a week are flagged as stale
+- Renames through the IDE require a clean tree and a diff review, as the `ide-tools` hard rules say
+
 ## [5.1.0] - 2026-12-05
 
 ### Added
