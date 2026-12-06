@@ -52,17 +52,18 @@ alone:
 - **Context**: the facts it needs that the files don't show (decisions taken, the API to use,
   the pattern to copy, with `path:line`).
 - **Constraints**: what must not change; project rules that apply beyond the injected ones.
-- **Acceptance**: the checks that prove it, and the test command to run. With an IDE server
-  connected, the `projectPath` its calls need.
+- **Acceptance**: the checks that prove it, and the test command to run: fast checks only
+  (RULES.md "Test your own work"); slow tests it should write are named as "for the finish". With
+  an IDE server connected, the `projectPath` its calls need.
 - **Do not commit.**
 
 Call each agent with `subagent_type` and the brief only (RULES.md Delegation: no `name`, no
 `isolation`).
 
 Dispatch independent units in one message so they run in parallel. Parallel workers share the
-working tree, so a build or a whole-suite run can trip over another worker's file mid-edit: give
-each a test command scoped to its own files, and run the wider suite yourself once all of them
-are back.
+working tree, so a build or a wide test run can trip over another worker's file mid-edit: give
+each a fast test command scoped to its own files, and run the fast checks across all the units
+yourself once they are back. Slow suites wait for the finish.
 
 ## 4. Verify
 
@@ -72,9 +73,10 @@ yourself, and check that both stay inside its file set. `BLOCKED` or `PARTIAL`: 
 question or fix the brief, and send it back once with the concrete defect. A unit that fails a
 second time you finish yourself.
 
-Send work to `apogee:reviewer` only for a design check before coding starts, or when the task
-will not close through `/apogee:finish`; the finish runs its own review loop, and a second Opus
-review of the same diff buys nothing.
+No reviewer per unit. Send work to `apogee:reviewer` only for a design check before coding
+starts, when the task will not close through `/apogee:finish`, or for an area the owner named for
+a separate review; the finish reviews the branch once, and a second Opus review of the same diff
+buys nothing.
 
 ## 5. Integrate
 
@@ -116,23 +118,20 @@ and cost more; say so and run the ordinary protocol instead.
 
 Only when the user passes `--workflow`, which is their opt-in to the Workflow tool: for wide,
 uniform work (about six or more units of the same kind, such as one change applied across many
-handlers) or work where each unit deserves an independent check. A task of a few distinct units
-gains nothing from a script; say so and run the ordinary protocol instead.
+handlers). A task of a few distinct units gains nothing from a script; say so and run the
+ordinary protocol instead.
 
 - **One workflow per phase.** Steps 1 and 2 run as in the ordinary protocol. A workflow covers
   one phase: a read-only sweep with `apogee:scout` when finding the units is itself wide, then
   the build. Read each result before deciding the next phase.
 - **Every `agent()` call names an Apogee type**: `agentType: 'apogee:worker'` to build,
-  `'apogee:reviewer'` to check a unit, `'apogee:scout'` to read, `'apogee:test-runner'` to run
-  tests. The type carries the tier and the injected rules; the default workflow agent runs on
-  the session model and gets no Apogee rules. Pass no `model` and no `isolation`.
+  `'apogee:scout'` to read, `'apogee:test-runner'` to run fast checks. The type carries the
+  tier and the injected rules; the default workflow agent runs on the session model and gets no
+  Apogee rules. Pass no `model` and no `isolation`.
 - **Shared tree.** Units run in parallel only on disjoint file sets, as in step 1; each worker's
   prompt is the brief of step 3. A test-runner prompt gives the exact commands scoped to its
   unit's files and names the other units' files as someone else's, since they may be mid-edit.
-- **Check inside, verify outside.** After its worker, each unit goes to one `apogee:reviewer`
-  with the unit's brief and diff: it checks the unit against its brief before anything is
-  integrated, which `/apogee:finish` cannot do, since it reviews the branch as a whole. A
-  `blocker` or `major` finding sends the unit back to its worker once with the findings; `minor`
-  ones go to your report. This narrows errors; it does not replace step 4. After the workflow,
-  verify and commit (steps 4 and 5) as in the ordinary protocol, and report (step 6) with what
-  the script sent back and why.
+- **Verify outside.** No reviewer per unit, as in step 4: the branch is reviewed once, in
+  `/apogee:finish`. A unit whose fast checks fail goes back to its worker once with the failure.
+  After the workflow, verify and commit (steps 4 and 5) as in the ordinary protocol, and report
+  (step 6) with what the script sent back and why.

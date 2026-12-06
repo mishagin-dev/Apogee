@@ -41,7 +41,8 @@ tree, a failing gate, open steps), STOP and surface it.
 2. **Review loop.** Run `apogee:review-work <base>`: tests of the change, review of the whole
    branch, fixes committed on the branch, tests again. It stops the finish if its tests are still
    red after two repair rounds. Skip only if it already ran in this session and no code was
-   committed after its last commit. Note the commit it ended on.
+   committed after its last commit; reviews of single units or rounds on the way never count.
+   Note the commit it ended on.
 3. **Docs.** Skip if `apogee:update-docs` already ran in this session after the last code commit.
    Otherwise read its "When to Skip" list
    (`${CLAUDE_PLUGIN_ROOT}/skills/update-docs/SKILL.md`, the section only: invoking the skill

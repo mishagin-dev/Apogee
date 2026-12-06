@@ -56,15 +56,17 @@ Example:
 
 ## 5. Testing
 
-<!-- How to run the tests. The agent runs the targeted form on its own work (every feature,
-     bugfix and hotfix, and before /apogee:finish); the full suite runs in /apogee:release and in
-     CI. List the targeted form first. -->
+<!-- How to run the tests. Name three forms: the fast one the agent runs on each unit of work
+     (unit tests, lint, typecheck), the slow one for what a branch changed that /apogee:finish runs
+     once (integration, Docker, browser, acceptance), and the full suite for /apogee:release and
+     CI. List the fast form first. -->
 
 <!--
 Example:
 ```bash
-npx vitest run <path>   # Targeted: tests for what you changed (finish)
-npm test                # Full suite (release gate, CI)
+npx vitest run <path> && npm run lint   # Fast: each unit of work
+npm run test:integration -- <path>      # Slow: once per branch, at the finish
+npm test                                # Full suite (release gate, CI)
 ```
 
 **When to run which tests:**
