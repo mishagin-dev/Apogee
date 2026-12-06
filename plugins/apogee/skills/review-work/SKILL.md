@@ -112,7 +112,7 @@ Combine the step 1 failures, the `/code-review` findings, the Rules Auditor's, a
 |---|---|---|
 | Valid (high/medium) | The reasoning holds and you agree | Fix it now, on the branch |
 | Valid (low) | Real but minor | Report; fix only if asked |
-| Pre-existing | Real, in code the branch neither changed nor newly calls | Report (a `br` issue in a beads project); not fixed on this branch |
+| Pre-existing | Real at any severity, in code the branch neither changed nor newly relies on | Report (a standalone `br` issue in a beads project, not under the branch's epic); not fixed on this branch |
 | False positive | The reviewer lacked context, or the behaviour is intentional | Reject with one line |
 | Unverified | A library/API claim tagged `[unverified]` | Discard |
 
