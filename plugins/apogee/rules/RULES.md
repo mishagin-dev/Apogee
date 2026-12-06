@@ -13,8 +13,10 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
   Sequential when their files overlap, parallel when they don't. State the split and the order
   before starting.
 - **Review and docs are part of the finish.** `/apogee:finish` runs the review loop
-  (`/apogee:review-work`: tests of the change, review, fixes, tests again) and `/apogee:update-docs`;
-  don't run them separately unless the user asks.
+  (`/apogee:review-work`: tests of the change, review, fixes, tests again) and `/apogee:update-docs`,
+  once per branch. No review of a unit or a round on the way, unless the user asks or the owner
+  named the area for a separate review (the project's `CLAUDE.md` or the approved plan); a review
+  on the way never replaces the finish's.
 - **Track work in `br`** (projects with `.beads/`): the work exists as an issue before code
   changes; claim the step you start, close it when done; one epic per branch via `external_ref`.
   `br` is the project's memory across sessions: code no issue reflects is lost to the next one.
@@ -87,7 +89,7 @@ This section is for the main session; a subagent follows its own brief and skips
 | Onboard a project / fill docs | `/apogee:init` (once) |
 | Open / close a unit of work | `/apogee:start [feature\|bugfix\|hotfix\|research] <slug>` / `/apogee:finish` |
 | Cut a release | `/apogee:release [major\|minor\|patch]` |
-| Library docs | Context7, before relying on training data |
+| Library docs and behaviour | Context7, before relying on training data: docs first; what they leave open (a signature, a default), the library's source at the project's version |
 | Code meaning (definitions, callers, renames, inspections) | The IDE, when one is connected: "IDE" below |
 | Code review | inside `/apogee:finish`; `/apogee:review-work` on request |
 | Second opinion | `/apogee:second-opinion` (`agy`) |
@@ -106,6 +108,8 @@ with `ToolSearch`, nothing else is needed first:
 - **Before changing a public function, type or field**: its callers, `analyze_calls` on the
   symbol `search_symbol` found. Grep misses calls through re-exports, traits and generated code.
 - **Where a symbol is defined, what its type or signature is**: `search_symbol`, `get_symbol_info`.
+  This covers a library the project has on disk and the IDE indexes, ahead of Context7's source
+  tools.
 - **After editing a file**: `lint_files` on it, before the tests.
 - **A rename**: `rename_refactoring` with `preview=true`, never a text replace. The IDE writes
   outside the agent's checkpoints: the files involved are clean in git first, and the diff is
@@ -204,6 +208,9 @@ topics.
 - One definition per constant, parsing rule or validation set; two sources of the same set will
   diverge.
 - Bash: `set -euo pipefail` unless a commented reason says otherwise.
-- **Test your own work.** On a feature, bugfix or hotfix, run the tests that cover what you
-  changed, while developing and before `/apogee:finish`; add tests for new behaviour. The full
-  suite runs only in the release preparation, or when the user asks; CI runs it again.
+- **Test your own work.** On a feature, bugfix or hotfix, run the fast checks of what you changed
+  while developing and at the end of each unit: unit tests, lint, typecheck, static analysis; add
+  tests for new behaviour. The slow ones (integration against real services or Docker, image
+  builds, browser and acceptance runs) are written with the change and run once per branch, in the
+  finish's tests of the change. The full suite runs only in the release preparation, or when the
+  user asks; CI runs it again.

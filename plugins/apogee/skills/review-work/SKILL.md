@@ -50,6 +50,10 @@ Testing section documents (HTML comments stripped); without one, the test files 
 code via the project's runner. Run them through `apogee:test-runner` (the commands and the
 directory in the brief): it returns the verdict and the failures, not the whole output.
 
+This is the one place the slow tests of the change run: integration against real services or
+Docker, image builds, browser and acceptance runs for the areas the branch touched. The units on
+the way ran fast checks only (RULES.md "Test your own work").
+
 - **Failures are findings**, ahead of everything the reviewers produce.
 - **Pre-existing failures** are not this branch's. When a test fails and checking is cheap, run the
   same tests on the base in a throwaway worktree (`git worktree add --detach .scratch/<name> <base>`,
@@ -108,6 +112,7 @@ Combine the step 1 failures, the `/code-review` findings, the Rules Auditor's, a
 |---|---|---|
 | Valid (high/medium) | The reasoning holds and you agree | Fix it now, on the branch |
 | Valid (low) | Real but minor | Report; fix only if asked |
+| Pre-existing | Real at any severity, in code the branch neither changed nor newly relies on | Report (a standalone `br` issue in a beads project, not under the branch's epic); not fixed on this branch |
 | False positive | The reviewer lacked context, or the behaviour is intentional | Reject with one line |
 | Unverified | A library/API claim tagged `[unverified]` | Discard |
 
@@ -120,7 +125,7 @@ for; otherwise it goes to the report for the user to decide.
 ## Step 4: Tests of the change (after)
 
 Only when step 3 changed code. Re-run the step 1 tests, plus tests for whatever the fixes touched,
-through `apogee:test-runner` again.
+through `apogee:test-runner` again; a slow suite only when a fix touched the area it covers.
 
 - Green → done.
 - Red → repair and re-run, at most **two rounds**. Still red after the second → STOP: leave the
@@ -143,8 +148,8 @@ Tests of the change: before N passed / M failed → after N passed (or: no tests
 | 2 | rules | Rejected | SIMPLICITY | src/y.ts:10 | Intentional extension point (ADR 3) | — |
 ```
 
-Pre-existing failures, deferred low findings and a large-fix warning (fixes over ~100 lines: "a
-second review may be worth it") go below the table. No findings at all → one line.
+Pre-existing failures and findings, deferred low findings and a large-fix warning (fixes over
+~100 lines: "a second review may be worth it") go below the table. No findings at all → one line.
 
 The loop ends on the last commit it made; `/apogee:finish` uses that commit to know the review
 and the tests are current.
