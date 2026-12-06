@@ -88,13 +88,34 @@ This section is for the main session; a subagent follows its own brief and skips
 | Open / close a unit of work | `/apogee:start [feature\|bugfix\|hotfix\|research] <slug>` / `/apogee:finish` |
 | Cut a release | `/apogee:release [major\|minor\|patch]` |
 | Library docs | Context7, before relying on training data |
-| Code meaning, when a JetBrains IDE server (`idea`, `jetbrains_air_ide`) is connected | The IDE, not grep: a symbol's definition and type, its callers before a public function changes, renames (preview first), inspections on every edited file, framework routes, services and entities. Files, text, git and builds stay with the built-in tools. An empty answer is an indexing gap, not "none". Load `apogee:ide-tools` before the first IDE call in a session: it holds the router-only tools and the ones never to call |
+| Code meaning (definitions, callers, renames, inspections) | The IDE, when one is connected: "IDE" below |
 | Code review | inside `/apogee:finish`; `/apogee:review-work` on request |
 | Second opinion | `/apogee:second-opinion` (`agy`) |
 | Plan, delegate to tiered agents, verify | `/apogee:lead <task>` (automatic on Fable) |
 | Agent context / human docs | `/apogee:update-docs` / `/apogee:public-docs` |
 | Continue a task in a fresh session | `/apogee:handoff`, then `/clear` |
 | Work on while the user is away (overnight) | `/apogee:unattended` |
+
+## IDE
+
+A JetBrains IDE server is any MCP server offering `search_symbol` and `get_symbol_info`, whatever
+its name (`idea`, `rustrover`, `jetbrains_air_ide`). When one is connected, its code model answers
+what grep only approximates. Use it at these points without being asked; load the tool's schema
+with `ToolSearch`, nothing else is needed first:
+
+- **Before changing a public function, type or field**: its callers, `analyze_calls` on the
+  symbol `search_symbol` found. Grep misses calls through re-exports, traits and generated code.
+- **Where a symbol is defined, what its type or signature is**: `search_symbol`, `get_symbol_info`.
+- **After editing a file**: `lint_files` on it, before the tests.
+- **A rename**: `rename_refactoring` with `preview=true`, never a text replace. The IDE writes
+  outside the agent's checkpoints: the files involved are clean in git first, and the diff is
+  reviewed after.
+
+A server from the user's MCP config serves every open project: pass `projectPath`, the root of the
+project open in the IDE. An empty answer is an indexing gap, not "none": fall back to the built-in
+tools and say so once. Agents outside the Apogee set (Explore, Plan) get none of these rules: a
+brief that asks them about code meaning names the server and the tools. In the main session, any
+other IDE tool, or a gap to diagnose, goes through `apogee:ide-tools` first.
 
 ## Shell output
 
