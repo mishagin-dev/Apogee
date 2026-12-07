@@ -4,9 +4,8 @@ PostToolUse hook (matcher: ExitPlanMode): after an approved plan, the agent's ne
 user's choice of how to carry it out, asked through AskUserQuestion; in a beads project the plan
 is recorded in br first.
 
-The directive names the question as the next call and lists the only cases that skip it: an
-earlier wording that handed the plan to /apogee:run-plan "without asking" won over
-/apogee:plan-feature's question, and agents skipped it. Context, not enforcement (ADR 0005).
+The directive must name the question as the next call and list the only cases that skip it; a
+softer wording loses to any other instruction in context. Context, not enforcement (ADR 0005).
 
 Scope: GLOBAL hook, self-gates to Apogee projects (`docs/apogee/` or `.beads/` in cwd or above).
 Fail-open: any error -> no output.
@@ -39,7 +38,7 @@ BR_RECORD = (
 )
 
 
-def _find_up(start: str, name: str):
+def _find_up(start: str, name: str) -> "str | None":
     """Nearest ancestor of `start` (itself included) holding a directory `name`, or None."""
     d = os.path.abspath(start)
     while True:
@@ -51,7 +50,7 @@ def _find_up(start: str, name: str):
         d = parent
 
 
-def _plan_approved(tool_response) -> bool:
+def _plan_approved(tool_response: object) -> bool:
     """True unless the ExitPlanMode response says the plan was not accepted.
 
     PostToolUse only fires for a completed call, but the harness still reports the outcome in

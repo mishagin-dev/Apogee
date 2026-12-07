@@ -76,7 +76,7 @@ rm -rf "$PLAN_SANDBOX"
 # br-prime: the upstream guide's "stage .beads" line must not reach the agent.
 if command -v br >/dev/null 2>&1; then
   SANDBOX="$(mktemp -d)"
-  trap 'rm -rf "$SANDBOX"' EXIT
+  trap 'rm -rf "$SANDBOX" "$PLAN_SANDBOX"' EXIT
   mkdir -p "$SANDBOX/.beads"
   out="$(printf '{"cwd":"%s"}' "$SANDBOX" | bash "${PLUGIN}/hooks/br/br-prime.sh")"
   if printf '%s' "$out" | grep -qiE 'stage.*\.beads'; then
