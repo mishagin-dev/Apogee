@@ -4,6 +4,32 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.4.0] - 2026-12-07
+
+### Added
+- `apogee:texts`: text a user sees, in any language. Modes `setup` (the project's tracked text
+  guide and glossary under `docs/texts/`), `glossary` (build or refresh the glossary from the
+  string catalogs, asking the owner about terms a locale writes in several ways), `write`, `edit`,
+  `translate`, `store`, `pages` (handed to `copywriting` and `copy-editing` when installed) and
+  `check`; references for microcopy, catalog formats, translation and store listings. Rules load
+  it before any user-facing string is written, strings a feature adds on the way included;
+  `init` runs its setup in a project with string catalogs
+- `apogee:ui`: screens built from the project's design. `build` snapshots a Pencil frame, maps its
+  nodes to the code's components and tokens before writing code, adds nothing the frame lacks
+  and takes undrawn states from a policy set once; `verify` compares in two tiers (structure and
+  tokens fast, the running app against the frame on request or in the finish); `audit` removes
+  AI-look additions without redesigning; `setup` writes the local design-to-code map. The Pencil
+  server is read only and called by the main session alone. Rules load it before any screen,
+  component or style change; `init` runs its setup when it finds `.pen` files
+
+### Fixed
+- After an approved plan the next call is the question of how to carry it out (as usual, lead,
+  `--team`, `--workflow`), in every Apogee project; only `--lead`, an unattended session and
+  `/apogee:init` skip it. The plan-approval hook used to tell agents to hand the plan to
+  `run-plan` without asking, and stayed silent outside beads projects; it moved to
+  `hooks/core/plan-approved.py` and records the plan in `br` only where `.beads/` exists
+- A call the user interrupted counts as denied: the agent asks before running it again
+
 ## [5.3.1] - 2026-12-06
 
 ### Fixed
