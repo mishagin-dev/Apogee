@@ -101,6 +101,20 @@ What it does:
 > is unavailable, so it falls back to writing `enabledPlugins` directly and prints the `/plugin …`
 > registration commands above.
 
+## Optional: marketing copy skills
+
+`/apogee:texts` writes interface text, translations and store listings itself. Marketing pages
+(landing, pricing, feature) it hands to `copywriting` and then `copy-editing` from
+[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (MIT) when they
+are installed. Install the two skills alone, not the plugin, which brings the whole set
+into every session's skill list:
+
+```bash
+npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing
+```
+
+Without them, `/apogee:texts` writes pages with its own rules and says so.
+
 ## Update the machinery
 
 The plugin is the single source. To ship a change:

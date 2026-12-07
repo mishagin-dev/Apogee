@@ -164,7 +164,9 @@ move its old toolkit sections out of `CLAUDE.md`.
 ## Getting started
 
 1. **Once per project:** `/apogee:init` in Plan Mode. It reads the codebase and fills
-   `docs/apogee/ai-context/` and `CLAUDE.md` with what it found, for you to approve.
+   `docs/apogee/ai-context/` and `CLAUDE.md` with what it found, for you to approve. In a project
+   with string catalogs it also writes the text guide and glossary (`/apogee:texts setup`),
+   asking you what the catalogs leave open.
 2. **Every session:** `/apogee:prime`. A session-start hook reminds the agent to run it, and
    `/apogee:lead`, `/apogee:plan-feature` and `/apogee:run-plan` run it themselves.
 3. **Every piece of work:** `/apogee:start <type> <slug>`, work, `/apogee:finish`.
@@ -269,6 +271,7 @@ refreshes the ones whose sources changed.
 | `/apogee:second-opinion` | An independent model via `agy` for contested decisions |
 | `apogee:research` | The research procedure `start` and `finish` hand over to: a dated note, deep reasoning, a required second opinion from `agy` |
 | `/apogee:cleanup` | Find agent worktrees, their stale records and build directories across the repo and its submodules; delete what you pick |
+| `/apogee:texts` | Text a user sees: UI strings, accessible labels, translations with the project's glossary, store listings, catalog checks; `setup` writes the project's text guide and glossary under `docs/texts/`, `glossary` builds or refreshes the glossary from the catalogs. Loaded on its own before any user-facing string is written |
 | `/apogee:readme` | Write or validate a README like this one |
 | `/apogee:ai-clean-room` | Black-box reimplementation procedure, manual only |
 | `apogee:git-commit`, `apogee:git-flow`, `apogee:br`, `apogee:symfony-cli-workflow` | The lower layer the entry points use |
