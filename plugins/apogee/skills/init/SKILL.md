@@ -1,6 +1,6 @@
 ---
 name: init
-description: "Bootstrap a project's Apogee context: research the codebase, fill docs/apogee/ai-context and the root CLAUDE.md, seed a CLAUDE.md per first-level submodule; in a project with string catalogs, set up its text guide and glossary through apogee:texts. Run once per project, in Plan Mode."
+description: "Bootstrap a project's Apogee context: research the codebase, fill docs/apogee/ai-context and the root CLAUDE.md, seed a CLAUDE.md per first-level submodule; in a project with string catalogs, set up its text guide and glossary through apogee:texts; with Pencil designs, map them to code through apogee:ui. Run once per project, in Plan Mode."
 argument-hint: "[--migrate] [notes]"
 effort: high
 disable-model-invocation: true
@@ -69,6 +69,9 @@ Find the **front ends with user-facing text**: string catalogs (`*.strings`, `*.
 `strings.xml`, i18n JSON/YAML/TS locale files), their locales and source language, a brand book,
 store listings, and whether `docs/texts/guide.md` and `docs/texts/glossary.md` already exist.
 
+Find the **designs**: `.pen` files (Pencil) and whether `docs/apogee/design/design-system.md`
+already exists.
+
 ## Phase 2 — Plan (in Plan Mode)
 
 Present, for approval:
@@ -81,6 +84,8 @@ Present, for approval:
 - **Texts** — when Phase 1 found user-facing text: the catalogs and locales found, and which
   `apogee:texts` mode Phase 3 runs: `setup` when `docs/texts/` has no guide, `glossary` when the
   guide exists but the glossary does not or lags behind the catalogs, none when both are current.
+- **Design** — when Phase 1 found `.pen` files and no `docs/apogee/design/design-system.md`: the
+  files found, and that Phase 3 runs `apogee:ui setup` (it needs the Pencil app open on them).
 
 For a large or unfamiliar codebase, optionally run `/apogee:second-opinion` on this plan to catch blind
 spots. Then exit Plan Mode with the synthesized plan.
@@ -124,6 +129,10 @@ the optional-directories table as guidance.
 mode (`setup` or `glossary`) once the docs above are written. It asks the owner what the catalogs
 cannot settle (register, disputed terms, internal names) and opens its own unit of work, since
 `docs/texts/` is tracked.
+
+**Design.** When the approved plan names it, load `apogee:ui` with `setup` after the texts step.
+It reads the designs through the Pencil MCP server, asks the owner about mismatches and the state
+policy, and writes the local map; Pencil not running: skip it and say so in the summary.
 
 **Finish.** Load the freshly written core docs (as `/apogee:prime` would) so the session continues
 primed, then summarize what was created vs skipped (and any submodules left untouched).

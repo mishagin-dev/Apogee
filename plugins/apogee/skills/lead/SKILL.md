@@ -52,7 +52,8 @@ alone:
 - **Context**: the facts it needs that the files don't show (decisions taken, the API to use,
   the pattern to copy, with `path:line`).
 - **Constraints**: what must not change; project rules that apply beyond the injected ones. A
-  unit that writes text a user sees also names the files listed in `apogee:texts` "In lead mode".
+  unit that writes text a user sees also names the files listed in `apogee:texts` "In lead mode";
+  a UI unit, those in `apogee:ui` "In lead mode", after the lead took the frame's snapshot.
 - **Acceptance**: the checks that prove it, and the test command to run: fast checks only
   (RULES.md "Test your own work"); slow tests it should write are named as "for the finish". With
   an IDE server connected, the `projectPath` its calls need.

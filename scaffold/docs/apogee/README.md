@@ -22,7 +22,7 @@ the Index below; a file without an index line is invisible to the next session.
 | Directory | Purpose |
 |---|---|
 | `domain/` | Subject-matter logic an agent cannot infer from code: finance rules, billing, scoring, regulatory constraints. One file per topic. |
-| `design/` | Design sources (`.pen` files, images, mockups) and `design/design-system.md`: the design system as context for Claude — tokens, components, layout rules, voice. |
+| `design/` | Design sources (`.pen` files, images, mockups) and `design/design-system.md`: how the design maps to code (files, screens, tokens, components, state policy), written by `/apogee:ui setup`. |
 | `diagrams/` | Mermaid, draw.io, PNG. |
 | `research/` | Dated reports, second opinions, comparisons: `YYYY-MM-DD-<topic>.md`. |
 | `prompts/` | Reusable prompts and request templates (a finance-report prompt, a release-notes prompt). |
