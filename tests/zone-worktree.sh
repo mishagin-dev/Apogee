@@ -105,4 +105,14 @@ check "superproject branch pins a to develop" '[ "$(git -C "$ROOT" rev-parse fea
 check "superproject finish leaves the main checkout clean" '[ -z "$(git -C "$ROOT" status --porcelain)" ]'
 check "concurrent pin of b kept" '[ "$(git -C "$ROOT" rev-parse HEAD:b)" = "$(git -C "$ROOT/b" rev-parse develop)" ]'
 
+out=$(cd "$ROOT" && /bin/bash "$ZONE" open feature/one a + bugfix/two b --read a)
+check "one call opens several zones" \
+  '[ "$out" = "$ROOT/worktrees/one
+$ROOT/worktrees/two" ]'
+check "  each on its own branch" '[ "$(git -C "$ROOT/worktrees/one/a" branch --show-current)" = feature/one ] && [ "$(git -C "$ROOT/worktrees/two/b" branch --show-current)" = bugfix/two ]'
+rc=0; out=$(cd "$ROOT" && /bin/bash "$ZONE" open feature/three a + feature/four nosuch 2>/dev/null) || rc=$?
+check "a failing zone stops the call after the ones before it" \
+  '[ "$rc" -ne 0 ] && [ "$out" = "$ROOT/worktrees/three" ] && [ ! -e "$ROOT/worktrees/four" ]'
+refused "an empty zone between separators is refused" "$ROOT" open feature/five a + + feature/six b
+
 [ "$fails" -eq 0 ]
