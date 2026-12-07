@@ -102,6 +102,9 @@ tree, a failing gate, open steps), STOP and surface it.
    ```bash
    git flow <type> finish <slug>
    ```
+   In lead mode the zone close, this finish and step 8's pushes run with `run_in_background`,
+   one at a time, each started when the previous one's notification is in (`apogee:lead` "The
+   foreground stays free").
    Invoked from `/apogee:run-plan`'s loop, prefix it with `APOGEE_RUN_PLAN=1` (the hook then checks
    for open epic steps, fail-closed); never add the prefix outside that loop. A merge conflict →
    STOP, leave the tree as it is, report the files. Worktree + git-flow is unsupported by AVH →

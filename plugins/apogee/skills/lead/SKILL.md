@@ -14,6 +14,28 @@ mode holds for this task and its follow-ups until `/apogee:finish` or `/clear`. 
 `--workflow` in the arguments switches to that mode (below) for this task; without them, never
 form a team or start a workflow.
 
+## The foreground stays free
+
+The user reaches you between tool calls, not during a long one, and fully only once your turn
+ends. A lead that runs builds, merges and pushes one after another in the foreground looks busy
+for as long as the task lasts.
+
+- **Dispatch, then end the turn.** After step 3, say the split and what is in flight, and stop.
+  Each result arrives as a notification and starts a short turn: verify, commit, dispatch the next.
+- **Agents run in the background**, as they do by default; never pass `run_in_background: false`
+  to a worker, scout or test-runner, and never wait for one in the foreground.
+- **A command that may run past half a minute** (a build, a slow test, opening zones, and in
+  `/apogee:finish` the zone close, the git-flow finish and the push) runs with
+  `run_in_background`; its notification carries the work on. A wait with no notification of its
+  own (a CI run) goes through Monitor. Reads, diffs and commits stay in the foreground: they are
+  short.
+- **One git job at a time on the main checkout.** Opens, finishes, merges and pushes all write
+  to the same `.git`; parallel ones race for its locks, and two finishes into `develop` race
+  for the merge. Start the next when the previous one's notification is in; while one runs,
+  commit and switch nothing in the main checkout. Edits inside worktrees go on meanwhile.
+- **Judgement stays in the foreground and stays short**: a diff read, a verdict on a finding,
+  an `AskUserQuestion`.
+
 ## 0. Context
 
 If `docs/apogee/ai-context/` exists and was not read in this session, run `/apogee:prime` with
@@ -34,6 +56,13 @@ Split the task into units. For each unit, write down its goal and its **file set
 file sets overlap run one after another; disjoint ones may run in parallel. Say the split and
 the order before dispatching. A unit smaller than its own brief (a one-line change, a rename in
 one file) you do yourself.
+
+The units of one task share one branch and one tree. Only units that are separate tasks get a
+branch each (RULES.md "Decompose"), and each branch costs its own review and merge. In a
+superproject those branches are zone worktrees: open them all in one background call
+(`zone-worktree.sh open <type>/<a> <path>... + <type>/<b> <path>...`, `/apogee:start` "zone
+worktree"), and close each with `/apogee:finish` run inside it, one at a time, as each is
+verified.
 
 ## 2. Scout
 
