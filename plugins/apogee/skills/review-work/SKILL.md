@@ -163,7 +163,8 @@ for; otherwise it goes to the report for the user to decide.
 ## Step 4: Tests of the change (after)
 
 Only when step 3 changed code. Re-run the step 1 tests, plus tests for whatever the fixes touched,
-through `apogee:test-runner` again; a slow suite only when a fix touched the area it covers.
+through `apogee:test-runner` again; a slow suite only when a fix touched the area it covers, and
+the design comparison again only for a frame whose screen a fix touched.
 
 - Green → done.
 - Red → repair and re-run, at most **two rounds**. Still red after the second → STOP: leave the
@@ -186,7 +187,8 @@ Tests of the change: before N passed / M failed → after N passed (or: no tests
 | 2 | rules | Rejected | SIMPLICITY | src/y.ts:10 | Intentional extension point (ADR 3) | — |
 ```
 
-Pre-existing failures and findings, deferred low findings and a large-fix warning (fixes over
+Pre-existing failures and findings, design comparisons skipped (frame and reason), deferred low
+findings and a large-fix warning (fixes over
 ~100 lines: "a second review may be worth it") go below the table. No findings at all → one line.
 
 The loop ends on the last commit it made; `/apogee:finish` uses that commit to know the review
