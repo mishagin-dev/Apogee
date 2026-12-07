@@ -30,9 +30,10 @@ Apogee/
 │   ├── rules/                        # SOUL.md (tone) + RULES.md (work loop, git, files, tools, code)
 │   ├── hooks/
 │   │   ├── hooks.json                # lifecycle wiring; all paths via ${CLAUDE_PLUGIN_ROOT}
-│   │   ├── br/    # br-capture-gate (plan -> epic), br-prime (agent guide)
+│   │   ├── br/    # br-prime (agent guide)
 │   │   ├── git/   # enforce-git-flow-skill (the only Bash gate) + unfinished-branch-nudge, lib/
-│   │   └── core/  # security-scan (+ config/sensitive-patterns.json), cleanup, apogee-session-start
+│   │   └── core/  # security-scan (+ config/sensitive-patterns.json), cleanup, apogee-session-start,
+│   │              #   plan-approved (mode question after a plan, br record)
 │   ├── agents/    # scout (Haiku), worker (Sonnet), reviewer (Opus) to delegate to; rules-auditor,
 │   │              #   test-runner, fact-checker, researcher called by skills
 │   ├── skills/    # update-docs, review-work, second-opinion, public-docs, readme, symfony-cli-workflow,
@@ -68,7 +69,8 @@ that every `${CLAUDE_PLUGIN_ROOT}` path in `hooks.json` still resolves.
 
 Every hook no-ops unless its trigger is present in the project:
 
-- **`.beads/`** → `br-capture-gate`, `br-prime`.
+- **`.beads/`** → `br-prime`.
+- **`docs/apogee/` or `.beads/`** → `plan-approved`.
 - **git-flow config** (`gitflow.branch.*`) → `enforce-git-flow-skill`, `unfinished-branch-nudge`.
 - **any `mcp__` tool call, `WebFetch`, `WebSearch`, or an `agy` command via Bash** →
   `security-scan.sh` (the one unconditional hook).

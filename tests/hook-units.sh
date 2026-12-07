@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Unit checks for small hooks and scripts without a --test mode of their own:
-# check-message.sh under /bin/bash (3.2 on macOS), br-capture-gate's approval check,
+# check-message.sh under /bin/bash (3.2 on macOS), plan-approved's directive,
 # and br-prime's removal of the upstream "stage .beads" line.
 set -euo pipefail
 
@@ -23,8 +23,9 @@ else
   pass "check-message rejects a subject without a type"
 fi
 
-# br-capture-gate: rejection words in free text must not count as a rejection.
-if python3 - "${PLUGIN}/hooks/br/br-capture-gate.py" <<'EOF'
+# plan-approved: rejection words in free text must not count as a rejection.
+PLAN_HOOK="${PLUGIN}/hooks/core/plan-approved.py"
+if python3 - "$PLAN_HOOK" <<'EOF'
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
 gate = importlib.util.module_from_spec(spec)
@@ -39,15 +40,43 @@ bad = [c for c, want in cases if gate._plan_approved(c) != want]
 sys.exit(1 if bad else 0)
 EOF
 then
-  pass "br-capture-gate reads only status fields"
+  pass "plan-approved reads only status fields"
 else
-  fail "br-capture-gate approval cases"
+  fail "plan-approved approval cases"
 fi
+
+# plan-approved: the mode question in any Apogee project, br commands only with .beads/.
+# Under /tmp, not $TMPDIR: the "plain" case needs a cwd with no Apogee project above it.
+PLAN_SANDBOX="$(mktemp -d /tmp/apogee-plan.XXXXXX)"
+trap 'rm -rf "$PLAN_SANDBOX"' EXIT
+mkdir -p "$PLAN_SANDBOX/apogee/docs/apogee" "$PLAN_SANDBOX/beads/.beads" "$PLAN_SANDBOX/plain"
+plan_out() {
+  python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1], "tool_response": {"plan": "x"}}))' "$1" \
+    | python3 "$PLAN_HOOK"
+}
+out="$(plan_out "$PLAN_SANDBOX/apogee")"
+if printf '%s' "$out" | grep -q 'AskUserQuestion' && ! printf '%s' "$out" | grep -q 'br create'; then
+  pass "plan-approved asks the mode question in an Apogee project without br"
+else
+  fail "plan-approved output in an Apogee project without br"
+fi
+out="$(plan_out "$PLAN_SANDBOX/beads")"
+if printf '%s' "$out" | grep -q 'AskUserQuestion' && printf '%s' "$out" | grep -q 'br create'; then
+  pass "plan-approved records in br and asks in a beads project"
+else
+  fail "plan-approved output in a beads project"
+fi
+if [ -z "$(plan_out "$PLAN_SANDBOX/plain")" ]; then
+  pass "plan-approved is silent outside an Apogee project"
+else
+  fail "plan-approved spoke outside an Apogee project"
+fi
+rm -rf "$PLAN_SANDBOX"
 
 # br-prime: the upstream guide's "stage .beads" line must not reach the agent.
 if command -v br >/dev/null 2>&1; then
   SANDBOX="$(mktemp -d)"
-  trap 'rm -rf "$SANDBOX"' EXIT
+  trap 'rm -rf "$SANDBOX" "$PLAN_SANDBOX"' EXIT
   mkdir -p "$SANDBOX/.beads"
   out="$(printf '{"cwd":"%s"}' "$SANDBOX" | bash "${PLUGIN}/hooks/br/br-prime.sh")"
   if printf '%s' "$out" | grep -qiE 'stage.*\.beads'; then
