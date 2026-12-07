@@ -30,8 +30,8 @@ Product, brand and third-party names, kept as written in every locale.
 
 One row per concept. A source column for each language the front ends are written in; one column
 per target locale. A cell left empty means "not decided": the translator proposes a form and
-lists it in the report. Forbidden holds only what the owner ruled out or a variant the catalogs
-show must go; it starts empty. A word that is both an internal part name and visible to users
+lists it in the report. Forbidden holds only what the owner ruled out; it starts
+empty. A word that is both an internal part name and visible to users
 goes to Open questions until the owner decides which it is.
 
 | Concept | en | <second source> | de | ... | Forbidden | Note |

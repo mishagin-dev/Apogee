@@ -106,7 +106,7 @@ What it does:
 `/apogee:texts` writes interface text, translations and store listings itself. Marketing pages
 (landing, pricing, feature) it hands to `copywriting` and then `copy-editing` from
 [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (MIT) when they
-are installed. Install the two skills alone, not the plugin, which brings all 53 skills of the set
+are installed. Install the two skills alone, not the plugin, which brings the whole set
 into every session's skill list:
 
 ```bash

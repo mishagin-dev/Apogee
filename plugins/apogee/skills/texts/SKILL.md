@@ -22,8 +22,9 @@ references (how to write interface text, the catalog formats, how to translate).
   names that are never translated, internal names that never reach a user.
 
 They are product documentation, tracked in git, read by people too (designers, translators). Read
-both before every mode except `setup`. Neither exists: run `setup` first; for a one-line change,
-go on with this skill's rules and say in the report that the project has no guide.
+both before every mode except `setup` and `glossary` (whose output is the glossary). No guide:
+run `setup` first; for a one-line change, go on with this skill's rules and say in the report
+that the project has no guide.
 
 ## Pick the mode
 
@@ -78,8 +79,9 @@ guide's catalog table; without a guide, find the catalogs as `setup` step 1 does
    form a locale uses, with one key as an example.
 3. **Ask the owner** what the catalogs cannot settle, through `AskUserQuestion` (up to four
    questions per call, several calls if needed, the most used terms first):
-   - a term a locale writes in several ways: the variants as options, each with its count and
-     one key; the most used one first;
+   - a term a locale writes in several ways: the variants as options (at most four, the tool's
+     limit; the rest go to Open questions), each with its count and one key; the most used one
+     first;
    - internal names (code names, protocols, component names) found in the code or the catalogs:
      list them in the tracked glossary, or keep them where the project already keeps them; a
      public repository would publish them;
@@ -94,7 +96,7 @@ guide's catalog table; without a guide, find the catalogs as `setup` step 1 does
    file, and `check` reads them from where the project keeps them. A refresh keeps every row and
    decision already in the file and only adds terms, locales and new disagreements.
 5. For many locales, in lead mode, step 2 splits into one `apogee:worker` per locale group: the
-   brief names the term list from step 1, the catalogs and this section; you merge the results
+   brief is in "In lead mode" below; you merge the results
    and ask step 3 yourself, since workers cannot ask. The glossary is tracked: a unit of work
    through `/apogee:start` unless `setup` already opened one.
 
@@ -153,6 +155,10 @@ Workers have no Skill tool, so a brief names the files to read instead:
   verifying the unit, read its string diff together with the view diff.
 - **A translation unit**: the brief template in [translation.md](references/translation.md)
   section 6.
+- **A glossary unit** (`glossary` step 2 for a group of locales): the term list from step 1, the
+  catalog paths of those locales, `${CLAUDE_PLUGIN_ROOT}/skills/texts/references/formats.md`, and
+  the task: for each term, the keys whose source string holds it and every distinct form each
+  locale uses there, with a count and one key per form. The worker reports; it writes no file.
 - `pages` and `store` stay with the lead: they may need `copywriting`, which a worker cannot call.
 
 ## Report
