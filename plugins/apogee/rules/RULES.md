@@ -93,6 +93,7 @@ This section is for the main session; a subagent follows its own brief and skips
 | Code meaning (definitions, callers, renames, inspections) | The IDE, when one is connected: "IDE" below |
 | Code review | inside `/apogee:finish`; `/apogee:review-work` on request |
 | Second opinion | `/apogee:second-opinion` (`agy`) |
+| Text a user sees: UI strings, translations, glossary, store listings, pages | `/apogee:texts`: "Texts" below |
 | Plan, delegate to tiered agents, verify | `/apogee:lead <task>` (automatic on Fable) |
 | Agent context / human docs | `/apogee:update-docs` / `/apogee:public-docs` |
 | Continue a task in a fresh session | `/apogee:handoff`, then `/clear` |
@@ -120,6 +121,15 @@ project open in the IDE. An empty answer is an indexing gap, not "none": fall ba
 tools and say so once. Agents outside the Apogee set (Explore, Plan) get none of these rules: a
 brief that asks them about code meaning names the server and the tools. In the main session, any
 other IDE tool, or a gap to diagnose, goes through `apogee:ide-tools` first.
+
+## Texts
+
+Text a user sees goes through `apogee:texts`, loaded with the Skill tool without being asked,
+before the first string is written: a string catalog, text in a view, an accessible label, a
+notification, an error the interface shows, a store listing, a marketing page. This holds when the
+text is a by-product of a feature or a fix, not only when the task is about wording. Not for logs,
+developer-facing errors, code comments or documentation. A subagent cannot load skills: in lead
+mode the brief names the files the skill lists under "In lead mode".
 
 ## Shell output
 
