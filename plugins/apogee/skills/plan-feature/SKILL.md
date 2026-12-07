@@ -41,13 +41,14 @@ Before exiting plan mode, invoke `/apogee:second-opinion` on the draft. You are 
 Write the plan as steps, each with its file list and its test command: a lead, if chosen, splits
 the work by file sets, and a list it does not have to guess keeps parallel units apart.
 
-After the plan is approved, without `--lead`, ask through `AskUserQuestion`, one question with
-four options: as usual, lead with subagents, lead as a team (`--team`), lead through a workflow
+**The first call after approval is the mode question** (in a beads project, after recording the
+epic and its steps with the plan-approval hook's commands). One `AskUserQuestion`, four options:
+as usual, lead with subagents, lead as a team (`--team`), lead through a workflow
 (`--workflow`). Recommend lead with subagents on a Fable session (RULES.md Delegation), as usual
-on any other. The user has just seen the plan, so the choice is informed; `--lead` already made
-it, so it skips the question. In a beads project, record the epic and its steps with the
-plan-approval hook's commands first, whatever the choice; the question, not the hook's "hand off
-to run-plan without asking", decides what runs next. Then:
+on any other. Whether to ask is not your call: a one-step plan, a research plan, or a plan with
+nothing to split yet is asked too, and starting work without the answer is a defect. Only three
+cases skip it: `--lead` (or the user said how in this conversation), an unattended session (take
+as usual and note it in the report), and `/apogee:init`. Then:
 - **Lead (by flag or answer):** run `/apogee:lead plan` (plus `--team` or `--workflow`). Its
   `/apogee:start` links the recorded epic (`epic: <id>`). The lead takes this plan, opens the
   branch when the session is on `develop`, and ends by pointing at `/apogee:finish`.

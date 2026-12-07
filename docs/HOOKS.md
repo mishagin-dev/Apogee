@@ -47,7 +47,7 @@ unattended loop has no such backstop, which is exactly the test ADR 0005 uses fo
 
 | Event | Script | What it injects | Self-gate |
 |---|---|---|---|
-| `PostToolUse` / `ExitPlanMode` | `br/br-capture-gate.py` | Record the approved plan in `br` (epic + steps); in git-flow repos, hand execution to `/apogee:run-plan`. Silent when `tool_response` says the plan was not accepted | `.beads/` |
+| `PostToolUse` / `ExitPlanMode` | `core/plan-approved.py` | Make the next call the question of how to carry the plan out (as usual, lead, `--team`, `--workflow`), skipped only after `--lead`, unattended, or in `/apogee:init`; with `.beads/`, record the plan in `br` first, and "as usual" in a git-flow repo is `/apogee:run-plan`. Silent when `tool_response` says the plan was not accepted | `docs/apogee/` or `.beads/` |
 | `UserPromptSubmit` | `git/unfinished-branch-nudge.py` | Reminder (≤3/session) that a `feature/`/`bugfix/` branch is still open — or already merged into develop and just needs `/apogee:finish` to delete it | git-flow config + an open branch |
 | `SessionStart` | `core/apogee-session-start.py --rules N` (N = 0, 1, 2) | Injects `rules/SOUL.md` + `rules/RULES.md` (every source: startup, resume, clear, compact, fork; ADR 0009), cut at headings into parts of at most 9000 characters, one per command: Claude Code keeps only 10,000 characters of one hook's output in context and shows a 2 KB preview of the rest. The self-test fails when the rules need more parts than hooks.json runs | `docs/apogee/` (here or in an ancestor) |
 | `SessionStart` | `core/apogee-session-start.py` | Re-asserts the AI-tooling exclude list (`config/exclude-list.txt`) in `.git/info/exclude` for the repo root and each first-level submodule, silently; then, on `startup`/`clear`, a directive to load the context with `/apogee:prime` (skipped for `/apogee:init`; lead, plan-feature and run-plan run it themselves), a one-line `/apogee:cleanup` reminder when linked worktrees are prunable, idle with every commit pushed or merged, or five or more (no `du`, no `status`, a 2 s budget), and the waiting handoff (`docs/apogee/handoffs/<date-time>-<name>.md`) when it is the only fresh one and was written in this checkout, with a warning when the branch or HEAD has moved since; the file is then moved to `<stem>.picked-up.md`, so one session picks it up. Otherwise (several, another checkout, older than a week) they are listed for the user to pick; picked-up files are deleted a week after pickup. | `docs/apogee/` (here or in an ancestor) for the excludes; `docs/apogee/` (here or in an ancestor) for the directive; `docs/apogee/` at the repo root for the reminder |
@@ -62,9 +62,9 @@ first, use the tools only where the shell has no equivalent — is a line in `ru
 
 ## Triggers (summary)
 
-- **`.beads/`** → `br-capture-gate`, `br-prime`.
+- **`.beads/`** → `br-prime`; `plan-approved` adds the `br` record.
 - **git-flow config** → `enforce-git-flow-skill`, `unfinished-branch-nudge`.
-- **`docs/apogee/`** → the rules injection, the handoff pickup.
+- **`docs/apogee/`** (or `.beads/`) → the rules injection, the handoff pickup, `plan-approved`.
 - **`mcp__` tool call, `WebFetch`, `WebSearch`, `agy` via Bash** → `security-scan.sh`.
 
 A project is **Apogee-managed** when it has `docs/apogee/`; the tracker hooks also need `.beads/`.
