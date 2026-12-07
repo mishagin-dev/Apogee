@@ -93,6 +93,8 @@ This section is for the main session; a subagent follows its own brief and skips
 | Code meaning (definitions, callers, renames, inspections) | The IDE, when one is connected: "IDE" below |
 | Code review | inside `/apogee:finish`; `/apogee:review-work` on request |
 | Second opinion | `/apogee:second-opinion` (`agy`) |
+| Text a user sees: UI strings, translations, glossary, store listings, pages | `/apogee:texts`: "Texts and UI" below |
+| Screens, components, styles; building from a Pencil design | `/apogee:ui`: "Texts and UI" below |
 | Plan, delegate to tiered agents, verify | `/apogee:lead <task>` (automatic on Fable) |
 | Agent context / human docs | `/apogee:update-docs` / `/apogee:public-docs` |
 | Continue a task in a fresh session | `/apogee:handoff`, then `/clear` |
@@ -120,6 +122,20 @@ project open in the IDE. An empty answer is an indexing gap, not "none": fall ba
 tools and say so once. Agents outside the Apogee set (Explore, Plan) get none of these rules: a
 brief that asks them about code meaning names the server and the tools. In the main session, any
 other IDE tool, or a gap to diagnose, goes through `apogee:ide-tools` first.
+
+## Texts and UI
+
+Text a user sees goes through `apogee:texts`, loaded with the Skill tool without being asked,
+before the first string is written: a string catalog, text in a view, an accessible label, a
+notification, an error the interface shows, a store listing, a marketing page. This holds when the
+text is a by-product of a feature or a fix, not only when the task is about wording. Not for logs,
+developer-facing errors, code comments or documentation. A subagent cannot load skills: in lead
+mode the brief names the files the skill lists under "In lead mode".
+
+A change to a screen, a component or its styles goes through `apogee:ui` the same way, before the
+first line of view code: with a Pencil frame it is `build`, without one the project's design map
+and the skill's list of what agents add on their own. The design is the authority; the agent
+builds what is drawn and does not choose an aesthetic.
 
 ## Shell output
 
@@ -153,7 +169,8 @@ Every command is a reviewable action. Keep each one obvious about what it touche
   their own commands, not chained after reads. Delete by named path, never by wildcard, glob or
   `find -delete`.
 - **A denied action stays denied.** Don't retry it in another form or chain other commands onto
-  it. Tell the user what was blocked and why it was needed; they run it or approve it.
+  it. Tell the user what was blocked and why it was needed; they run it or approve it. A call
+  the user interrupted counts as denied: ask before running it again.
 - **A pending decision holds the steps it decides.** Once you have asked the user, or reported a
   refusal they have to settle, take no step that removes one of the options (merge, finish, push,
   delete, rewrite) until they answer; work that keeps every option open may go on. Ask through
