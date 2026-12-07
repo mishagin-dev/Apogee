@@ -93,7 +93,8 @@ This section is for the main session; a subagent follows its own brief and skips
 | Code meaning (definitions, callers, renames, inspections) | The IDE, when one is connected: "IDE" below |
 | Code review | inside `/apogee:finish`; `/apogee:review-work` on request |
 | Second opinion | `/apogee:second-opinion` (`agy`) |
-| Text a user sees: UI strings, translations, glossary, store listings, pages | `/apogee:texts`: "Texts" below |
+| Text a user sees: UI strings, translations, glossary, store listings, pages | `/apogee:texts`: "Texts and UI" below |
+| Screens, components, styles; building from a Pencil design | `/apogee:ui`: "Texts and UI" below |
 | Plan, delegate to tiered agents, verify | `/apogee:lead <task>` (automatic on Fable) |
 | Agent context / human docs | `/apogee:update-docs` / `/apogee:public-docs` |
 | Continue a task in a fresh session | `/apogee:handoff`, then `/clear` |
@@ -122,7 +123,7 @@ tools and say so once. Agents outside the Apogee set (Explore, Plan) get none of
 brief that asks them about code meaning names the server and the tools. In the main session, any
 other IDE tool, or a gap to diagnose, goes through `apogee:ide-tools` first.
 
-## Texts
+## Texts and UI
 
 Text a user sees goes through `apogee:texts`, loaded with the Skill tool without being asked,
 before the first string is written: a string catalog, text in a view, an accessible label, a
@@ -130,6 +131,11 @@ notification, an error the interface shows, a store listing, a marketing page. T
 text is a by-product of a feature or a fix, not only when the task is about wording. Not for logs,
 developer-facing errors, code comments or documentation. A subagent cannot load skills: in lead
 mode the brief names the files the skill lists under "In lead mode".
+
+A change to a screen, a component or its styles goes through `apogee:ui` the same way, before the
+first line of view code: with a Pencil frame it is `build`, without one the project's design map
+and the skill's list of what agents add on their own. The design is the authority; the agent
+builds what is drawn and does not choose an aesthetic.
 
 ## Shell output
 

@@ -38,7 +38,7 @@ Apogee/
 │   │              #   test-runner, fact-checker, researcher called by skills
 │   ├── skills/    # update-docs, review-work, second-opinion, public-docs, readme, symfony-cli-workflow,
 │   │              #   ide-tools, ai-clean-room, research, cleanup, lead, handoff, unattended, texts,
-│   │              #   br, git-commit, git-flow
+│   │              #   ui, br, git-commit, git-flow
 │   │              #   + the entry points init, prime, plan-feature, start, finish, release, run-plan → /apogee:<name>
 │   │              #   (skills, not commands/: Claude Code merged the two formats; user-only ones set
 │   │              #   disable-model-invocation)
