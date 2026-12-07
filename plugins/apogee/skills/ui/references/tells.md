@@ -26,7 +26,7 @@ Adapted from the rules of [felipebasurto/unslop-ui](https://github.com/felipebas
 | Extra-heavy weights (800-900) for ordinary headings | Move to the weight the design uses |
 | Motion nobody asked for: entrance fades, hover scale, count-up numbers | Remove; keep motion the design or the platform defines |
 | Charts that name their own type, legends where a direct label fits, gridlines on every axis | Remove the scaffolding |
-| A greeting or hype line ("Welcome back! 👋", "Supercharge your...") | Report to `apogee:texts`: copy is its job |
+| A greeting or hype line ("Welcome back! 👋", "Supercharge your...") | List in the report for `apogee:texts`: copy is its job |
 
 ## Web
 
@@ -36,7 +36,7 @@ Adapted from the rules of [felipebasurto/unslop-ui](https://github.com/felipebas
 | Arbitrary values (`mt-[13px]`, `text-[15px]`) off the scale | Replace with the scale step; keep one the frame holds as a literal |
 | `transition-all`, `hover:scale-*`, `animate-pulse` on static content | Remove |
 | An arrow glyph appended to every link | Remove |
-| Generic link text ("Click here", "Learn more" with no object) | Report to `apogee:texts` |
+| Generic link text ("Click here", "Learn more" with no object) | List in the report for `apogee:texts` |
 | A component library's default look (default card, default radius) where the design differs | Restyle to the frame |
 
 ## Native: SwiftUI and Compose

@@ -31,7 +31,7 @@ A project that already compares screens with design exports (screenshot tests ag
 fill what they do not cover.
 
 1. **The design side**: `reference.png` from the snapshot, plus the resolved values
-   (`Get(frameId, {depth: 10, resolveVariables: true, resolveInstances: true})`).
+   (`Print(Get(frameId, {depth: 10, resolveVariables: true, resolveInstances: true}))`).
 2. **The app side**, at the frame's size, light and dark if the frame has both:
    - web: Playwright at the frame's width; next to the screenshot, read numbers rather than
      pixels: `getBoundingClientRect()` for size and position, `getComputedStyle()` for colour,

@@ -42,8 +42,9 @@ Without a mode, infer it from the task. Read a reference when its mode starts, n
 
 Only the main session calls the Pencil server: the app shows one document at a time to all
 callers, and `execute` runs writes as well as reads. Read-only here: [pencil.md](references/pencil.md)
-lists the calls allowed and the ones never made. Before the first call, `read_skill()` and the
-guide it names for code (`guide/code.md`, plus `guide/tailwind.md` on a Tailwind project): what
+lists the calls allowed and the ones never made. Before the first call, `read_skill()`, the files
+it marks as required (`pen-schema.md`, `execute.md`) and its guide for code (`guide/code.md`, plus
+`guide/tailwind.md` on a Tailwind project): what
 the live server says wins over this skill's reference where the two differ on tool names or
 calls. Its guide covers component extraction; this skill adds the rest.
 
@@ -72,13 +73,14 @@ calls. Its guide covers component extraction; this skill adds the rest.
 ## build
 
 1. **Snapshot the frame** ([pencil.md](references/pencil.md) "Snapshot"): confirm the document
-   with `get_app_state`, then write the frame's tree and the variables to
-   `.scratch/ui-<frame>/frame.json` and take a screenshot of the frame. Later steps and workers
-   read the snapshot, not the canvas.
+   with `get_app_state`, then write to `.scratch/ui-<frame>/` the frame's tree and the variables
+   (`frame.json`, or one file per section), its picture (`reference.png`) and the design notes
+   (`notes.md`). Later steps and workers read the snapshot, not the canvas.
 2. **Plan before code.** List each node of the frame with the code it becomes: an existing
    component (search the code first), a new one, or plain layout; and each value with its token
    from the map. A value with no token, a component that is not in the code, a state the frame and
-   the policy do not cover, and visible copy that differs from the glossary are questions for the
+   the policy do not cover, a design note that is unclear, and visible copy that differs from the
+   glossary are questions for the
    owner through `AskUserQuestion`, asked together before writing code. Never Plan Mode for this:
    leaving it runs the plan-approval hook.
 3. **Build** in the project's framework and components. Values come from tokens only: no colour,
@@ -115,7 +117,7 @@ itself goes into the report; a comment on the canvas (`comments`) only after the
 Workers have no Skill tool and do not call the Pencil server. The lead takes the snapshot (build
 step 1), asks the step 2 questions, and names in each UI unit's brief:
 
-- `.scratch/ui-<frame>/` (the frame tree, variables and screenshot) and the plan from step 2;
+- `.scratch/ui-<frame>/` (`frame.json`, `reference.png`, `notes.md`) and the plan from step 2;
 - the map, by absolute path in the main checkout;
 - `${CLAUDE_PLUGIN_ROOT}/skills/ui/references/tells.md` and `verify.md` (tier 1);
 - the `apogee:texts` files its "In lead mode" lists, when the unit writes text.

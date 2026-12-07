@@ -1,6 +1,6 @@
 # Reading a design through the Pencil MCP server
 
-Names as of 2026-12 (pen.dev desktop 2.x). The server renames tools between versions; what
+Names as of 2026-12. The server renames tools between versions; what
 `read_skill()` and the tool list of this session say wins over this file.
 
 ## Rules
@@ -19,7 +19,7 @@ Names as of 2026-12 (pen.dev desktop 2.x). The server renames tools between vers
   trusting an earlier read, and snapshot once per build.
 - **Comments are not in the file.** They live on pen.dev and post under the owner's name with an
   `[AI]` prefix: `comments` `list` is fine to read; `create` and `reply` only when the owner
-  agreed.
+  agreed; never `resolve` or `reopen`.
 
 ## Calls
 
@@ -34,7 +34,7 @@ All inside `execute({uri, description, input})`; results come back through `Prin
 | A frame's tree with variable references | `Print(Get(frameId, {depth: 10}))` |
 | The same with instances expanded | `Print(Get(frameId, {depth: 10, resolveInstances: true}))` |
 | One component in full | `Print(Get(componentId, {depth: 5}))` |
-| Resolved values (what the screen shows) | `Get(frameId, {depth: 10, resolveVariables: true})` |
+| Resolved values (what the screen shows) | `Print(Get(frameId, {depth: 10, resolveVariables: true}))` |
 | Sizes and clipping | `Get(frameId, (n, c) => Print(n.name, c.bounds.width, c.bounds.height, c.problems ?? ""), {resolveInstances: true})` |
 | What the owner selected | `for (const {id} of Selection()) Print(Get(id, {depth: 2}))` |
 | A picture to look at | `TakeScreenshot([frameId])`: returned inline, costly in tokens; the smallest node that answers the question |

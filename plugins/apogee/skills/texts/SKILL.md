@@ -107,7 +107,9 @@ guide's catalog table; without a guide, find the catalogs as `setup` step 1 does
 2. **Read the view code with the string**: what the control is, what state the user is in, how
    much room there is, what fills its placeholders. A string judged without its screen is
    guessed. For a whole catalog, find the call sites of all keys in one search, not key by key.
-3. **`write`**: write in the front end's source language (the guide says which). Give each new key
+3. **`write`**: write in the front end's source language (the guide says which). Copy a design
+   frame draws is the source text: keep it, and take a difference from the glossary to the
+   owner instead of rewriting it. Give each new key
    a translator comment where the format has one. An icon-only control gets an accessible name;
    one found without a name in code the task does not cover goes into the report.
 4. **`edit`**, and the self-check at the end of `write`: the procedure in
