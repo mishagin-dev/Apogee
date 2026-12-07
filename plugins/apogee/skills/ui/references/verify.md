@@ -1,8 +1,9 @@
 # Verifying a screen against its frame
 
 Two tiers. Tier 1 is fast and runs at the end of every `build`, as part of the unit's own
-checks. Tier 2 starts the app and runs on request or among the finish's tests of the change
-(RULES.md "Test your own work": slow checks run once per branch).
+checks. Tier 2 starts the app and runs on request, and in the finish's tests of the change
+(`apogee:review-work` step 1, for each screen in the map the branch changed; RULES.md "Test
+your own work": slow checks run once per branch).
 
 ## Tier 1: structure, tokens, previews
 

@@ -101,8 +101,9 @@ calls. Its guide covers component extraction; this skill adds the rest.
 ## verify
 
 [verify.md](references/verify.md): tier 1 (structure, tokens, previews) is fast and runs at the
-end of every `build`; tier 2 (the running app against the frame's screenshot) runs on request or
-among the finish's tests of the change. The report is the deviation table there.
+end of every `build`; tier 2 (the running app against the frame's screenshot) runs on request,
+and in the finish: `apogee:review-work` step 1 runs it for each screen in the map the branch
+changed. The report is the deviation table there.
 
 ## audit
 

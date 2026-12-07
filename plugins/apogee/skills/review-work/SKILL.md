@@ -93,6 +93,12 @@ the way ran fast checks only (RULES.md "Test your own work").
   otherwise state "fails, origin unverified". Failures that also fail on the base are reported
   separately and not fixed here.
 - **No tests cover the changed code** → a TESTS finding; continue.
+- **Screens against their design.** When the project has a design map
+  (`docs/apogee/design/design-system.md`, in the main checkout) and the branch changed a screen
+  its Screens table names, run tier 2 of `apogee:ui verify` for each such frame, here in the main
+  session: the Pencil server is not a subagent's. High and medium deviations are findings. Pencil
+  closed, the frame's file not open, or the app unable to reach the screen: name the frame and
+  the reason, and carry on; a skipped comparison is reported, not a failure.
 
 ---
 
