@@ -30,7 +30,16 @@ empty cell is a gap.
 |---|---|---|---|---|---|
 | <$accent> | <light / dark> | <--accent> | <Color.accent> | <AppTheme.colors.accent> | |
 
-Gaps: <tokens with no variable, variables with no token, and what was decided>.
+Gaps: <variables with no token, and what was decided>.
+
+Code-only tokens (no variable in the design; `build` maps the frame's literal values onto them):
+
+| Token | Value | Front end |
+|---|---|---|
+| <--space-4> | <16px> | <web> |
+
+Layout: <frames use auto layout / are positioned absolutely: spacing comes from positions>.
+Design notes: <where designers write behaviour: comments, text beside the frames>.
 
 ## Components
 

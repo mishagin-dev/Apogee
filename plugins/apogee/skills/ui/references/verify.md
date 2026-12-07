@@ -13,7 +13,8 @@ checks. Tier 2 starts the app and runs on request or among the finish's tests of
 2. **Tokens.** In the diff of view and style files, search for visual literals: colours (hex,
    `rgb(`, `Color(red:`, `Color(0x`), spacing and padding, corner radii, font sizes, shadows. Each
    one must match a literal in the frame (not a variable); otherwise replace it with the mapped
-   token. Not literals for this check: layout weights (`weight(1f)`, `flex: 1`), vector path
+   token, or with the code-only token of the same value the map lists. Not literals for this
+   check: layout weights (`weight(1f)`, `flex: 1`), vector path
    coordinates, `0` and hairline `1`, minimum touch targets (44 pt, 48 dp), animation durations
    the platform defines. Then the reverse: framework defaults the map does not name
    (`bg-indigo-500`, `.secondary`, `colorScheme.tertiary`) count as literals.
@@ -24,6 +25,10 @@ checks. Tier 2 starts the app and runs on request or among the finish's tests of
    say so; don't add the tool.
 
 ## Tier 2: the running app
+
+A project that already compares screens with design exports (screenshot tests against a
+`previews/` directory, a token-parity test) runs those: they are tier 2, and the steps below only
+fill what they do not cover.
 
 1. **The design side**: `reference.png` from the snapshot, plus the resolved values
    (`Get(frameId, {depth: 10, resolveVariables: true, resolveInstances: true})`).

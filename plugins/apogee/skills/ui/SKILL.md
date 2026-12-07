@@ -56,7 +56,10 @@ calls. Its guide covers component extraction; this skill adds the rest.
 2. **Read the design system** through `execute`: `GetVariables()` with themes, the reusable
    components, the pages and their top-level frames ([pencil.md](references/pencil.md)).
 3. **Map** each variable to the token of each front end with the same meaning; mark the ones
-   with no token and the tokens with no variable.
+   with no token. Tokens with no variable (spacing scales, durations, hover shades are often
+   code-only) get their own list in the map: `build` uses them for the frame's literal values.
+   Read the frame's layout mode too: an absolutely positioned design gives spacing as positions,
+   not `gap` or `padding`.
 4. **Ask the owner** through `AskUserQuestion` (up to four questions per call, the most used
    first) what the files cannot settle: a mismatch between a variable and its token (which side is
    right), the default for each state the frames do not draw (pressed, hover, focus, disabled,
@@ -81,8 +84,10 @@ calls. Its guide covers component extraction; this skill adds the rest.
 3. **Build** in the project's framework and components. Values come from tokens only: no colour,
    spacing, radius, font size or shadow literal, and no framework default that bypasses the map
    (`bg-indigo-500`, `.foregroundStyle(.secondary)`, `MaterialTheme.colorScheme.tertiary`) unless
-   the map names it. A literal is allowed only where the frame itself holds a literal, not a
-   variable; note each one. Nothing beyond the frame: [tells.md](references/tells.md) lists what
+   the map names it. A literal value in the frame whose value a code token has takes that token:
+   designs often carry no spacing variables and place elements by position, while the code has a
+   spacing scale. A literal is kept only where the frame holds a literal and no token matches it;
+   note each one. Nothing beyond the frame: [tells.md](references/tells.md) lists what
    agents add on their own.
 4. **States** the frame does not draw follow the map's state policy; a new domain state the policy
    does not cover was asked in step 2.

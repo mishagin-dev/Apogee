@@ -51,13 +51,23 @@ variable and is a literal for this skill's purposes.
 For `build`, once per frame, into `.scratch/ui-<frame>/` (`<frame>` as a slug):
 
 1. `get_app_state` → the `uri` of the document the map names.
-2. `frame.json`: `Get(frameId, {depth: 10, resolveInstances: true})`, `GetVariables()`, and the
-   component definitions the frame uses (`Get(componentId, {depth: 5})` for each `ref` target),
-   printed and saved with the Write tool.
-3. `reference.png`: `Export([frameId], "png", "<absolute path of .scratch/ui-<frame>>")`, then
-   rename `<frameId>.png` to `reference.png`.
-4. `comments` `list` with the frame's `nodeId`: open threads are design notes; copy them into
-   `notes.md` next to the snapshot.
+2. **Size first**: count the nodes (`let k = 0; Get(frameId, () => { k++ }, {resolveInstances:
+   true}); Print(k)`) and list the direct children with their `y` and height, names only. A
+   landing page can hold thousands of nodes; a dump of that size is not read. Over about 300
+   nodes, snapshot per section: the frame's section frames when it has them; a flat frame
+   (common after an import from another tool: "Group 52", "Rectangle 240648156") by vertical
+   bands, one per section of the code (header, hero, each block), each band the children whose
+   `y` falls in it.
+3. `frame.json` (or one file per section): `Get(id, {depth: 10, resolveInstances: true})` of the
+   frame or of each child in the band, `GetVariables()`, and the component definitions used
+   (`Get(componentId, {depth: 5})` for each `ref` target), printed and saved with the Write tool.
+4. `reference.png`: `Export([frameId], "png", "<absolute path of .scratch/ui-<frame>>")`, then
+   rename `<frameId>.png` to `reference.png`. A project that keeps its own exports of the frames
+   (a `previews/` directory) uses those.
+5. **Design notes**, into `notes.md` next to the snapshot: open `comments` threads on the frame
+   (`list` with its `nodeId`), and text nodes placed on the page outside any screen frame near
+   it (designers write behaviour there: "on scroll the text fades from #D0D3D9 to #252525").
+   Notes are requirements; one that is unclear is a question for the owner.
 
 Delete the directory by name when the unit is finished.
 
