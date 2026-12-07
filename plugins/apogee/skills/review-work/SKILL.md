@@ -93,6 +93,12 @@ the way ran fast checks only (RULES.md "Test your own work").
   otherwise state "fails, origin unverified". Failures that also fail on the base are reported
   separately and not fixed here.
 - **No tests cover the changed code** → a TESTS finding; continue.
+- **Screens against their design.** When the project has a design map
+  (`docs/apogee/design/design-system.md`, in the main checkout) and the branch changed a screen
+  its Screens table names, run tier 2 of `apogee:ui verify` for each such frame, here in the main
+  session: the Pencil server is not a subagent's. High and medium deviations are findings. Pencil
+  closed, the frame's file not open, or the app unable to reach the screen: name the frame and
+  the reason, and carry on; a skipped comparison is reported, not a failure.
 
 ---
 
@@ -157,7 +163,8 @@ for; otherwise it goes to the report for the user to decide.
 ## Step 4: Tests of the change (after)
 
 Only when step 3 changed code. Re-run the step 1 tests, plus tests for whatever the fixes touched,
-through `apogee:test-runner` again; a slow suite only when a fix touched the area it covers.
+through `apogee:test-runner` again; a slow suite only when a fix touched the area it covers, and
+the design comparison again only for a frame whose screen a fix touched.
 
 - Green → done.
 - Red → repair and re-run, at most **two rounds**. Still red after the second → STOP: leave the
@@ -180,7 +187,8 @@ Tests of the change: before N passed / M failed → after N passed (or: no tests
 | 2 | rules | Rejected | SIMPLICITY | src/y.ts:10 | Intentional extension point (ADR 3) | — |
 ```
 
-Pre-existing failures and findings, deferred low findings and a large-fix warning (fixes over
+Pre-existing failures and findings, design comparisons skipped (frame and reason), deferred low
+findings and a large-fix warning (fixes over
 ~100 lines: "a second review may be worth it") go below the table. No findings at all → one line.
 
 The loop ends on the last commit it made; `/apogee:finish` uses that commit to know the review

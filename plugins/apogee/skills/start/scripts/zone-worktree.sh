@@ -5,8 +5,12 @@
 # cloned). Parallel sessions then each own a HEAD and an index instead of sharing one.
 #
 # Usage:
-#   zone-worktree.sh open <type>/<slug> <path>... [--read <path>...]   # from the main checkout
+#   zone-worktree.sh open <type>/<slug> <path>... [--read <path>...] [+ <type>/<slug> ...]
+#                                                                       # from the main checkout
 #   zone-worktree.sh close                                              # inside the zone worktree
+#
+# Several zones, separated by a lone `+`, open one after another in one call: they all write to
+# the main checkout's .git, so parallel calls would race for its locks.
 #
 # A <path> is a first-level submodule, or a directory holding several (`platform` = every
 # submodule under platform/).
@@ -192,8 +196,27 @@ $notes"
   echo "next, from $root: git flow $type finish $slug"
 }
 
+# open_zones <spec> [+ <spec>]...: each zone in turn; stops at the first that fails, after
+# printing the paths of those already opened.
+open_zones() {
+  local spec=() a prev=+
+  # A usage error is refused before any zone opens.
+  for a in "$@" +; do
+    [ "$a" = "+" ] && [ "$prev" = "+" ] && die "empty zone: a '+' at the start, the end or twice"
+    prev=$a
+  done
+  for a in "$@" +; do
+    if [ "$a" = "+" ]; then
+      open_zone "${spec[@]}"
+      spec=()
+    else
+      spec+=("$a")
+    fi
+  done
+}
+
 case "${1:-}" in
-  open) shift; open_zone "$@" ;;
+  open) shift; open_zones "$@" ;;
   close) close_zone ;;
-  *) die "usage: zone-worktree.sh open <type>/<slug> <path>... [--read <path>...] | close" ;;
+  *) die "usage: zone-worktree.sh open <type>/<slug> <path>... [--read <path>...] [+ ...] | close" ;;
 esac

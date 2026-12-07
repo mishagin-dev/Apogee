@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.4.1] - 2026-12-07
+
+### Added
+- `zone-worktree.sh open` takes several zones separated by a lone `+` and opens them one after
+  another in one call; a misplaced `+` is refused before any zone opens.
+
+### Changed
+- `apogee:lead` keeps the foreground free: it dispatches and ends its turn, runs long commands
+  (builds, slow tests, zone opens, the finish and its push) in the background, and runs one git
+  job at a time on the main checkout. Units of one task share a branch; separate branches in a
+  superproject open as zones in one call and close one at a time through `/apogee:finish`.
+
+### Fixed
+- `apogee:review-work` runs tier 2 of `apogee:ui verify` (the running app against the frame) for
+  each changed screen the design map names, as 5.4.0 announced; a comparison that cannot run is
+  reported, not failed.
+
 ## [5.4.0] - 2026-12-07
 
 ### Added
