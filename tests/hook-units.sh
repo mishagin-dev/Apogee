@@ -46,9 +46,14 @@ else
 fi
 
 # plan-approved: the mode question in any Apogee project, br commands only with .beads/.
-PLAN_SANDBOX="$(mktemp -d)"
+# Under /tmp, not $TMPDIR: the "plain" case needs a cwd with no Apogee project above it.
+PLAN_SANDBOX="$(mktemp -d /tmp/apogee-plan.XXXXXX)"
+trap 'rm -rf "$PLAN_SANDBOX"' EXIT
 mkdir -p "$PLAN_SANDBOX/apogee/docs/apogee" "$PLAN_SANDBOX/beads/.beads" "$PLAN_SANDBOX/plain"
-plan_out() { printf '{"cwd":"%s","tool_response":{"plan":"x"}}' "$1" | python3 "$PLAN_HOOK"; }
+plan_out() {
+  python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1], "tool_response": {"plan": "x"}}))' "$1" \
+    | python3 "$PLAN_HOOK"
+}
 out="$(plan_out "$PLAN_SANDBOX/apogee")"
 if printf '%s' "$out" | grep -q 'AskUserQuestion' && ! printf '%s' "$out" | grep -q 'br create'; then
   pass "plan-approved asks the mode question in an Apogee project without br"

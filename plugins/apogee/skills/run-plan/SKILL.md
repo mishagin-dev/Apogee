@@ -36,13 +36,12 @@ Anything else in `$ARGUMENTS` is free-form context for you to factor into which 
 
 This is the autonomous counterpart to the normal work loop (`/apogee:prime` → `/apogee:start` → work, tracked in
 `br` → `/apogee:finish`) — it *is* that
-loop, run end-to-end by the agent instead of pausing between each stage. It's also the intended
-continuation of a Plan Mode approval in a git-flow project: `plugins/apogee/hooks/br/br-capture-
-gate.py` (fires on `ExitPlanMode`) has the agent record the approved plan in `br` as an epic plus
-child steps (it injects the exact commands), then hands off here instead of telling the agent to open the branch and implement by hand — approving
-the plan already is the go-ahead to execute it, so this command should be the default next action,
-not a separately-requested one. It only exists to eliminate confirmation friction on beads+git-flow
-projects where a plan has already been approved and recorded as epics + steps. It does **not**
+loop, run end-to-end by the agent instead of pausing between each stage. After a Plan Mode
+approval in a beads + git-flow project, `plugins/apogee/hooks/core/plan-approved.py` has the agent
+record the plan in `br` as an epic plus child steps and then ask how to carry it out; this command
+is what the "as usual" answer starts. Once started it needs no further confirmation: it exists to
+remove the per-step friction on projects where a plan has been approved and recorded as epics +
+steps. It does **not**
 relax any of this repo's hard technical guardrails: a merge conflict, an unexpected dirty file, a
 failing test, or a release/hotfix branch
 still stop the loop exactly as they would in interactive use. Softening only applies to the

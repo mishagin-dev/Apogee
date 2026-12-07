@@ -64,7 +64,7 @@ first, use the tools only where the shell has no equivalent — is a line in `ru
 
 - **`.beads/`** → `br-prime`; `plan-approved` adds the `br` record.
 - **git-flow config** → `enforce-git-flow-skill`, `unfinished-branch-nudge`.
-- **`docs/apogee/`** (or `.beads/`) → the rules injection, the handoff pickup, `plan-approved`.
+- **`docs/apogee/`** → the rules injection, the handoff pickup, `plan-approved` (which also fires with `.beads/` alone).
 - **`mcp__` tool call, `WebFetch`, `WebSearch`, `agy` via Bash** → `security-scan.sh`.
 
 A project is **Apogee-managed** when it has `docs/apogee/`; the tracker hooks also need `.beads/`.

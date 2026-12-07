@@ -27,7 +27,8 @@ QUESTION = (
 )
 
 BR_RECORD = (
-    "This is a beads project: before the question, RECORD the plan in br: an epic "
+    "This is a beads project: unless the plan was /apogee:init's, before the question RECORD the "
+    "plan in br: an epic "
     "(`br create \"<feature>\" -t epic --slug <id> --json`) and one child step per task "
     "(`br create \"<step>\" -t task --parent <epicId> -l <repo> [--deps blocks:<id>] --json`), "
     "then `br dep cycles` (must be empty). The answer decides what runs next: as usual in a "
