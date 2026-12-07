@@ -114,5 +114,9 @@ rc=0; out=$(cd "$ROOT" && /bin/bash "$ZONE" open feature/three a + feature/four 
 check "a failing zone stops the call after the ones before it" \
   '[ "$rc" -ne 0 ] && [ "$out" = "$ROOT/worktrees/three" ] && [ ! -e "$ROOT/worktrees/four" ]'
 refused "an empty zone between separators is refused" "$ROOT" open feature/five a + + feature/six b
+refused "a trailing + is refused" "$ROOT" open feature/seven a +
+refused "a leading + is refused" "$ROOT" open + feature/eight a
+check "  before any zone opens" \
+  '[ ! -e "$ROOT/worktrees/five" ] && [ ! -e "$ROOT/worktrees/seven" ] && ! git -C "$ROOT" rev-parse --verify -q refs/heads/feature/five >/dev/null'
 
 [ "$fails" -eq 0 ]

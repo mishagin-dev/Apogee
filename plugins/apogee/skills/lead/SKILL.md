@@ -24,9 +24,10 @@ for as long as the task lasts.
   Each result arrives as a notification and starts a short turn: verify, commit, dispatch the next.
 - **Agents run in the background**, as they do by default; never pass `run_in_background: false`
   to a worker, scout or test-runner, and never wait for one in the foreground.
-- **A command that may run past half a minute** (a build, a slow test, opening zones,
-  `git flow … finish` with its push, a zone close) runs with `run_in_background`; its
-  notification carries the work on. Reads, diffs and commits stay in the foreground: they are
+- **A command that may run past half a minute** (a build, a slow test, opening zones, and in
+  `/apogee:finish` the zone close, the git-flow finish and the push) runs with
+  `run_in_background`; its notification carries the work on. A wait with no notification of its
+  own (a CI run) goes through Monitor. Reads, diffs and commits stay in the foreground: they are
   short.
 - **One git job at a time on the main checkout.** Opens, finishes, merges and pushes all write
   to the same `.git`; parallel ones race for its locks, and two finishes into `develop` race
@@ -60,7 +61,8 @@ The units of one task share one branch and one tree. Only units that are separat
 branch each (RULES.md "Decompose"), and each branch costs its own review and merge. In a
 superproject those branches are zone worktrees: open them all in one background call
 (`zone-worktree.sh open <type>/<a> <path>... + <type>/<b> <path>...`, `/apogee:start` "zone
-worktree"), and close them one at a time as each is verified.
+worktree"), and close each with `/apogee:finish` run inside it, one at a time, as each is
+verified.
 
 ## 2. Scout
 

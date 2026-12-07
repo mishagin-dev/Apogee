@@ -95,9 +95,10 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/zone-worktree.sh" open <type>/<
 Run from the main checkout, which stays on `develop` (pre-flight 2 does not apply to it). It
 prints the worktree path, `<root>/worktrees/<slug>`; it refuses a submodule without git-flow or
 not initialised. Several zones open in one call, separated by a lone `+`
-(`open feature/a a + feature/b b --read a`), one after another: they all write to the main
-checkout's `.git`, so parallel calls would race for its locks. Then publish the branch in the superproject worktree and in each `in`
-submodule (`git -C <path> push -u origin <type>/<slug>`).
+(`open feature/a a + feature/b b --read a`), one after another and one path each: they all
+write to the main checkout's `.git`, so parallel calls would race for its locks. Then, for each
+zone, publish the branch in the superproject worktree and in each `in` submodule
+(`git -C <path> push -u origin <type>/<slug>`).
 
 From here on, work only inside that worktree: absolute paths for Read/Edit/Write, `cd` or
 `git -C` into it for commands. Pin a submodule in the superproject branch as you go

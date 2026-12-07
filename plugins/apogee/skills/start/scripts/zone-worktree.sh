@@ -199,10 +199,14 @@ $notes"
 # open_zones <spec> [+ <spec>]...: each zone in turn; stops at the first that fails, after
 # printing the paths of those already opened.
 open_zones() {
-  local spec=() a
+  local spec=() a prev=+
+  # A usage error is refused before any zone opens.
+  for a in "$@" +; do
+    [ "$a" = "+" ] && [ "$prev" = "+" ] && die "empty zone: a '+' at the start, the end or twice"
+    prev=$a
+  done
   for a in "$@" +; do
     if [ "$a" = "+" ]; then
-      [ "${#spec[@]}" -gt 0 ] || die "empty zone between '+' separators"
       open_zone "${spec[@]}"
       spec=()
     else
