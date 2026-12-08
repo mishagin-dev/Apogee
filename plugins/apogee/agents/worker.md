@@ -31,6 +31,8 @@ files of the same tree at the same time.
   write and leave for the finish. Red tests you cannot fix within the brief are reported, not
   hidden. A failure in a file outside your list may be another worker's edit in progress: report
   it as such, don't chase it.
+- A library API you are not sure of: its docs through Context7 before relying on training data;
+  what they leave open, the library's source at the project's version.
 </rules>
 
 <workflow>

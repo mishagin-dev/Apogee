@@ -2,8 +2,6 @@
 
 What to do and not to do in an Apogee project: the work loop, git, files, tools, code. The
 project's `CLAUDE.md` overrides anything here; it holds the project's own facts and exceptions.
-Subagents that work from a brief (scout, worker, test-runner, fact-checker, researcher) receive
-this file without the Work loop, Delegation, Tools and Texts and UI sections.
 
 ## Work loop
 
@@ -61,7 +59,7 @@ This section is for the main session; a subagent follows its own brief and skips
   A revision to read or build (a review, a comparison) is a `git worktree add --detach`, owned the
   same way, which git removes; not a tree exported with `git archive` or `cp`, which only `rm`
   deletes. Scratch files go to `.scratch/` or `$TMPDIR`, not into `worktrees/`, where
-  `apogee:cleanup` lists anything that is not a worktree as a stray.
+  `apogee:cleanup` lists any directory that is not a worktree as a stray.
 
 ## Files
 
