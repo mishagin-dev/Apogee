@@ -81,6 +81,9 @@ SUBAGENT_PREAMBLE = (
     "session: report to it, not to the user, and leave commits to it. The project's own CLAUDE.md "
     "overrides these rules wherever the two disagree."
 )
+# RULES.md sections a subagent never acts on: it works inside a brief and leaves the work loop,
+# delegation and skill routing to the main session.
+MAIN_ONLY_SECTIONS = ("Work loop", "Delegation", "Tools", "Texts and UI")
 EXCLUDE_COMMENT = "# Apogee: AI tooling is local-only by decision (see exclude-list.txt in the plugin)"
 # Live worktrees at which the cleanup reminder fires even when none is merged yet.
 LIVE_WORKTREE_THRESHOLD = 5
@@ -387,15 +390,20 @@ def handoff_context(cwd: str) -> str:
     ])
 
 
-def load_rules(files: tuple[str, ...] = RULES_FILES, preamble: str = RULES_PREAMBLE) -> str:
-    """The rule files from the plugin, preamble first; '' if none can be read."""
+def load_rules(files: tuple[str, ...] = RULES_FILES, preamble: str = RULES_PREAMBLE,
+               skip: tuple[str, ...] = ()) -> str:
+    """The rule files from the plugin, preamble first, without the `## ` sections named in `skip`;
+    '' if none can be read."""
     parts = []
     for name in files:
         try:
             with open(os.path.join(RULES_DIR, name), encoding="utf-8") as f:
-                parts.append(f.read().strip())
+                text = f.read().strip()
         except OSError:
             continue
+        pieces = text.split("\n## ")
+        kept = [pieces[0]] + [p for p in pieces[1:] if p.split("\n", 1)[0].strip() not in skip]
+        parts.append("\n## ".join(kept))
     return (preamble + "\n\n" + "\n\n".join(parts)) if parts else ""
 
 
@@ -419,9 +427,10 @@ def split_parts(text: str, limit: int = RULES_PART_CHARS) -> list[str]:
     return out
 
 
-def rule_parts(files: tuple[str, ...] = RULES_FILES, preamble: str = RULES_PREAMBLE) -> list[str]:
+def rule_parts(files: tuple[str, ...] = RULES_FILES, preamble: str = RULES_PREAMBLE,
+               skip: tuple[str, ...] = ()) -> list[str]:
     """The rules as parts that each fit one hook's output, labelled `part i of n`."""
-    rules = load_rules(files, preamble)
+    rules = load_rules(files, preamble, skip)
     if not rules:
         return []
     budget = RULES_PART_CHARS - 200  # room for the label
@@ -439,7 +448,7 @@ def rules_main(index: int, subagent: bool) -> None:
     cwd = data.get("cwd") or os.getcwd()
     if not os.path.isdir(cwd) or not has_apogee_docs(cwd):
         return
-    parts = rule_parts(("RULES.md",), SUBAGENT_PREAMBLE) if subagent else rule_parts()
+    parts = rule_parts(("RULES.md",), SUBAGENT_PREAMBLE, MAIN_ONLY_SECTIONS) if subagent else rule_parts()
     if index >= len(parts):
         return
     print(json.dumps({
@@ -541,10 +550,16 @@ def _run_self_test() -> None:
     rules = load_rules()
     check("rules load (SOUL + RULES)", all(h in rules for h in ("how to be", "the rules")), True)
     check("rules carry the override preamble", rules.startswith(RULES_PREAMBLE), True)
-    sub_rules = load_rules(("RULES.md",), SUBAGENT_PREAMBLE)
+    sub_rules = load_rules(("RULES.md",), SUBAGENT_PREAMBLE, MAIN_ONLY_SECTIONS)
     check("subagent rules: RULES.md only, own preamble",
           (sub_rules.startswith(SUBAGENT_PREAMBLE), "the rules" in sub_rules, "how to be" in sub_rules),
           (True, True, False))
+    headings = [ln[3:].strip() for ln in load_rules(("RULES.md",)).splitlines() if ln.startswith("## ")]
+    check("main-only sections exist in RULES.md", all(h in headings for h in MAIN_ONLY_SECTIONS), True)
+    check("subagent rules: main-only sections left out, the rest kept",
+          ([h for h in MAIN_ONLY_SECTIONS if f"\n## {h}\n" in sub_rules],
+           all(f"\n## {h}\n" in sub_rules for h in headings if h not in MAIN_ONLY_SECTIONS)),
+          ([], True))
 
     def run_rules(cwd, index, subagent):
         """rules_main on a fake payload; its stdout, parsed or None."""
@@ -569,9 +584,10 @@ def _run_self_test() -> None:
               SUBAGENT_PREAMBLE in payload.get("additionalContext", ""), True)
         check("part past the last -> silent", run_rules(tmp, 99, False), None)
 
-    for event, files, preamble in (("SessionStart", RULES_FILES, RULES_PREAMBLE),
-                                   ("SubagentStart", ("RULES.md",), SUBAGENT_PREAMBLE)):
-        parts = rule_parts(files, preamble)
+    for event, files, preamble, skip in (
+            ("SessionStart", RULES_FILES, RULES_PREAMBLE, ()),
+            ("SubagentStart", ("RULES.md",), SUBAGENT_PREAMBLE, MAIN_ONLY_SECTIONS)):
+        parts = rule_parts(files, preamble, skip)
         check(f"{event}: every part under the hook limit",
               all(len(p) <= RULES_PART_CHARS for p in parts), True)
         indices = hook_part_indices(event)
@@ -579,7 +595,7 @@ def _run_self_test() -> None:
               (indices == list(range(len(indices))), len(indices) >= len(parts)), (True, True))
         joined = "\n".join(parts)
         check(f"{event}: no rule text lost",
-              all(line in joined for line in load_rules(files, preamble).splitlines() if line.strip()),
+              all(line in joined for line in load_rules(files, preamble, skip).splitlines() if line.strip()),
               True)
     sample = "# T\n\n" + "\n\n".join(f"## S{i}\n\n" + ("word " * 300) for i in range(6))
     cut = split_parts(sample, 4000)

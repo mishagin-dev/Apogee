@@ -105,7 +105,7 @@ inside a unit is done.
 - **Any other model: solo.** The session writes the code and sends only searches to `scout`.
 - **`/apogee:lead`** forces the lead protocol on any model.
 
-A `SubagentStart` hook gives the agents `RULES.md`. `update-docs` runs as a forked Sonnet agent.
+A `SubagentStart` hook gives the agents `RULES.md`, less the main-session sections. `update-docs` runs as a forked Sonnet agent.
 
 **Session handoff.** A task can move to a fresh session instead of a compacted one.
 - `/apogee:handoff [name]` writes `docs/apogee/handoffs/<YYYY-MM-DD-HHMM>-<name>.md`: goal,
