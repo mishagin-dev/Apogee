@@ -2,6 +2,8 @@
 
 What to do and not to do in an Apogee project: the work loop, git, files, tools, code. The
 project's `CLAUDE.md` overrides anything here; it holds the project's own facts and exceptions.
+Subagents that work from a brief (scout, worker, test-runner, fact-checker, researcher) receive
+this file without the Work loop, Delegation, Tools and Texts and UI sections.
 
 ## Work loop
 
@@ -190,8 +192,8 @@ Every command is a reviewable action. Keep each one obvious about what it touche
   by a short script that reads the file and writes the result: write the script to `.scratch/`
   with the Write tool, run `python3 <script> <input> <output>`, and delete the script when done.
   The blob never passes through the command line or the context.
-- **Hand files over as files.** To give the user a file, write it to disk and name its path, not
-  encoded inline in a message or a command.
+- **Hand files over as files.** To give the user a file, write it to disk and name its path; do not
+  encode it inline in a message or a command.
 
 ## Security-sensitive work
 

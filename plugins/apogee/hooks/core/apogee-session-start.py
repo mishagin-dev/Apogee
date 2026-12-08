@@ -81,9 +81,13 @@ SUBAGENT_PREAMBLE = (
     "session: report to it, not to the user, and leave commits to it. The project's own CLAUDE.md "
     "overrides these rules wherever the two disagree."
 )
-# RULES.md sections a subagent never acts on: it works inside a brief and leaves the work loop,
-# delegation and skill routing to the main session.
+# RULES.md sections the agents in SLIM_AGENTS never act on: they work inside a brief, without the
+# Agent and Skill tools, and leave the work loop, delegation and skill routing to the main session.
+# The rules-auditor and the reviewer judge against every rule, and general-purpose can delegate,
+# so they get all of RULES.md.
 MAIN_ONLY_SECTIONS = ("Work loop", "Delegation", "Tools", "Texts and UI")
+SLIM_AGENTS = {"apogee:scout", "apogee:worker", "apogee:test-runner", "apogee:fact-checker",
+               "apogee:researcher"}
 EXCLUDE_COMMENT = "# Apogee: AI tooling is local-only by decision (see exclude-list.txt in the plugin)"
 # Live worktrees at which the cleanup reminder fires even when none is merged yet.
 LIVE_WORKTREE_THRESHOLD = 5
@@ -448,7 +452,11 @@ def rules_main(index: int, subagent: bool) -> None:
     cwd = data.get("cwd") or os.getcwd()
     if not os.path.isdir(cwd) or not has_apogee_docs(cwd):
         return
-    parts = rule_parts(("RULES.md",), SUBAGENT_PREAMBLE, MAIN_ONLY_SECTIONS) if subagent else rule_parts()
+    if subagent:
+        skip = MAIN_ONLY_SECTIONS if data.get("agent_type") in SLIM_AGENTS else ()
+        parts = rule_parts(("RULES.md",), SUBAGENT_PREAMBLE, skip)
+    else:
+        parts = rule_parts()
     if index >= len(parts):
         return
     print(json.dumps({
@@ -561,13 +569,13 @@ def _run_self_test() -> None:
            all(f"\n## {h}\n" in sub_rules for h in headings if h not in MAIN_ONLY_SECTIONS)),
           ([], True))
 
-    def run_rules(cwd, index, subagent):
+    def run_rules(cwd, index, subagent, agent_type="apogee:worker"):
         """rules_main on a fake payload; its stdout, parsed or None."""
         import contextlib
         import io
         out = io.StringIO()
         saved = sys.stdin
-        sys.stdin = io.StringIO(json.dumps({"cwd": cwd, "agent_type": "apogee:worker"}))
+        sys.stdin = io.StringIO(json.dumps({"cwd": cwd, "agent_type": agent_type}))
         try:
             with contextlib.redirect_stdout(out):
                 rules_main(index, subagent)
@@ -584,9 +592,20 @@ def _run_self_test() -> None:
               SUBAGENT_PREAMBLE in payload.get("additionalContext", ""), True)
         check("part past the last -> silent", run_rules(tmp, 99, False), None)
 
+        def all_parts(agent_type):
+            return "\n".join((run_rules(tmp, i, True, agent_type) or {}).get(
+                "hookSpecificOutput", {}).get("additionalContext", "") for i in range(5))
+        check("subagent hook: a worker gets no main-only section, the rules-auditor and "
+              "general-purpose get them",
+              ("\n## Work loop\n" in all_parts("apogee:worker"),
+               "\n## Work loop\n" in all_parts("apogee:rules-auditor"),
+               "\n## Delegation\n" in all_parts("general-purpose")),
+              (False, True, True))
+
+    # The full RULES.md is the largest subagent payload; hooks.json must carry all of its parts.
     for event, files, preamble, skip in (
             ("SessionStart", RULES_FILES, RULES_PREAMBLE, ()),
-            ("SubagentStart", ("RULES.md",), SUBAGENT_PREAMBLE, MAIN_ONLY_SECTIONS)):
+            ("SubagentStart", ("RULES.md",), SUBAGENT_PREAMBLE, ())):
         parts = rule_parts(files, preamble, skip)
         check(f"{event}: every part under the hook limit",
               all(len(p) <= RULES_PART_CHARS for p in parts), True)
