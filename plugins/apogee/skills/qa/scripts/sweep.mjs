@@ -14,12 +14,16 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PLAYWRIGHT_PACKAGES = ['playwright', '@playwright/test', 'playwright-core'];
-const DESTRUCTIVE_WORDS = ['logout', 'signout', 'sign-out', 'delete', 'remove', 'destroy'];
+const DESTRUCTIVE_WORDS = [
+  'logout', 'log-out', 'log_out', 'logoff', 'signout', 'sign-out', 'sign_out', 'signoff',
+  'delete', 'remove', 'destroy',
+];
 const DEV_SERVER_PATHS = ['/__vite', '/@vite', '/_next/webpack-hmr', '/sockjs-node', '/__webpack_hmr', 'hot-update'];
 const DEFAULT_NOT_FOUND_MARKERS = ['404', 'Not Found', 'Page not found'];
 const PLACEHOLDER_WORDS = ['undefined', 'NaN', 'TODO'];
@@ -102,8 +106,9 @@ function parseArgs(argv) {
 }
 
 /**
- * Canonical form for the visited set: http(s) only, no fragment, sorted query, no trailing slash
- * except for the root. Null when the input is not an http(s) URL.
+ * Canonical form for the visited set, and the address that is requested: http(s) only, no
+ * fragment, sorted query. The path is kept as written: `/docs` and `/docs/` can answer
+ * differently. Null when the input is not an http(s) URL.
  * @param {string} input
  * @param {string} [base]
  * @returns {string | null}
@@ -119,7 +124,6 @@ function normalizeUrl(input, base) {
   url.hash = '';
   url.searchParams.sort();
   if ([...url.searchParams].length === 0) url.search = '';
-  if (url.pathname !== '/' && url.pathname.endsWith('/')) url.pathname = url.pathname.replace(/\/+$/, '') || '/';
   return url.href;
 }
 
@@ -220,7 +224,11 @@ function consoleSignature(text) {
  */
 function findNotFoundMarker(text, markers) {
   const lower = text.toLowerCase();
-  return markers.find((marker) => lower.includes(marker.toLowerCase())) ?? null;
+  return markers.find((marker) => {
+    // A numeric marker must stand alone: "404" is not in "Order #14045".
+    if (/^\d+$/.test(marker)) return new RegExp(`(?<!\\d)${marker}(?!\\d)`).test(text);
+    return lower.includes(marker.toLowerCase());
+  }) ?? null;
 }
 
 /**
@@ -290,6 +298,15 @@ function navigationErrorText(err) {
   const message = err instanceof Error ? err.message : String(err);
   if (err instanceof Error && err.name === 'TimeoutError') return 'timeout';
   return message.match(/net::\w+/)?.[0] ?? message.split('\n')[0];
+}
+
+/**
+ * @param {unknown} err a Playwright navigation error
+ * @returns {boolean} true when the navigation ended because the response is a download
+ */
+function isDownloadAbort(err) {
+  const message = err instanceof Error ? err.message : String(err);
+  return /net::ERR_ABORTED|Download is starting/.test(message);
 }
 
 /**
@@ -488,8 +505,24 @@ function collectDom() {
 
 /**
  * @typedef {{findings: Finding[], pages: number, outcomes: Map<string, Outcome>,
- *            linksByPage: Map<string, string[]>, loaded: string[], pending: string[]}} CrawlState
+ *            linksByPage: Map<string, string[]>, loaded: string[]}} CrawlState
  */
+
+/**
+ * A plain GET outside any page, for addresses that are not navigated to.
+ * @param {any} context
+ * @param {string} url
+ * @param {number} timeout
+ * @returns {Promise<Outcome>}
+ */
+async function probeUrl(context, url, timeout) {
+  try {
+    const res = await context.request.get(url, { timeout, failOnStatusCode: false });
+    return { status: res.status(), error: null };
+  } catch (err) {
+    return { status: null, error: navigationErrorText(err) };
+  }
+}
 
 /**
  * Loads one page, records its findings into `state` and returns the links to follow.
@@ -524,6 +557,12 @@ async function visitPage(context, url, opts, origins, state) {
       response = await page.goto(url, { timeout: opts.timeout, waitUntil: 'load' });
     } catch (err) {
       const error = navigationErrorText(err);
+      if (isDownloadAbort(err)) {
+        // A link to a file answers without becoming a page: its status decides, not the abort,
+        // and the dead-link pass reports it when that status is an error.
+        state.outcomes.set(url, await probeUrl(context, url, opts.timeout));
+        return [];
+      }
       state.outcomes.set(url, { status: null, error });
       add(requestFailedFinding(url, { url, method: 'GET', errorText: error, resourceType: 'document' }, opts.ignore));
       return [];
@@ -573,25 +612,13 @@ async function crawl(context, opts, origins, state) {
       queue.push(link);
     }
   }
-  state.pending = queue;
   if (queue.length > 0) warn(`max pages (${opts.maxPages}) reached: ${queue.length} links left unvisited`);
 
-  const probed = new Map();
-  const probe = async (link) => {
-    if (!probed.has(link)) {
-      try {
-        const res = await context.request.get(link, { timeout: opts.timeout, failOnStatusCode: false });
-        probed.set(link, { status: res.status(), error: null });
-      } catch (err) {
-        probed.set(link, { status: null, error: navigationErrorText(err) });
-      }
-    }
-    return probed.get(link);
-  };
   for (const [page, links] of state.linksByPage) {
     for (const link of links) {
       if (matchesIgnore(link, opts.ignore)) continue;
-      const outcome = state.outcomes.get(link) ?? await probe(link);
+      if (!state.outcomes.has(link)) state.outcomes.set(link, await probeUrl(context, link, opts.timeout));
+      const outcome = state.outcomes.get(link);
       if (isDeadOutcome(outcome)) state.findings.push(deadLinkFinding(page, link, outcome));
     }
   }
@@ -639,6 +666,10 @@ async function runSweep(opts) {
     process.stderr.write(guard.stderr);
     return 2;
   }
+  if (opts.state !== null && !existsSync(opts.state)) {
+    warn(`error: --state file not found: ${opts.state}`);
+    return 2;
+  }
   const base = opts.start[0];
   const playwright = findPlaywright(requireSources(opts.project), warn);
   if (playwright === null) {
@@ -654,7 +685,8 @@ async function runSweep(opts) {
   }
 
   /** @type {CrawlState} */
-  const state = { findings: [], pages: 0, outcomes: new Map(), linksByPage: new Map(), loaded: [], pending: [] };
+  const state = { findings: [], pages: 0, outcomes: new Map(), linksByPage: new Map(), loaded: [] };
+  let stopped = null;
   try {
     const origins = new Set(opts.start.map((s) => new URL(s).origin));
     const context = await browser.newContext({
@@ -668,8 +700,14 @@ async function runSweep(opts) {
     await overflowPass(browser, opts, state);
   } catch (err) {
     warn(`error: sweep stopped early: ${err.stack ?? err}`);
+    stopped = String(err.message ?? err).split('\n')[0];
   } finally {
     await browser.close();
+  }
+  // A sweep that did not run to its end must not read as a clean one.
+  if (stopped !== null) {
+    printNotCovered(base, `sweep stopped early after ${state.pages} pages: ${stopped}`);
+    return 0;
   }
   const result = { status: 'ok', base, pages: state.pages, findings: dedupeFindings(state.findings) };
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
@@ -714,9 +752,10 @@ function runTests() {
     },
     'url: normalisation': () => {
       assert.equal(normalizeUrl('http://localhost:3000'), 'http://localhost:3000/');
-      assert.equal(normalizeUrl('http://localhost:3000/a/#top'), 'http://localhost:3000/a');
+      assert.equal(normalizeUrl('http://localhost:3000/a/#top'), 'http://localhost:3000/a/');
+      assert.equal(normalizeUrl('http://localhost:3000/a#top'), 'http://localhost:3000/a');
       assert.equal(normalizeUrl('http://localhost:3000/a?b=2&a=1'), 'http://localhost:3000/a?a=1&b=2');
-      assert.equal(normalizeUrl('/x/', 'http://localhost:3000/a/b'), 'http://localhost:3000/x');
+      assert.equal(normalizeUrl('/x/', 'http://localhost:3000/a/b'), 'http://localhost:3000/x/');
       assert.equal(normalizeUrl('http://localhost:3000/a?'), 'http://localhost:3000/a');
       assert.equal(normalizeUrl('mailto:a@b.c'), null);
       assert.equal(normalizeUrl('javascript:void(0)'), null);
@@ -729,10 +768,11 @@ function runTests() {
         '/a#x', 'http://localhost:3000/a/', 'http://localhost:3000/b?z=1&y=2', 'http://other.test/c',
         'http://localhost:4000/d', 'mailto:a@b.c', 'tel:123', 'javascript:void(0)', '/logout',
       ], 'http://localhost:3000/', origins);
-      assert.deepEqual(links, ['http://localhost:3000/a', 'http://localhost:3000/b?y=2&z=1']);
+      assert.deepEqual(links, ['http://localhost:3000/a', 'http://localhost:3000/a/', 'http://localhost:3000/b?y=2&z=1']);
     },
     'url: destructive paths': () => {
-      for (const p of ['/logout', '/Sign-Out', '/signout', '/users/1/delete', '/removed-items', '/api/destroy-all', '/a/LOGOUT/b']) {
+      for (const p of ['/logout', '/Sign-Out', '/signout', '/users/sign_out', '/log-out', '/logoff', '/users/1/delete',
+        '/removed-items', '/api/destroy-all', '/a/LOGOUT/b']) {
         assert.equal(isDestructivePath(p), true, p);
       }
       for (const p of ['/', '/products', '/blog/deletion', '/undelete', '/login', '/settings/logs']) {
@@ -787,6 +827,8 @@ function runTests() {
     'soft-404: markers': () => {
       assert.equal(findNotFoundMarker('Page Not Found - Site', DEFAULT_NOT_FOUND_MARKERS), 'Not Found');
       assert.equal(findNotFoundMarker('Error 404', DEFAULT_NOT_FOUND_MARKERS), '404');
+      assert.equal(findNotFoundMarker('Order #14045', DEFAULT_NOT_FOUND_MARKERS), null);
+      assert.equal(findNotFoundMarker('Invoice 40412', DEFAULT_NOT_FOUND_MARKERS), null);
       assert.equal(findNotFoundMarker('PAGE NOT FOUND', ['page not found']), 'page not found');
       assert.equal(findNotFoundMarker('Welcome', DEFAULT_NOT_FOUND_MARKERS), null);
       assert.equal(findNotFoundMarker('Oops', DEFAULT_NOT_FOUND_MARKERS), null);

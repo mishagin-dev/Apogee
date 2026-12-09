@@ -40,14 +40,17 @@ Read `config.md` before every mode except `setup`. No config: run `setup` first.
 Drivers, one per platform: [web.md](references/web.md), [cli.md](references/cli.md),
 [android.md](references/android.md) (phone and TV), [apple-sim.md](references/apple-sim.md) (iOS
 and tvOS), [macos.md](references/macos.md). Read a reference when its mode starts, not before.
-The three native drivers were written from documentation and say so in their first line: on a
-platform's first run, expect to correct the reference and tell the user what changed.
+The web driver and the three native drivers were written from documentation and have not been
+run against a browser or a device; each says so at its top. On a platform's first run, expect
+to correct the reference and tell the user what changed.
 
 ## Limits that hold in every mode
 
 - **Local only.** The app under test runs on this machine or a local emulator. The scripts
-  refuse a host that is not loopback, `*.localhost` or `*.test` unless the config lists it under
-  allowed hosts; never add a production or shared staging host there.
+  refuse to open, crawl or navigate to a host that is not loopback, `*.localhost` or `*.test`
+  unless the config lists it under allowed hosts; never add a production or shared staging host
+  there. A link clicked inside a page is not intercepted: the guard catches a mistake, it is not
+  a sandbox.
 - **Destructive actions only on local test data**: deleting an account, paying, mass changes.
 - **Nothing is installed.** A missing driver, package or permission is named with the command
   that would add it; adding it is the owner's decision. That platform is `NOT COVERED` in the
@@ -97,9 +100,12 @@ can still be explored.
 1. Make `runs/<YYYY-MM-DD-HHMM>/` with `artefacts/` and `findings/`.
 2. `apogee-qa pw close-all` (sessions a broken run left); remove stale copies under any run's
    `.state/`.
-3. `apogee-qa preflight <ready URL> <project root>`. `FOREIGN`: stop, the port serves another
-   checkout; tell the user which. `OURS`: use it. `FREE`: start the config's start command as a
-   background shell task, wait for the ready URL, and remember that this run started it.
+3. `apogee-qa preflight <ready URL> <project root>`. `OURS`: use it. `FREE`: start the config's
+   start command as a background shell task, wait for the ready URL, and remember that this run
+   started it. `FOREIGN`: the port is held by something outside this checkout (another checkout,
+   a container, another user's process; `unknown` when it cannot be told). Do not test it
+   unasked: tell the user the process and its directory, and ask through `AskUserQuestion`
+   whether it is this project's app (use it) or the run stops.
 4. Sign in as the config says and copy the seed state into the run's `.state/`, one file per
    session; never share one file between two sessions.
 5. At the end, whatever happened: close the sessions, stop the server only if this run started

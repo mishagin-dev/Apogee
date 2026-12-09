@@ -8,7 +8,9 @@
 # process listening on it and that process's working directory. Prints one line:
 #   FREE                    nothing listens on the port
 #   OURS <pid> <cwd>        the listener runs inside the project root (compared as real paths)
-#   FOREIGN <pid> <cwd>     any other listener; <cwd> is "unknown" when it could not be read
+#   FOREIGN <pid> <cwd>     any other listener; <cwd> is "unknown" when it could not be read,
+#                           and <pid> too when the port answers but lsof shows no listener
+#                           (another user's process, a container's forwarded port)
 # Exit 0 for all three, 2 for bad arguments, 127 when lsof is not installed.
 set -euo pipefail
 
@@ -46,12 +48,28 @@ real_dir() {
   (cd "$1" 2>/dev/null && pwd -P)
 }
 
+# True when something accepts a TCP connection on the loopback port.
+port_answers() {
+  local port=$1 host
+  for host in 127.0.0.1 ::1; do
+    if (exec 3<>"/dev/tcp/$host/$port") 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 classify() {
   local port=$1 root=$2 pids pid cwd real
   pids=$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null || true)
   pid=${pids%%$'\n'*}
   if [ -z "$pid" ]; then
-    echo FREE
+    # lsof lists only this user's processes: a port it calls free may still be taken.
+    if port_answers "$port"; then
+      echo "FOREIGN unknown unknown"
+    else
+      echo FREE
+    fi
     return
   fi
   cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 || true)

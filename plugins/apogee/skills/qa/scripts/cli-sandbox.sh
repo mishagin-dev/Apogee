@@ -31,10 +31,10 @@ real_dir() {
 }
 
 run_tests() {
-  local root scratch t fails=0
-  root=$(git rev-parse --show-toplevel)
-  mkdir -p "$root/.scratch"
-  t=$(mktemp -d "$root/.scratch/cli-sandbox-test.XXXXXX")
+  local scratch t fails=0
+  # Outside any work tree: the installed plugin is not in a repository, and the caller's
+  # directory may be anything.
+  t=$(mktemp -d "${TMPDIR:-/tmp}/apogee-qa-sandbox-test.XXXXXX")
   t=$(real_dir "$t")
   TEST_DIR=$t
   trap 'rm -rf "$TEST_DIR"' EXIT

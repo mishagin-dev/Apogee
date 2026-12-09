@@ -96,7 +96,10 @@ sandbox, never in a batch:
    fresh sandbox directory, or the app relaunched from a clean state on a device.
 3. `apogee-qa replay <run>/findings/F-<nn>.steps.jsonl --session replay-F<nn>` (or `--sandbox`,
    `--device`). It prints one line and exits with 0, 1 or 2:
-   `CONFIRMED`, `UNCONFIRMED: <what differed>`, `ERROR: <why it could not run>`.
+   `CONFIRMED`, `UNCONFIRMED: <what differed>`, `ERROR: <why it could not run>`. A step the
+   wrapper refused, and for every driver but `sandbox` a step before the last that exits
+   non-zero, is an `ERROR`: the oracle is only checked when the steps before it ran. A `sandbox`
+   step may fail on the way, since a failing program is what a CLI finding is about.
 4. Close the session.
 
 `UNCONFIRMED` findings stay in the report under their own heading with the evidence captured
@@ -129,7 +132,8 @@ Sweep findings are deterministic already and are not replayed.
 }
 ```
 
-`status` is `ok` or `not-covered` (then `reason` says why and `findings` is empty). `check` is
+`status` is `ok` or `not-covered` (then `reason` says why and `findings` is empty: no Playwright,
+no browser, or a crawl that stopped before its end). `check` is
 one of `console`, `pageerror`, `requestfailed`, `response`, `soft-404`, `dead-link`,
 `broken-image`, `overflow`, `placeholder`; `class` is from the table above (`error` for
 `console` and `pageerror`, `http` for `requestfailed` and `response`, `navigation` for

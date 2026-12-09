@@ -9,7 +9,9 @@ line, the last line an `expect` oracle checked against the last step. Prints one
   CONFIRMED                    exit 0   the oracle holds: the bug still shows
   UNCONFIRMED: <what differed> exit 1
   ERROR: <why>                 exit 2   nothing ran, or a step could not run to its end
-The whole file is validated before the first step runs. Steps run without a shell.
+The whole file is validated before the first step runs. Steps run without a shell. A step its
+wrapper refused, and for every driver but `sandbox` a step before the last that exits non-zero,
+is an ERROR: the oracle is only checked when the steps before it ran.
 """
 
 from __future__ import annotations
@@ -33,11 +35,25 @@ Values = Dict[str, Optional[str]]
 class Driver(NamedTuple):
     needs: Optional[str]
     prefix: Callable[[Values], List[str]]
+    # Stderr openings that mean the wrapper itself refused or failed: the step did not run.
+    own_errors: Tuple[str, ...] = ()
+    # False when a non-zero exit before the last step is part of the scenario (the program under
+    # test may fail on the way); True when it means the step could not act.
+    strict: bool = True
 
 
 DRIVERS: Dict[str, Driver] = {
-    "pw": Driver("session", lambda v: ["bash", f"{SCRIPTS}/pw.sh", "run", v["session"]]),
-    "sandbox": Driver("sandbox", lambda v: ["bash", f"{SCRIPTS}/cli-sandbox.sh", v["sandbox"], "--"]),
+    "pw": Driver(
+        "session",
+        lambda v: ["bash", f"{SCRIPTS}/pw.sh", "run", v["session"]],
+        own_errors=("pw.sh:", "usage: pw.sh", "REFUSED "),
+    ),
+    "sandbox": Driver(
+        "sandbox",
+        lambda v: ["bash", f"{SCRIPTS}/cli-sandbox.sh", v["sandbox"], "--"],
+        own_errors=("cli-sandbox:", "usage: cli-sandbox.sh"),
+        strict=False,
+    ),
     "adb": Driver("device", lambda v: ["adb", "-s", v["device"]]),
     "idb": Driver(None, lambda v: ["idb"]),
     "simctl": Driver(None, lambda v: ["xcrun", "simctl"]),
@@ -133,6 +149,15 @@ def run_step(n: int, argv: List[str], timeout: float) -> subprocess.CompletedPro
         raise ReplayError(f"step {n} could not start: {exc.strerror or exc}: {argv[0]}")
 
 
+def check_step_ran(n: int, driver: Driver, result: subprocess.CompletedProcess, last: bool) -> None:
+    """Raise when the step did not do what was recorded, so the oracle is never read off it."""
+    first_line = result.stderr.strip().split("\n")[0]
+    if driver.own_errors and result.stderr.startswith(driver.own_errors):
+        raise ReplayError(f"step {n} did not run: {first_line}")
+    if driver.strict and not last and result.returncode != 0:
+        raise ReplayError(f"step {n} failed with exit {result.returncode}: {first_line}")
+
+
 def check_oracle(expect: dict, result: subprocess.CompletedProcess) -> List[str]:
     differences = []
     if "exit" in expect and result.returncode != expect["exit"]:
@@ -150,8 +175,9 @@ def replay_text(
         steps, expect = parse_steps(text, drivers)
         argvs = [build_argv(step, values, drivers) for step in steps]
         result = None
-        for n, argv in enumerate(argvs, 1):
+        for n, (step, argv) in enumerate(zip(steps, argvs), 1):
             result = run_step(n, argv, timeout)
+            check_step_ran(n, drivers[step.driver], result, last=n == len(steps))
     except ReplayError as exc:
         return 2, f"ERROR: {' '.join(str(exc).split())}"
     differences = check_oracle(expect, result)
@@ -213,6 +239,9 @@ def run_self_test() -> int:
     }
     fakes = {name: Driver(None, lambda v, c=src: [sys.executable, "-c", c]) for name, src in code.items()}
     fakes["needs_device"] = Driver("device", lambda v: [sys.executable, "-c", code["echo"], v["device"]])
+    fakes["loose"] = Driver(None, lambda v: [sys.executable, "-c", code["code"]], strict=False)
+    refuse = "import sys; print('wrap: refused', file=sys.stderr); sys.exit(2)"
+    fakes["wrapper"] = Driver(None, lambda v: [sys.executable, "-c", refuse], own_errors=("wrap:",), strict=False)
     fakes["missing"] = Driver(None, lambda v: ["/nonexistent/apogee-qa-binary"])
     none: Values = {"session": None, "sandbox": None, "device": None}
 
@@ -261,7 +290,14 @@ def run_self_test() -> int:
     check("confirmed: all keys", run(lines(step("echo"), {"expect": {"exit": 0, "stdout": r"\[\]", "stderr": "boom"}})),
           (0, "CONFIRMED"))
     check("oracle checks the last step only",
-          run(lines(step("code", "3"), step("code", "0"), {"expect": {"exit": 0}})), (0, "CONFIRMED"))
+          run(lines(step("loose", "3"), step("code", "0"), {"expect": {"exit": 0}})), (0, "CONFIRMED"))
+    check("a strict driver's failing step stops the replay",
+          run(lines(step("code", "3"), step("code", "0"), {"expect": {"exit": 0}})),
+          (2, "ERROR: step 1 failed with exit 3:"))
+    check("a strict driver's last step may exit non-zero",
+          run(lines(step("code", "0"), step("code", "3"), {"expect": {"exit": 3}})), (0, "CONFIRMED"))
+    check("a wrapper's own error is never read as the oracle",
+          run(lines(step("wrapper"), {"expect": {"exit": 2}})), (2, "ERROR: step 1 did not run: wrap: refused"))
     check("unconfirmed: exit", run(lines(step("code", "0"), {"expect": {"exit": 2}})),
           (1, "UNCONFIRMED: exit 0, expected 2"))
     check("unconfirmed: stdout", run(lines(step("echo"), {"expect": {"stdout": "nope"}})),

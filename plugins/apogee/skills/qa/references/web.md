@@ -109,8 +109,9 @@ data: the config decides whether testers may run at the same time.
 ## Known failures
 
 - A stale ref (an error that names the ref): take a new `snapshot`, or use a locator.
-- `session <s> was not opened through apogee-qa pw open`: report `BLOCKED`; the lead opens
-  sessions.
+- `pw.sh: session <s> was not opened through apogee-qa pw open`: report `BLOCKED`; the lead
+  opens sessions.
+- `the command comes first, its options after it`: write `pw run <s> <command> <options>`.
 - `REFUSED <url>: ...`: the host is not local. Do not work around it.
 - The guard checks `goto` and `tab-new` only. Do not follow a link that leaves the app's host.
   If a page did leave it, `go-back` and record the link as not covered.

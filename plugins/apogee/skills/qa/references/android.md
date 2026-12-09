@@ -28,7 +28,9 @@ the failure and the working form in the run's driver notes.
 2. `adb -s {device} shell uiautomator dump /sdcard/qa-dump.xml`
 3. `adb -s {device} exec-out cat /sdcard/qa-dump.xml | apogee-qa tree android`
 
-- Rows are `n|role|label|id|x,y,w,h|flags`. Act on a row by its number, label or id.
+- Rows are `n|role|label|id|x,y,w,h|flags`. Act on a row by its number, label or id. Containers
+  without a label, an id or an action are left out; `apogee-qa tree android --all` prints every
+  node, for a control that is missing from the rows.
 - The dumper waits for the UI to go idle (up to 10 s) and prints `ERROR: could not get idle state.`
   on animated screens. It can also exit 0 without writing the file, which is why step 1 deletes
   the old one. On `ERROR:` from `apogee-qa tree`, repeat the three steps, up to three times; then

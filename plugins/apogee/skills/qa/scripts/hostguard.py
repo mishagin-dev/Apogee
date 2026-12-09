@@ -49,6 +49,10 @@ def refusal(url: str, allowed: list[str]) -> str | None:
     """Return the reason the URL is refused, or None when it is local."""
     if url == "about:blank":
         return None
+    # Browsers read a backslash as a slash and drop whitespace and control characters, so a URL
+    # holding one can name a different host to them than to urlsplit.
+    if any(ch == "\\" or ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
+        return "contains a backslash, whitespace or a control character"
     try:
         parts = urlsplit(url)
         host = parts.hostname
@@ -124,6 +128,12 @@ def run_self_test() -> int:
         ("http://localhost@evil.com/", []),
         ("http://evil.com#@localhost", []),
         ("http://localhost.evil.com/", []),
+        ("http://evil.com\\@localhost/", []),
+        ("http://evil.com\\.localhost/x", []),
+        ("http://localhost\\@evil.com/", []),
+        ("http://local host/", []),
+        ("http://localhost/\tx", []),
+        ("http://evil.com\n@localhost/", []),
         ("http://evil.test.com/", []),
         ("ftp://localhost/", []),
         ("file:///etc/passwd", []),

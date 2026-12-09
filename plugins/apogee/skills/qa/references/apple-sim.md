@@ -30,6 +30,8 @@ the failure and the working form in the run's driver notes.
 
 iOS: `idb ui describe-all --udid {device} | apogee-qa tree idb`. Rows are
 `n|role|label|id|x,y,w,h|flags`, in points. Accessibility reads work on simulators only.
+Containers without a label, an id or an action are left out; `apogee-qa tree idb --all` prints
+every node, for a control that is missing from the rows.
 
 tvOS: the tree read failed in several idb versions (`describe-all` reported "no active integrated
 display"; facebook/idb issue 981). Until a run shows it works, try it once; on an error take one

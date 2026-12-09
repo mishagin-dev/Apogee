@@ -219,15 +219,15 @@ cmd_open() {
   [ -z "$device" ] || flags+=(--device "$device")
   [ "$headed" -eq 0 ] || flags+=(--headed)
 
-  if [ -z "$state" ]; then
-    pw_call "$session" "$out" open "$url" ${flags[@]+"${flags[@]}"} || exit $?
-    registry_put "$session" "$BIN_KIND" "$csv"
-    return 0
-  fi
-  pw_call "$session" "$out" open ${flags[@]+"${flags[@]}"} || exit $?
+  # Recorded before the first call: a browser that started and then failed must stay closable.
   registry_put "$session" "$BIN_KIND" "$csv"
-  pw_call "$session" "$out" state-load "$state" || status=$?
-  [ "$status" -ne 0 ] || pw_call "$session" "$out" goto "$url" || status=$?
+  if [ -z "$state" ]; then
+    pw_call "$session" "$out" open "$url" ${flags[@]+"${flags[@]}"} || status=$?
+  else
+    pw_call "$session" "$out" open ${flags[@]+"${flags[@]}"} || status=$?
+    [ "$status" -ne 0 ] || pw_call "$session" "$out" state-load "$state" || status=$?
+    [ "$status" -ne 0 ] || pw_call "$session" "$out" goto "$url" || status=$?
+  fi
   if [ "$status" -ne 0 ]; then
     pw_call "$session" "$out" close >/dev/null 2>&1 || true
     registry_drop "$session"
@@ -258,15 +258,19 @@ cmd_run() {
   init_registry
   line=$(registry_get "$session")
   if [ -z "$line" ]; then
-    echo "session $session was not opened through apogee-qa pw open" >&2
+    echo "pw.sh: session $session was not opened through apogee-qa pw open" >&2
     exit 2
   fi
   registry_load "$line"
+  # The command comes first: an option before it could take the next word as its value and hide
+  # the real command from the checks below.
+  command=$1
+  case "$command" in
+    -*) usage "the command comes first, its options after it: $command" ;;
+  esac
   for a in "$@"; do
     case "$a" in
       -s | -s=* | --session | --session=*) usage "the session flag is set by the wrapper" ;;
-      -*) ;;
-      *) [ -n "$command" ] || command=$a ;;
     esac
   done
   case "$REFUSED_COMMANDS" in
@@ -484,6 +488,13 @@ npx --no-install playwright cli -s=s1 goto http://localhost:3000/x OUT=$PROJ/out
 
   new_proj
   fakes 1.65.2 1
+  FAKE_FAIL_ON=open pw both open s1 http://localhost:3000/ --out out
+  check "a failing open exits with its status" test "$STATUS" -eq 3
+  check "a failing open closes the session" contains "$(calls)" "-s=s1 close"
+  check "a failing open drops the registry line" test -z "$(registry)"
+
+  new_proj
+  fakes 1.65.2 1
   pw both open s1 http://localhost:3000/ --out out
   : >"$LOG"
   pw both run s1 fill e3 'a b $(touch pwned)'
@@ -510,6 +521,8 @@ npx --no-install playwright cli -s=s1 goto http://localhost:3000/x OUT=$PROJ/out
   done
   pw both run s1 --json close
   check "run refuses a command behind an option" test "$STATUS" -eq 2
+  pw both run s1 --config c.json goto https://example.com
+  check "run refuses an option before the command" test "$STATUS" -eq 2
   pw both run s1 -s=other snapshot
   check "run refuses a session flag" test "$STATUS" -eq 2
   check "run refusals call no binary" test ! -s "$LOG"
@@ -526,7 +539,7 @@ npx --no-install playwright cli -s=s1 goto http://localhost:3000/x OUT=$PROJ/out
   check "run fill passes the URL untouched" contains "$(last_call)" "$(printf 'fill\te3\thttps://example.com')"
   pw both run nope snapshot
   check "run on an unknown session exits 2" test "$STATUS" -eq 2
-  check "run names the unknown session" contains "$ERR" "session nope was not opened through apogee-qa pw open"
+  check "run names the unknown session" contains "$ERR" "pw.sh: session nope was not opened through apogee-qa pw open"
 
   new_proj
   fakes 1.65.2 1
