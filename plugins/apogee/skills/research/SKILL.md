@@ -73,14 +73,14 @@ claim it (`br update <id> --claim --actor "${BR_ACTOR:-assistant}"`) and log
 Invoke `apogee:second-opinion` with the question, the key findings with their sources, the
 options, and the draft conclusion, and ask `agy` to challenge it: facts it believes are wrong,
 options that are missing, a conclusion it would reach instead. Send a focused, redacted excerpt;
-never point `agy` at secret files (the second-opinion skill's Step 1 rule).
+never point `agy` at secret files (the second-opinion skill's secrets rule).
 
 Record the result under **Second opinion**: the model, its verdict (agrees / disputes / adds), and
 each point with how it was resolved: accepted (what changed in the note) or rejected (why, with
 evidence). Where `agy` contradicts a finding, check a source before resolving; neither model's
 word settles a fact.
 
-If `agy` is unavailable (not installed, model unavailable, capacity), write
+If `agy` is unavailable (as that skill defines it: a failed call gets its one retry first), write
 `Unavailable: <reason>` under the heading and continue; do not substitute a weaker model.
 
 ### 5. Conclude
