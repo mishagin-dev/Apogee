@@ -94,7 +94,18 @@ OUT="$OUT_ROOT/$RUN_NAME"
 # from every parent directory, so a sandbox below the repo would inherit the toolkit's own
 # instructions and skew the run.
 ROOT="$(mktemp -d)"
-trap 'if [ "${KEEP_SANDBOX:-}" != 1 ]; then rm -rf "$ROOT"; fi' EXIT
+CALL_PID=""
+# An interrupted run must not leave a paid session behind: stop the call in flight first.
+cleanup() {
+    if [ -n "$CALL_PID" ]; then
+        kill -TERM "$CALL_PID" 2>/dev/null || true
+    fi
+    if [ "${KEEP_SANDBOX:-}" != 1 ]; then
+        rm -rf "$ROOT"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 mkdir -p "$OUT"
 
 PROJECT="$(bash "$REPO/tests/sandbox/make-project.sh" "$ROOT" | tail -n 1)"
@@ -150,6 +161,7 @@ run_call() {
         --permission-mode "$PERMISSION_MODE" \
         < /dev/null > "$OUT/$name.jsonl" 2> "$OUT/$name.stderr" &
     local pid=$!
+    CALL_PID="$pid"
     if [ "$stop_at_dispatch" = 1 ]; then
         local waited=0
         while kill -0 "$pid" 2>/dev/null; do
@@ -175,6 +187,7 @@ run_call() {
     wait "$pid"
     CALL_EXIT=$?
     set -e
+    CALL_PID=""
     CALL_END="$(date +%s)"
 }
 
@@ -248,7 +261,10 @@ run_call compact "/compact" "$SESSION_ID" 1 0
 record CP
 COMPACT_SESSION_ID="$(first_session_id "$OUT/compact.jsonl")"
 
-if [ -n "$COMPACT_SESSION_ID" ]; then
+# Without a compact boundary the fork was not compacted, and its wave 2 would be counted as if
+# it had been.
+if [ -n "$COMPACT_SESSION_ID" ] && [ "$CP_EXIT" -eq 0 ] \
+    && grep -q '"compact_boundary"' "$OUT/compact.jsonl"; then
     run_call wave2-compact "$WAVE2_PROMPT" "$COMPACT_SESSION_ID" 0 1
     record W2C
 else

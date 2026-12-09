@@ -27,8 +27,9 @@ AGENT_TOOLS = ("Agent", "Task")
 EDIT_TOOLS = ("Edit", "Write", "NotebookEdit")
 FINAL_STATUSES = ("completed", "failed", "killed", "stopped", "cancelled")
 # The session answers in the operator's language, so the statement may read "Режим: solo" or
-# "в режиме lead". No match prints "-": the session named no mode, which is not "solo".
-MODE_RE = re.compile(r"(?:mode:|режим\w*:?)\s*`?(lead|solo)", re.IGNORECASE)
+# "в режиме lead", with Markdown emphasis around either part. No match prints "-": the session
+# named no mode, which is not "solo".
+MODE_RE = re.compile(r"(?:mode[*_`]*:|режим\w*:?)[*_`\s]*(lead|solo)", re.IGNORECASE)
 
 Event = dict[str, Any]
 
@@ -287,7 +288,9 @@ def fmt(key: str, value: Any) -> str:
     if value is None:
         return "-"
     if isinstance(value, bool):
-        return "yes" if key == "compacted" else str(value).lower()
+        if key == "compacted":
+            return "yes" if value else "no"
+        return str(value).lower()
     if isinstance(value, dict):
         return ",".join(f"{k}:{v}" for k, v in value.items()) or "-"
     if isinstance(value, list):
@@ -549,6 +552,11 @@ def _run_self_test() -> None:
         assert records[0]["max_worker_batch"] == 3 and records[3]["missing"] is True
         assert [r["wave"] for r in records[:4]] == list(ALL_WAVES)
         _check_dispatched(root)
+    assert fmt("compacted", False) == "no" and fmt("compacted", True) == "yes"
+    for text, mode in (("**Mode:** lead", "lead"), ("mode:**solo**", "solo"),
+                       ("mode: `lead`", "lead"), ("lead mode is nice", None)):
+        found = MODE_RE.search(text)
+        assert (found.group(1).lower() if found else None) == mode, f"mode of {text!r}"
 
 
 def main(argv: list[str]) -> int:
