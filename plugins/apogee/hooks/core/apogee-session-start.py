@@ -87,7 +87,7 @@ SUBAGENT_PREAMBLE = (
 # so they get all of RULES.md.
 MAIN_ONLY_SECTIONS = ("Work loop", "Delegation", "Tools", "Texts and UI")
 SLIM_AGENTS = {"apogee:scout", "apogee:worker", "apogee:test-runner", "apogee:fact-checker",
-               "apogee:researcher"}
+               "apogee:researcher", "apogee:tester"}
 EXCLUDE_COMMENT = "# Apogee: AI tooling is local-only by decision (see exclude-list.txt in the plugin)"
 # Live worktrees at which the cleanup reminder fires even when none is merged yet.
 LIVE_WORKTREE_THRESHOLD = 5

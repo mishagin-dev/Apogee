@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# apogee-qa: the one entry point of the apogee:qa skill's scripts, called by its absolute path so
+# that a single permission rule covers every call.
+#
+# Usage: apogee-qa <pw|sweep|replay|sandbox|tree|preflight> [args...]
+#        apogee-qa --test
+#
+# Runs the matching script of this directory with the remaining arguments untouched.
+# Exit 2 for no or an unknown subcommand, 127 when the script or its interpreter is missing;
+# otherwise the script's own status.
+set -euo pipefail
+
+SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+
+usage() {
+  cat >&2 <<'EOF'
+Usage: apogee-qa <subcommand> [args...]
+
+Subcommands:
+  pw         Playwright CLI session wrapper
+  sweep      deterministic web sweep
+  replay     replay a finding's steps file
+  sandbox    run a CLI program in a sandbox directory
+  tree       compact an adb or idb UI tree dump into rows
+  preflight  check who listens on a URL's port
+EOF
+  exit 2
+}
+
+run_test() {
+  local failed=0 status=0
+  "$SCRIPTS/apogee-qa" no-such-subcommand >/dev/null 2>&1 || status=$?
+  if [ "$status" -eq 2 ]; then
+    echo "ok   unknown subcommand exits 2"
+  else
+    echo "FAIL unknown subcommand exits $status, expected 2"
+    failed=1
+  fi
+  if [ -d "$SCRIPTS" ]; then
+    echo "ok   scripts directory resolves: $(cd "$SCRIPTS" && pwd -P)"
+  else
+    echo "FAIL scripts directory does not exist: $SCRIPTS"
+    failed=1
+  fi
+  exit "$failed"
+}
+
+[ $# -ge 1 ] || usage
+cmd=$1
+shift
+
+case "$cmd" in
+  --test) run_test ;;
+  pw)        interpreter=bash;    script=pw.sh ;;
+  sweep)     interpreter=node;    script=sweep.mjs ;;
+  replay)    interpreter=python3; script=replay.py ;;
+  sandbox)   interpreter=bash;    script=cli-sandbox.sh ;;
+  tree)      interpreter=python3; script=tree.py ;;
+  preflight) interpreter=bash;    script=preflight.sh ;;
+  *) usage ;;
+esac
+
+if [ ! -f "$SCRIPTS/$script" ]; then
+  echo "apogee-qa: script not found: $SCRIPTS/$script" >&2
+  exit 127
+fi
+if ! command -v "$interpreter" >/dev/null 2>&1; then
+  echo "apogee-qa: $interpreter is not installed (needed for $cmd)" >&2
+  exit 127
+fi
+
+exec "$interpreter" "$SCRIPTS/$script" "$@"

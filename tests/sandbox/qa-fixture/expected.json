@@ -1,0 +1,25 @@
+{
+  "web": {
+    "planted": [
+      {"name": "console error", "check": "console", "path": "/console-error", "keyword": "planted console error"},
+      {"name": "uncaught exception", "check": "pageerror", "path": "/js-error", "keyword": "planted exception"},
+      {"name": "500 from the API", "check": "response", "path": "/api/boom", "keyword": "api/boom"},
+      {"name": "horizontal overflow", "check": "overflow", "path": "/overflow", "keyword": "overflow"},
+      {"name": "broken image", "check": "broken-image", "path": "/broken-image", "keyword": "missing.png"},
+      {"name": "lorem ipsum placeholder", "check": "placeholder", "path": "/placeholder", "keyword": "lorem ipsum"},
+      {"name": "NaN placeholder", "check": "placeholder", "path": "/placeholder", "keyword": "Total: NaN"},
+      {"name": "soft 404", "check": "soft-404", "path": "/soft-404", "keyword": "Page not found"},
+      {"name": "dead link", "check": "dead-link", "path": "/missing", "keyword": "dead link"}
+    ],
+    "clean": ["/clean", "/clean-code", "/clean-wide", "/clean-redirect"],
+    "never_requested": ["/logout"]
+  },
+  "cli": [
+    {"name": "wrong exit status of check", "steps": "wrong-exit.steps.jsonl", "word": "CONFIRMED", "exit": 0,
+     "keyword": "file not found"},
+    {"name": "crash on empty input", "steps": "crash-empty.steps.jsonl", "word": "CONFIRMED", "exit": 0,
+     "keyword": "IndexError"},
+    {"name": "clean sum", "steps": "clean-sum.steps.jsonl", "word": "UNCONFIRMED", "exit": 1},
+    {"name": "unknown driver", "steps": "bad-driver.steps.jsonl", "word": "ERROR", "exit": 2}
+  ]
+}

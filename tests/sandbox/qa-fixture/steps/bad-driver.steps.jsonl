@@ -1,0 +1,2 @@
+{"driver": "shell", "args": ["true"]}
+{"expect": {"exit": 0}}

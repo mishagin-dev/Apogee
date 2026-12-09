@@ -1,0 +1,3 @@
+{"driver": "sandbox", "args": ["sh", "-c", "printf '' > empty.txt"]}
+{"driver": "sandbox", "args": ["tests/sandbox/qa-fixture/tool.py", "parse", "empty.txt"]}
+{"expect": {"stderr": "Traceback"}}
