@@ -248,6 +248,7 @@ Catalog: [docs/HOOKS.md](docs/HOOKS.md).
 | `domain/` | Business rules the code does not explain |
 | `design/` | Design sources and `design-system.md` |
 | `diagrams/`, `research/`, `prompts/`, `reports/` | Schemas, dated research notes, reusable prompts, generated reports |
+| `qa/` | `/apogee:qa`: how the app starts and signs in (`config.md`), test cases, and one directory per run with findings and the report |
 
 `/apogee:update-docs` keeps it current and pruned. Human-facing docs under `docs/` are a separate
 job: `/apogee:public-docs`, where each doc declares the source paths it covers and `/apogee:finish`
@@ -275,6 +276,7 @@ refreshes the ones whose sources changed.
 | `/apogee:cleanup` | Find agent worktrees, their stale records and build directories across the repo and its submodules; delete what you pick |
 | `/apogee:texts` | Text a user sees: UI strings, accessible labels, translations with the project's glossary, store listings, catalog checks; `setup` writes the project's text guide and glossary under `docs/texts/`, `glossary` builds or refreshes the glossary from the catalogs. Loaded on its own before any user-facing string is written |
 | `/apogee:ui` | Screens built from the project's design: `build` implements a Pencil frame in the project's own components and tokens without adding what the design lacks, `verify` compares the result with the frame, `audit` removes AI-look additions without redesigning, `setup` writes the local design-to-code map. Loaded on its own before any screen, component or style change |
+| `/apogee:qa` | Exploratory QA of the app running locally, started only by you: `setup` records how the app starts and signs in, `cases` writes test cases, `sweep` crawls a site mechanically for typical bugs, `explore` sends `tester` agents through the app under a profile and a tour and replays every finding before reporting it, `codify` turns confirmed bugs into tests in the project's own suite. Web through the Playwright CLI, command-line programs in a throwaway home; the native drivers (iOS, tvOS, Android, Android TV, macOS) are written from documentation and not yet run. Installs nothing and refuses non-local hosts |
 | `/apogee:readme` | Write or validate a README like this one |
 | `/apogee:ai-clean-room` | Black-box reimplementation procedure, manual only |
 | `apogee:git-commit`, `apogee:git-flow`, `apogee:br`, `apogee:symfony-cli-workflow` | The lower layer the entry points use |
