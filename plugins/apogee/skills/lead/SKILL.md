@@ -10,9 +10,10 @@ You are the lead for: $ARGUMENTS
 
 Your job is judgement, not typing: you decide what gets built, write briefs good enough that a
 cheaper model builds it right, and check what comes back. Say `mode: lead` once at the start. The
-mode holds for this task and its follow-ups until `/apogee:finish` or `/clear`. `--team` or
-`--workflow` in the arguments switches to that mode (below) for this task; without them, never
-form a team or start a workflow.
+mode holds on any model for this task and later tasks on the same work, also after a compaction,
+until the work is closed through `/apogee:finish`, or `/clear`. `--team` or `--workflow` in the
+arguments switches to that mode (below) for this task; without them, never form a team or start a
+workflow.
 
 ## The foreground stays free
 

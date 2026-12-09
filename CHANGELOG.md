@@ -4,6 +4,48 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.5.0] - 2026-12-09
+
+### Added
+- `apogee:qa`: exploratory QA of the project's own app running locally, started only by the user.
+  Modes `setup` (how the app starts and signs in, into `docs/apogee/qa/config.md`), `cases` (test
+  cases per area), `sweep` (a crawl with no model for console errors, failed requests, dead
+  links, broken images, overflow and placeholder text), `explore` (one `apogee:tester` per pair
+  of profile and tour, one at a time; every finding is replayed in a clean session before it
+  reaches the report) and `codify` (confirmed bugs into the project's own test suite, red
+  first). Drivers: web through the Playwright CLI, command-line programs in a throwaway home,
+  Android and Android TV through `adb`, iOS and tvOS through `simctl` and `idb`, macOS through
+  Peekaboo. The web and the native drivers are written from documentation and not yet run
+  against a browser or a device; each reference says so. Installs nothing, and refuses to open
+  or navigate to a host that is not local (ADR 0011)
+- `apogee:tester`, the agent `apogee:qa` sends through the app, on Sonnet
+- `setup.sh` creates `docs/apogee/qa/` and keeps the Playwright CLI's `.playwright-cli/` out of
+  git
+- `validate.sh` checks that every relative link in a skill resolves and that every agent is in a
+  SubagentStart matcher, so none starts without the rules
+- The scaffold's testing example names the fast, slow and full forms for `cargo` and `go`, and
+  its security section gains an opt-in block of read-deny entries for local secret files
+- `REVIEW.md` tells the built-in code review what matters in this repository
+
+### Changed
+- Subagents bound to a brief (`scout`, `worker`, `test-runner`, `fact-checker`, `researcher`,
+  `tester`) no longer receive the rule sections only the main session acts on: about 4.8 KB less
+  per start. `reviewer`, `rules-auditor` and `general-purpose` keep the full rules
+- Code rules that restated what current models do anyway are gone; scoped rules carry their
+  scope and reason
+
+### Fixed
+- A lead forced with `/apogee:lead` stays the lead after compaction: the rule itself now says
+  how long the mode holds
+- `apogee:second-opinion` describes `agy` as it runs headless: a guard at the top of the prompt,
+  one call form with a time limit, one retry per failure; one refused tool call no longer loses
+  the whole answer
+- `test-runner` and `worker` return the command's exit status and the runner's own summary line
+  as printed
+- `worker` receives the Context7 rule again
+- The scaffold's read-deny patterns match secret files in subdirectories; the `agy` rules file
+  is shorter and old copies are migrated
+
 ## [5.4.1] - 2026-12-07
 
 ### Added

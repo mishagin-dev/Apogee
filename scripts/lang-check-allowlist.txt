@@ -4,6 +4,6 @@
 # entry; regenerate by running Stage 7 and pasting its FAIL lines without the
 # "FAIL lang " prefix and without the line number.
 plugins/apogee/skills/git-flow/SKILL.md:- **Help/output is in Russian** (e.g. «Переключились на ветку…»): the host git
-plugins/apogee/skills/second-opinion/SKILL.md:description: "Independent second opinion from another model family through the local `agy` CLI; it can read the whole project, so it is used only when the user asks for one (\"second opinion\", \"ask agy\", \"cross-check this\", \"вторая точка зрения\"), or when a skill calls it (research, plan-feature, readme, init)."
+plugins/apogee/skills/second-opinion/SKILL.md:description: "Independent second opinion from another model family through the local `agy` CLI; it can open any file of the project, so it is used only when the user asks for one (\"second opinion\", \"ask agy\", \"cross-check this\", \"вторая точка зрения\"), or when a skill calls it (research, plan-feature, readme, init)."
 scripts/validate.sh:#          purpose: a `grep -E '[а-я]'` is locale-dependent -- with LANG unset,
 scripts/validate.sh:cyrillic = re.compile("[а-яА-ЯёЁ]")

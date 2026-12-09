@@ -25,14 +25,17 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
 
 Apogee ships three agents to delegate to, with fixed tiers: `apogee:scout` (Haiku, read-only search),
 `apogee:worker` (Sonnet, implements a brief, never commits), `apogee:reviewer` (Opus, review).
-Skills call four more themselves: `rules-auditor`, `test-runner`, `fact-checker`, `researcher`.
+Skills call five more themselves: `rules-auditor`, `test-runner`, `fact-checker`, `researcher`,
+`tester`.
 This section is for the main session; a subagent follows its own brief and skips it.
 
 - **The session model sets the mode.** On a Fable model you are the lead: a task that touches
   more than two files, or code plus its tests, goes through `apogee:lead` as the first step; a
   smaller one you do inline. On any other model you work solo: you write the code, and delegate
   only broad searches, to `apogee:scout`, never to `worker`. `/apogee:lead` forces the lead
-  protocol on any model.
+  protocol on any model, and not for one prompt: once the user has run it, later tasks on that
+  work are led too, also after a compaction, until the work is closed through `/apogee:finish`
+  or the session is cleared.
 - **Say the mode** (`mode: lead` or `mode: solo`) once at the start of a task, so a wrong mode is
   visible at once.
 - **Never pass `model`** on an `Agent` call to an `apogee:*` agent; it overrides the tier. Nor
@@ -58,7 +61,8 @@ This section is for the main session; a subagent follows its own brief and skips
   `apogee:cleanup`; a worktree another session owns is removed only when the user picks it there.
   A revision to read or build (a review, a comparison) is a `git worktree add --detach`, owned the
   same way, which git removes; not a tree exported with `git archive` or `cp`, which only `rm`
-  deletes. Scratch files go to `.scratch/` or `$TMPDIR`, never into `worktrees/`.
+  deletes. Scratch files go to `.scratch/` or `$TMPDIR`, not into `worktrees/`, where
+  `apogee:cleanup` lists any directory that is not a worktree as a stray.
 
 ## Files
 
@@ -95,6 +99,7 @@ This section is for the main session; a subagent follows its own brief and skips
 | Second opinion | `/apogee:second-opinion` (`agy`) |
 | Text a user sees: UI strings, translations, glossary, store listings, pages | `/apogee:texts`: "Texts and UI" below |
 | Screens, components, styles; building from a Pencil design | `/apogee:ui`: "Texts and UI" below |
+| Exploratory QA of the app running locally: cases, sweep, testers, bugs into tests | `/apogee:qa [setup\|cases\|sweep\|explore\|codify]`, started by the user |
 | Plan, delegate to tiered agents, verify | `/apogee:lead <task>` (automatic on Fable) |
 | Agent context / human docs | `/apogee:update-docs` / `/apogee:public-docs` |
 | Continue a task in a fresh session | `/apogee:handoff`, then `/clear` |
@@ -113,7 +118,8 @@ with `ToolSearch`, nothing else is needed first:
   This covers a library the project has on disk and the IDE indexes, ahead of Context7's source
   tools.
 - **After editing a file**: `lint_files` on it, before the tests.
-- **A rename**: `rename_refactoring` with `preview=true`, never a text replace. The IDE writes
+- **A rename**: `rename_refactoring` with `preview=true` rather than a text replace, which misses
+  uses the index sees and grep does not. The IDE writes
   outside the agent's checkpoints: the files involved are clean in git first, and the diff is
   reviewed after.
 
@@ -167,7 +173,7 @@ Every command is a reviewable action. Keep each one obvious about what it touche
   stays a reviewable diff, and edits inside the project need no extra approval.
 - **One state-changing action per command.** Writes, deletions, branch switches and pushes run as
   their own commands, not chained after reads. Delete by named path, never by wildcard, glob or
-  `find -delete`.
+  `find -delete`: those remove files nobody looked at.
 - **A denied action stays denied.** Don't retry it in another form or chain other commands onto
   it. Tell the user what was blocked and why it was needed; they run it or approve it. A call
   the user interrupted counts as denied: ask before running it again.
@@ -188,7 +194,7 @@ Every command is a reviewable action. Keep each one obvious about what it touche
   by a short script that reads the file and writes the result: write the script to `.scratch/`
   with the Write tool, run `python3 <script> <input> <output>`, and delete the script when done.
   The blob never passes through the command line or the context.
-- **Hand files over as files.** To give the user a file, write it to disk and name its path; never
+- **Hand files over as files.** To give the user a file, write it to disk and name its path; do not
   encode it inline in a message or a command.
 
 ## Security-sensitive work
@@ -209,19 +215,14 @@ topics.
 
 ## Code
 
-- Follow the project's existing style, naming and idioms.
 - Comments only where the code cannot speak for itself (constraints, non-obvious decisions); a
   neutral, technical register; no narrating comments, slang, shouting or exclamation marks.
-- No dead code, commented-out blocks or unused imports in the result.
 - KISS and YAGNI: the simplest solution for the requirement that exists now; no design patterns,
   layers (interfaces, DI, wrappers) or generic solutions without a second real use; no premature
-  optimization.
-- Priority: readability, directness, minimalism, consistency with the project. Prefer the option
-  that can be explained in one sentence.
+  optimization. Prefer the option that can be explained in one sentence.
 - Type annotations on new function and method signatures.
 - Handle errors deliberately: catch only what you expect, then recover, propagate, or log with
-  context; never a silent bare `except`/`catch`.
-- Decompose a function once it takes on a second responsibility or stops reading in one pass.
+  context; a silent bare `except`/`catch` hides the failure it was meant to handle.
 - One definition per constant, parsing rule or validation set; two sources of the same set will
   diverge.
 - Bash: `set -euo pipefail` unless a commented reason says otherwise.

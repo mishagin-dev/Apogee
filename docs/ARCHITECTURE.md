@@ -35,17 +35,19 @@ Apogee/
 │   │   └── core/  # security-scan (+ config/sensitive-patterns.json), cleanup, apogee-session-start,
 │   │              #   plan-approved (mode question after a plan, br record)
 │   ├── agents/    # scout (Haiku), worker (Sonnet), reviewer (Opus) to delegate to; rules-auditor,
-│   │              #   test-runner, fact-checker, researcher called by skills
+│   │              #   test-runner, fact-checker, researcher, tester called by skills
 │   ├── skills/    # update-docs, review-work, second-opinion, public-docs, readme, symfony-cli-workflow,
 │   │              #   ide-tools, ai-clean-room, research, cleanup, lead, handoff, unattended, texts,
-│   │              #   ui, br, git-commit, git-flow
+│   │              #   ui, qa, br, git-commit, git-flow
 │   │              #   + the entry points init, prime, plan-feature, start, finish, release, run-plan → /apogee:<name>
 │   │              #   (skills, not commands/: Claude Code merged the two formats; user-only ones set
 │   │              #   disable-model-invocation)
 ├── scaffold/                         # project CONTENT (copied per project)
 │   ├── CLAUDE.md  GEMINI.md          # project-only CLAUDE.md template + agy convention file
 │   └── docs/apogee/ai-context/       # {spec,project-structure,progress,deployment-infrastructure}.md
-├── tests/     # smoke-run-plan.sh: the hook backstop against real br + git-flow sandboxes
+├── tests/     # hook units and sandbox smokes run by validate.sh; sandbox/lead-fanout.sh is the
+│              # paid lead fan-out stand, run by hand; sandbox/qa-smoke.sh checks the qa scripts
+│              # against a planted-bug fixture (--cli in validate.sh, --web and --explore by hand)
 ├── install.sh # online one-liner: temp clone for the templates + run setup.sh
 ├── setup.sh   # scaffold (copy) + enable plugin (link)
 ├── sync.sh    # re-scaffold new template files into an installed project
@@ -105,7 +107,24 @@ inside a unit is done.
 - **Any other model: solo.** The session writes the code and sends only searches to `scout`.
 - **`/apogee:lead`** forces the lead protocol on any model.
 
-A `SubagentStart` hook gives the agents `RULES.md`. `update-docs` runs as a forked Sonnet agent.
+A `SubagentStart` hook gives the agents `RULES.md`; those working from a brief get it without the
+main-session sections. `update-docs` runs as a forked Sonnet agent.
+
+**Exploratory QA** ([ADR 0011](decisions/0011-qa-tool.md)). `/apogee:qa`, started only by the
+user, tests the project's own app running locally.
+
+- `sweep` and the replay of a finding are scripts with no model; `explore` sends one
+  `apogee:tester` (Sonnet) per pair of profile and tour, one at a time by default.
+- A tester's finding is a claim until its recorded steps replay in a clean session; `codify`
+  turns confirmed ones into tests in the project's own suite.
+- Every script is reached through one entry point, `skills/qa/scripts/apogee-qa`, called by its
+  absolute path. The browser goes through the Playwright CLI wrapper only, which refuses to open
+  or navigate to a non-local host (a link clicked in a page is not intercepted). Nothing is
+  installed by the agent.
+- The command-line driver runs against a fixture in `validate.sh`. The scripts of the web driver
+  are covered by self-tests with a fake Playwright binary, not by a browser run; the web and the
+  native drivers (iOS, tvOS, Android, Android TV, macOS) are written from documentation and say
+  so until first run.
 
 **Session handoff.** A task can move to a fresh session instead of a compacted one.
 - `/apogee:handoff [name]` writes `docs/apogee/handoffs/<YYYY-MM-DD-HHMM>-<name>.md`: goal,

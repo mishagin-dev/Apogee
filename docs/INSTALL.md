@@ -64,11 +64,12 @@ What it does:
 - **COPY (content):** a project-only `CLAUDE.md` (Apogee's general rules come from the plugin, ADR
   0009) + `GEMINI.md` at the project root (never clobbered if present);
   `docs/apogee/README.md` (the index `/apogee:prime` reads), `docs/apogee/ai-context/*.md`, and the
-  empty working-memory directories `docs/apogee/{domain,design,diagrams,research,prompts,reports}/`
+  empty working-memory directories `docs/apogee/{domain,design,diagrams,research,prompts,reports,qa}/`
   so the layout is visible from day one. Existing files are preserved.
 - **EXCLUDE:** appends the plugin's AI-tooling exclude list
   (`plugins/apogee/hooks/core/config/exclude-list.txt`: `docs/apogee/`, `CLAUDE.md`, `GEMINI.md`,
-  `AGENTS.md`, `.claude/`, `.beads/`, `.scratch/`) to the project's `.git/info/exclude`. All of it
+  `AGENTS.md`, `.claude/`, `.beads/`, `.scratch/`, `.playwright-cli/`) to the project's
+  `.git/info/exclude`. All of it
   is personal working state (worked with locally, an IDE with "respect gitignore" off still shows it), not a
   project deliverable, so none of it touches the host's committed `.gitignore` or its git history.
   The decision is deliberate: the repository holds code and project documentation only, and the

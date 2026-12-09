@@ -33,7 +33,7 @@ your-project/
 │           └── deployment-infrastructure.md # Hosting, accounts, CI/CD
 │
 ├── CLAUDE.md                           # AI development rules (local-only, git-excluded)
-├── GEMINI.md                           # agy second-opinion consultant instructions (local-only)
+├── GEMINI.md                           # rules agy loads in every session (local-only)
 │
 ├── src/                                # Your source code directories go here
 ```
