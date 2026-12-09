@@ -16,7 +16,8 @@ submodule. Designed to run inside Plan Mode (toggle with Shift+Tab).
 
 Run this once on a new project (or after adding submodules). Optional `[notes]` steer focus
 (e.g. "this is a mobile app", "skip the legacy/ dir"). `--migrate` converts an existing project's
-`CLAUDE.md` to the project-only layout (section "Migrate" below) and stops.
+`CLAUDE.md` to the project-only layout and its `GEMINI.md` to the current template (section
+"Migrate" below) and stops.
 
 **What goes into `CLAUDE.md`.** Only this project's facts, settled decisions and its own rules or
 exceptions, in the scaffold's sections (Project, Operator Model, Key Architecture Decisions,
@@ -29,21 +30,38 @@ injected at every session start (ADR 0009).
 ## Migrate (`--migrate`)
 
 For a project set up before 4.0, whose `CLAUDE.md` still carries Apogee's general sections
-(typically "Critical Rules", "Communication Style", "Tool Usage Rules", "Coding Standards").
+(typically "Critical Rules", "Communication Style", "Tool Usage Rules", "Coding Standards"), and
+for any project whose `GEMINI.md` is not the current template. One plan and one confirmation
+cover both files.
 
-1. Read the project's `CLAUDE.md` and the plugin's rules:
-   `${CLAUDE_PLUGIN_ROOT}/rules/RULES.md` and `${CLAUDE_PLUGIN_ROOT}/rules/SOUL.md`.
-2. Classify every line of those general sections: **toolkit** (restates something in RULES.md or
-   SOUL.md, in any wording or version) or **project** (a fact, constraint or exception that
-   belongs to this project only: a test command, a naming rule, "never touch `legacy/`", a
-   deliberate deviation from a toolkit rule).
-3. Show the plan: toolkit lines to drop, project lines to keep and where they go (Project Rules,
-   Testing, …). Ask for confirmation; this is the user's file.
-4. Rewrite `CLAUDE.md` into the scaffold layout
+1. Read the project's `CLAUDE.md` and `GEMINI.md` (it may be missing), the plugin's rules
+   (`${CLAUDE_PLUGIN_ROOT}/rules/RULES.md`, `${CLAUDE_PLUGIN_ROOT}/rules/SOUL.md`) and the
+   current `GEMINI.md` template,
+   `${CLAUDE_PLUGIN_ROOT}/skills/second-opinion/references/GEMINI.md`.
+2. **`CLAUDE.md`.** Classify every line of its general sections: **toolkit** (restates something
+   in RULES.md or SOUL.md, in any wording or version) or **project** (a fact, constraint or
+   exception that belongs to this project only: a test command, a naming rule, "never touch
+   `legacy/`", a deliberate deviation from a toolkit rule). No general sections: nothing to do
+   in this file.
+3. **`GEMINI.md`.** `agy` loads it on every call as rules that outrank the request, so a reading
+   list in it is opened each time and a demand for a tool (the old Context7 line) draws a
+   refusal headless. Compare it with the template; identical outside "Project notes": nothing
+   to do. Otherwise classify what differs: **template** (the earlier template's text, unfilled
+   `[placeholders]` included), **project** (a filled Project Overview, decisions, an operator
+   model: these belong in `CLAUDE.md`), or **reviewer** (a constraint a reviewer must hold on
+   every call, or a rule for the owner's interactive `agy` sessions, and no reading list: it
+   goes under "Project notes"). A file the owner
+   wrote from scratch is theirs: show the differences and offer to keep it as it is.
+4. Show the plan for both files: toolkit and template lines to drop, project lines to keep and
+   where they go (Project Rules, Testing, …; a section `CLAUDE.md` lacks is created), reviewer
+   lines for "Project notes", and a missing `GEMINI.md` to be created. Ask for confirmation;
+   these are the user's files.
+5. Rewrite `CLAUDE.md` into the scaffold layout
    (`${CLAUDE_PLUGIN_ROOT}/../../scaffold/CLAUDE.md` is not reachable from a project, so use the
    section list above), preserving every project line verbatim. Sections that end up empty keep
-   only their heading and a one-line comment.
-5. Report what was removed and what was kept. Stop; the rest of init does not run.
+   only their heading and a one-line comment. Write `GEMINI.md` as a copy of the template, with
+   the reviewer lines under "Project notes".
+6. Report what was removed and what was kept. Stop; the rest of init does not run.
 
 
 ---

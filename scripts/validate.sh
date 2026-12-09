@@ -200,6 +200,15 @@ while IFS=$'\t' read -r name source entry_version; do
         echo "ok  ${name}: plugin.json and marketplace.json at ${pv}"
     fi
 done < <(jq -r '.plugins[] | [.name, .source, .version] | @tsv' "${MARKETPLACE_JSON}" 2>/dev/null)
+# The agy convention file exists twice: setup.sh copies the scaffold's into a new project, and
+# `/apogee:init --migrate` reads the plugin's, the only one a project can reach.
+if ! cmp -s "${REPO_ROOT}/scaffold/GEMINI.md" \
+    "${REPO_ROOT}/plugins/apogee/skills/second-opinion/references/GEMINI.md"; then
+    echo "FAIL lockstep: scaffold/GEMINI.md differs from the second-opinion skill's references/GEMINI.md"
+    fail=1
+else
+    echo "ok  GEMINI.md template copies match"
+fi
 echo "Stage 6 done."
 
 # ---------------------------------------------------------------------------
