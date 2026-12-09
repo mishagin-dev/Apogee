@@ -59,12 +59,14 @@ Options rejected:
    until its steps replay in a clean session; the report separates confirmed from unconfirmed.
 5. **One entry point, `apogee-qa`**, next to the scripts (`skills/qa/scripts/apogee-qa`), called
    by its absolute path, which the skill gives every tester. Testers reach the browser only
-   through `apogee-qa pw`, so the host guard, the output directory and the session's binary
-   cannot be bypassed, and one allow rule covers a run: the path with its version directory
+   through `apogee-qa pw`, so the host guard on opening and navigation, the output directory and
+   the session's binary apply to every call, and one allow rule covers a run: the path with its
+   version directory
    replaced by `*`. The skill names the rules; the owner adds them. A `bin/` entry was built
    first and dropped: the strict validator's warning above outweighs a shorter command.
-6. **Local only.** The scripts refuse a host that is not loopback, `*.localhost` or `*.test`
-   unless the config allows it. Nothing is installed by the agent: a missing driver is named with
+6. **Local only.** The scripts refuse to open, crawl or navigate to a host that is not loopback,
+   `*.localhost` or `*.test` unless the config allows it (what the guard does not cover is under
+   Consequences). Nothing is installed by the agent: a missing driver is named with
    its install command and the platform is reported as not covered.
 7. **Credentials never reach a tester.** Sign-in is the project's own Playwright auth setup, an
    `auth_command` from the config, or a headed sign-in by the owner; the result is a seed state
@@ -87,7 +89,7 @@ Options rejected:
 - The tool adds one agent, one skill, and seven scripts behind one entry point, and no hook: the
   blocking surface of ADR 0005 is unchanged.
 - **The native drivers ship unrun.** The operator chose to implement them from documentation and
-  verify at first use. Each native reference says so in its first line and marks every command
+  verify at first use. Each native reference says so at its top and marks every command
   without a confirmed source; the first run on a platform is expected to correct its reference.
 - **The web driver was not run against a browser** on the machine it was written on (no
   Playwright installed). Its command set was checked against the Playwright 1.65.2 source and

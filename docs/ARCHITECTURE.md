@@ -118,10 +118,13 @@ user, tests the project's own app running locally.
 - A tester's finding is a claim until its recorded steps replay in a clean session; `codify`
   turns confirmed ones into tests in the project's own suite.
 - Every script is reached through one entry point, `skills/qa/scripts/apogee-qa`, called by its
-  absolute path. The browser goes through the Playwright CLI wrapper only, which refuses
-  non-local hosts. Nothing is installed by the agent.
-- Web and command-line drivers are covered by self-tests and a fixture; the native drivers (iOS,
-  tvOS, Android, Android TV, macOS) are written from documentation and say so until first run.
+  absolute path. The browser goes through the Playwright CLI wrapper only, which refuses to open
+  or navigate to a non-local host (a link clicked in a page is not intercepted). Nothing is
+  installed by the agent.
+- The command-line driver runs against a fixture in `validate.sh`. The scripts of the web driver
+  are covered by self-tests with a fake Playwright binary, not by a browser run; the web and the
+  native drivers (iOS, tvOS, Android, Android TV, macOS) are written from documentation and say
+  so until first run.
 
 **Session handoff.** A task can move to a fresh session instead of a compacted one.
 - `/apogee:handoff [name]` writes `docs/apogee/handoffs/<YYYY-MM-DD-HHMM>-<name>.md`: goal,
