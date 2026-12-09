@@ -81,13 +81,5 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
 ## 5. Testing
 
 - After editing hooks, run `bash scripts/validate.sh` (py/sh/json syntax, `${CLAUDE_PLUGIN_ROOT}`
-  hook-path resolution, the two `--test` self-tests, version lockstep, and the language-policy
+  hook-path resolution, the `--test` self-tests, version lockstep, and the language-policy
   check; CI runs it too).
-
-## 6. Privacy & Security
-
-<!-- No project-specific security rules beyond the plugin's hooks (see §4, Working on hooks). -->
-
-## 7. Bilingual Documentation
-
-<!-- Not applicable: the project's docs ship in English only. -->

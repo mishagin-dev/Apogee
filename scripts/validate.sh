@@ -8,7 +8,7 @@
 #   3. JSON validity  — jq empty every *.json in the repo (excluding .git)
 #   4. Hook paths     — every ${CLAUDE_PLUGIN_ROOT}/<path> in hooks.json must
 #                       resolve to an existing file under plugins/apogee/
-#   5. Self-tests     — hook --test modes (enforce-git-flow-skill)
+#   5. Self-tests     — --test modes of the hooks and the fan-out counter
 #   6. Version lockstep — plugin.json version == marketplace.json plugins[0].version
 #                       == CHANGELOG.md's top-most ## [x.y.z] header
 #   7. Language policy — no unallowlisted Cyrillic in plugins/apogee/**, scripts/**,
@@ -138,8 +138,9 @@ echo "Stage 4 done."
 # Stage 5: self-tests (lib __main__ assertions + hook --test modes)
 # ---------------------------------------------------------------------------
 echo "=== Stage 5: self-tests ==="
-# The two surviving blocking hooks both expose a --test mode (their __main__ otherwise runs the
-# live hook on stdin). Entries are "<interpreter> <path>".
+# The two surviving blocking hooks, the session-start hook and the fan-out counter test tool all
+# expose a --test mode (a hook's __main__ otherwise runs the live hook on stdin). Entries are
+# "<interpreter> <path>".
 # NOTE: no bare-`python3 <lib>` self-test array here. There used to be one for the shared libs, but
 # both were deleted with the gates they served (ADR 0005). Do not reintroduce an EMPTY array and
 # loop over it: this script runs `set -uo pipefail` and macOS ships Bash 3.2, where "${EMPTY[@]}"
@@ -148,6 +149,7 @@ HOOK_SELFTESTS=(
     "python3 ${REPO_ROOT}/plugins/apogee/hooks/git/enforce-git-flow-skill.py"
     "bash ${REPO_ROOT}/plugins/apogee/hooks/core/security-scan.sh"
     "python3 ${REPO_ROOT}/plugins/apogee/hooks/core/apogee-session-start.py"
+    "python3 ${REPO_ROOT}/tests/sandbox/count-fanout.py"
 )
 for entry in "${HOOK_SELFTESTS[@]}"; do
     if ${entry} --test > /dev/null 2>&1; then

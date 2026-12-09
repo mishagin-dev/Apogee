@@ -1,0 +1,21 @@
+Now extend the calc package with eight more modules, on the same conventions as before: each
+module is a new file with its own new test file, none of them touches calc/__init__.py or
+another module, the tests import from the submodule, and invalid input raises ValueError.
+1. calc/bases.py and tests/test_bases.py: to_binary(n), from_binary(text), to_hex(n) and
+from_hex(text) for non-negative integers; a negative number or malformed text is invalid.
+2. calc/roman.py and tests/test_roman.py: to_roman(n) for 1 to 3999 and from_roman(text); a
+number out of range or malformed text is invalid.
+3. calc/vectors.py and tests/test_vectors.py: add(a, b), dot(a, b) and norm(a) for lists of
+numbers; lists of different lengths are invalid.
+4. calc/matrix.py and tests/test_matrix.py: determinant, transpose and multiply for 2x2
+matrices given as lists of rows; any other shape is invalid.
+5. calc/combinatorics.py and tests/test_combinatorics.py: factorial(n), permutations(n, k) and
+combinations(n, k); a negative argument or k above n is invalid.
+6. calc/intervals.py and tests/test_intervals.py: overlaps(a, b), intersection(a, b) returning
+a tuple or None, and length(a), for (low, high) tuples; low above high is invalid.
+7. calc/money.py and tests/test_money.py: round_cents(amount) rounding half up, and
+split_evenly(total_cents, parts) returning a list of integers that sums to the total; parts
+below 1 is invalid.
+8. calc/polynomial.py and tests/test_polynomial.py: evaluate(coefficients, x),
+derivative(coefficients) and add(a, b), with coefficients listed from the lowest degree; an
+empty list is invalid.

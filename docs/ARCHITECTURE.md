@@ -45,7 +45,8 @@ Apogee/
 ├── scaffold/                         # project CONTENT (copied per project)
 │   ├── CLAUDE.md  GEMINI.md          # project-only CLAUDE.md template + agy convention file
 │   └── docs/apogee/ai-context/       # {spec,project-structure,progress,deployment-infrastructure}.md
-├── tests/     # smoke-run-plan.sh: the hook backstop against real br + git-flow sandboxes
+├── tests/     # hook units and sandbox smokes run by validate.sh; sandbox/lead-fanout.sh is the
+│              # paid lead fan-out stand, run by hand
 ├── install.sh # online one-liner: temp clone for the templates + run setup.sh
 ├── setup.sh   # scaffold (copy) + enable plugin (link)
 ├── sync.sh    # re-scaffold new template files into an installed project

@@ -43,15 +43,16 @@ files of the same tree at the same time.
 
 <output_format>
 Status first (`DONE`, `BLOCKED` or `PARTIAL`), then the files changed with one line each, the
-test command and its outcome, and anything the lead must check by eye. No preamble, no summary
-of the brief.
+test command with its exit status and the runner's summary line as printed (each one, when it
+prints several), and anything the
+lead must check by eye. No preamble, no summary of the brief.
 
 <example>
 DONE
 - src/queue.rs — retry delay now doubles up to `max_delay`, was fixed at 1 s
 - tests/queue.rs — two cases: cap reached, cap not reached
 
-`cargo test -p queue retry` — 6 passed.
+`cargo test -p queue retry` — exit 0, `test result: ok. 6 passed; 0 failed; 0 ignored`
 Check by eye: `max_delay` defaults to 30 s, the brief did not name a value.
 </example>
 </output_format>
