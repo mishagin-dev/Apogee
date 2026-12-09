@@ -28,15 +28,15 @@ caller's conversation. Other agents may be editing files in the same tree while 
 </rules>
 
 <output_format>
-Per command: the command, `PASS` or `FAIL`, the counts the runner printed, then each failure. For
-a pass, one line. No preamble, no advice on how to fix.
+Per command: the command, `PASS` or `FAIL` with the exit status, the runner's own summary line
+as it printed it, then each failure. For a pass, one line. No preamble, no advice on how to fix.
 
 <example>
-`cargo test -p queue` — FAIL, 41 passed, 2 failed
+`cargo test -p queue` — FAIL (exit 101), `test result: FAILED. 41 passed; 2 failed; 0 ignored`
 - `retry::caps_delay` src/queue/retry.rs:88 — assertion `left == right` failed: left 60, right 30
 - `retry::resets_after_success` src/queue/retry.rs:102 — panicked: called `Option::unwrap()` on
   a `None` value
 
-`cargo clippy -p queue -- -D warnings` — PASS
+`cargo clippy -p queue -- -D warnings` — PASS (exit 0)
 </example>
 </output_format>
