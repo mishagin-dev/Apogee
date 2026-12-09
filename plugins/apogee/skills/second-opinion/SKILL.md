@@ -5,163 +5,130 @@ description: "Independent second opinion from another model family through the l
 
 # Second Opinion via agy
 
-Get an independent second opinion from a different model family via the locally installed `agy`
-CLI (antigravity-cli). A genuinely different architecture and training makes it useful for catching
-blind spots, validating reasoning on edge cases, or surfacing trade-offs you might miss.
+An independent opinion from a different model family, through the locally installed `agy` CLI
+(antigravity-cli). A different architecture and training catches blind spots and challenges a
+conclusion before the user acts on it.
 
-`agy` has full read access to the project: it can read files, grep code, and explore the codebase,
-secret files included (see the secrets rule in Step 1). You provide the specific question and any
-focused context; `agy` handles the rest.
+Run it when the user asks for one or a skill calls it, not on your own initiative. A call takes
+about two minutes, sometimes five or more, and has capacity limits.
 
-## When to Use
+## What agy can do here
 
-- Architecture decisions with real trade-offs
-- Debugging where you've been going in circles
-- Code review on tricky logic or subtle edge cases
-- Validating your reasoning before the user acts on it
-- When the user explicitly asks for a second opinion
+The call runs headless in plan mode, which changes what `agy` is able to do:
 
-Don't use this for routine tasks: every call takes 30-90 seconds and has capacity limits. Reserve
-it for decisions where being wrong has real consequences.
+- **It opens files by path**, anywhere inside the project root, local-only files
+  (`docs/apogee/`, the project's `.claude/plans/`) and secret files included. A path outside the
+  root (`~/.claude/plans/`, `$TMPDIR`, a sibling repository) is refused: paste such a file.
+- **It cannot search.** It has no grep or listing tool of its own, and a shell command is refused.
+  One refused tool call discards the whole answer (see "When the call fails"). Asked to find
+  something, it opens files one by one until the time runs out.
+- **It does not see this conversation.** It does load the project's `GEMINI.md` by itself, as
+  rules that outrank the prompt: a reading list in that file is followed on every call.
+- **Plan mode pulls it towards planning**: writing the answer into a file under
+  `~/.gemini/antigravity-cli/brain/`, asking questions before it starts, proposing changes. The
+  prompt's first lines say otherwise (below); ask for analysis, not actions.
 
-## Model selection
+So the search is yours: find the files first, then name them.
 
-The model comes from the `APOGEE_SECOND_OPINION_MODEL` environment variable, falling back to
-`Gemini 4 Argon (Low)`, a fast Pro-tier model. Set the variable in `~/.claude/settings.json`
-(`env`) to repin without editing this skill; `agy models` lists what is installed. The model name
-is a human-readable string with spaces and parentheses, not an API id, so it is always quoted. A
-non-Claude model keeps the opinion independent from this Claude session.
+## The prompt
 
-Do **not** fall back to a smaller or weaker model when the pinned one is unavailable. Report
-unavailability and continue with Claude-only analysis.
+Write it in English, in this order:
 
-## Process
-
-### Step 1: Prepare the Prompt
-
-`agy` has NO access to your conversation history, but it CAN read project files. Structure your
-prompt as:
-
-1. **The question**: what exactly you want `agy` to weigh in on
-2. **Your current thinking** (recommended): share your position so `agy` can challenge it
-3. **Specific context** (if needed): put code snippets or diffs inside the prompt when the
-   relevant code is scattered or you want to focus attention on specific sections
-
-For questions about existing project code, you can simply reference file paths; `agy` will read
-them itself. Write the prompt in **English** (the project's language split: everything sent to
-external tools is English).
+1. **The guard, first.** With files to open:
+   `Call no tool other than your file-reading tool, and only on the paths listed under "Files to
+   open": no shell, no subagent, no web search, no MCP tool, no file writes, no path outside the
+   project root (your own skill files included); one refused tool call discards your whole
+   answer. Do not ask questions: state your assumptions and answer now. Write the whole answer
+   to stdout, not into a plan or any other file.`
+   With everything pasted into the prompt (the no-tool guard), the part before the semicolon
+   becomes `Call no tool at all, everything you need is in this message`; the rest stays.
+2. **Files to open**: the paths, one per line; `CLAUDE.md` among them when the question turns
+   on the project's settled decisions or operator model. Paths that only appear inside a pasted
+   plan or excerpt are not on this list; say so when the text is full of them.
+3. **The question**: what exactly `agy` should weigh in on.
+4. **Your current position**, so it can be challenged.
+5. **Excerpts**, when the relevant code is scattered or you want its attention on specific lines.
+   A plan or a draft that exists only in this conversation goes here as text.
 
 **Secrets never go into the prompt.** The `security-scan` hook sees only the `agy` command line,
 prompt included, and refuses the call when it carries a live credential; replace it with a
-placeholder before retrying. It does not see the files `agy` opens itself, so never point `agy`
-at, or ask it to explore, `.env*` (except `.env.example`), `*.pem`/`*.key`, or credential and
-config files holding live values; put a redacted excerpt in the prompt instead. In an
-infrastructure repo whose ordinary files carry real hostnames, node lists or subscription URLs,
-do the same for those files: excerpt them with placeholders rather than letting `agy` read them.
+placeholder and run it again (a call the hook refused never reached `agy` and is not a retry).
+The hook does not see the files `agy` opens, so never list `.env*` (except `.env.example`),
+`*.pem`, `*.key`, or credential and config files holding live values; put a redacted excerpt in
+the prompt instead. In an infrastructure repo whose ordinary files carry real hostnames, node
+lists or subscription URLs, do the same for those files.
 
-### Step 2: Invoke agy
+Before the first call in a session, read the project's `GEMINI.md` if there is one: what it
+tells `agy` to open, `agy` opens, whatever the prompt lists. If that includes a file holding live
+values, do not call: report the opinion as unavailable and name the line. An older
+copy carries a "Prime Yourself" reading list and a Context7 section, which cost time on every
+call and draw refusals: say once that `/apogee:init --migrate` replaces it with
+[the current one](references/GEMINI.md).
 
-**Permission-free invocation pattern.** The command MUST start with `agy` (matches the
-`Bash(agy:*)` allow rule) and MUST NOT use `$()` command substitution or `/tmp/` file redirects;
-both trigger permission prompts. Run it in the **foreground**: a backgrounded `agy -p` never
-flushes its output.
-
-**Standard call** (agy reads project files itself; preferred):
-
-```bash
-agy --model "${APOGEE_SECOND_OPINION_MODEL:-Gemini 4 Argon (Low)}" --mode plan -p '<your question here>' 2>&1 | grep -viE '^(Warning|Loading|Registering|Scheduling|Data collection|Flushing|\[dotenv|True color)'
-```
-
-**With context in the prompt** (for code snippets, diffs, or focused excerpts):
+## The call
 
 ```bash
-agy --model "${APOGEE_SECOND_OPINION_MODEL:-Gemini 4 Argon (Low)}" --mode plan -p '<your question here>
-
-Context:
-<relevant code, diff, or excerpt; write each single quote as '\''>' 2>&1 | grep -viE '^(Warning|Loading|Registering|Scheduling|Data collection|Flushing|\[dotenv|True color)'
+agy --model "${APOGEE_SECOND_OPINION_MODEL:-Gemini 4 Carbon (High)}" --mode plan --print-timeout 540s -p '<the prompt; write each single quote as '\''>'
 ```
 
-`agy -p` does not read stdin: piped or heredoc input never reaches the model, which then answers
-that no code was provided. Context goes inside the quoted prompt, or `agy` reads it from the
-project files you name.
+Bash tool timeout: 600000 ms, so that `agy` ends a slow call itself and says so.
 
-The Bash tool captures all output directly; no file redirects needed. The `grep -viE` filter drops
-`agy`'s startup noise.
+- **The command starts with `agy`**, and outside the quoted prompt it has no `$()`, no redirect
+  and no pipe: that is what the project's `Bash(agy:*)` permission rule and the `security-scan`
+  hook match, and a filter after it hides the exit status and can drop lines of the answer.
+  Inside the quotes an excerpt keeps its own `$()`, `>` and `|` unchanged.
+- **`-p` does not read stdin.** Context goes inside the quoted prompt, or `agy` reads it from the
+  files you name.
+- **`--mode plan`, always.** Never `--dangerously-skip-permissions`: a second opinion reads, it
+  does not act, and auto-approving every tool is what Claude Code's auto-mode classifier blocks.
+- **The model** comes from `APOGEE_SECOND_OPINION_MODEL` (set it under `env` in
+  `~/.claude/settings.json`; `agy models` lists the names, which are quoted because they hold
+  spaces and parentheses). It stays a non-Claude model, or the opinion is not independent.
+- **One call at a time, in the foreground.** If the harness moves a running call to the
+  background, wait for its notification and read that output; do not start it again.
 
-**Reading the answer.** `agy` usually prints the answer to stdout. For a long answer it may instead
-print a short summary plus a `file://` link to a file like
+The answer is printed to stdout. A long one may come as a short summary plus a `file://` link to
 `~/.gemini/antigravity-cli/brain/<id>/<name>.md`; that file holds the full response, so read it.
 
-**Required flags, no exceptions:**
+## When the call fails
 
-| Flag            | Why                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| `--model "..."` | Pro-tier model; quoted because the name has spaces and parentheses                         |
-| `--mode plan`   | Read-only: `agy` reads and searches the project but cannot write files or run commands     |
-| `-p`            | Non-interactive headless mode                                                              |
+Check what came back before treating it as an answer; two of these exit with status 0.
 
-`--mode plan` replaces `--dangerously-skip-permissions`. Without either flag `agy -p` hangs on a
-tool-approval prompt nobody can answer headless; plan mode needs no approval for reading, and
-auto-approving every tool is what Claude Code's auto-mode classifier blocks. Never add
-`--dangerously-skip-permissions` back: a second opinion needs to read, not to act. Ask for
-analysis, not actions: asked to change something, `agy` in plan mode writes an implementation
-plan under `~/.gemini/antigravity-cli/brain/` and stops for approval instead.
+| What you see | What it is | What to do |
+|---|---|---|
+| `jetski: no output produced — a tool required the "<name>" permission …`, exit 0 | `agy` called a tool that needs approval and the whole answer was dropped; the message names the permission, not what was tried | Retry **once**. Permission `command`, and the question plainly needed a search: keep the paths and paste what it would have searched for. Any other permission (`read_file` is a path outside the project, often one you never named): the no-tool guard with excerpts. Ignore the message's own advice about `--dangerously-skip-permissions` |
+| Exit 0 with a line or two and no answer | A pointer to a file it wrote, a question back, or time that ran out while a subagent worked | A `file://` link into `~/.gemini/antigravity-cli/brain/`: read that file, it is the answer. Otherwise retry once: a narrower question, the no-tool guard, excerpts |
+| `print timeout …`, `DEADLINE_EXCEEDED`, exit 3 | The time ran out, usually while it opened file after file | Retry once: a narrower question, the no-tool guard, excerpts |
+| `error: invalid model selection`, exit 1 | The pinned model does not exist in this `agy` | Unavailable: say which name failed and that `agy models` lists the valid ones |
+| `agy: command not found`, an auth or capacity error | Not installed, not signed in, or over capacity | Unavailable |
 
-**DO NOT use:**
+A retry that fails as well is **unavailable**. Unavailable means: tell the user the opinion was
+not obtained and why, and go on with your own analysis. Never fall back to a smaller or weaker
+model: a weak second opinion is false confidence. When a retry replaced a file with your
+excerpt, say so with the result: the opinion then rests on your selection, not on the source.
 
-- `$()` command substitution (triggers a permission prompt)
-- `/tmp/` file redirects (triggers a permission prompt)
-- `run_in_background` (`agy -p` never flushes its output when backgrounded)
+## More than one round
 
-Set a **600-second timeout** on the Bash tool call (`agy` may need time to read files and reason;
-its own `--print-timeout` defaults to 0, waiting for the turn to finish).
-
-### Step 2b: Multi-Turn Discussion (Autonomous)
-
-When the topic warrants debate (architecture, design reviews, trade-off analysis), **run the full
-multi-turn conversation autonomously**; do NOT ask the user for permission between rounds. Push
-back on `agy`'s points, let it push back on yours, iterate until you reach consensus or clearly
-identify the disagreements. Typically 2-4 rounds.
-
-Continue the same conversation instead of starting fresh, in the foreground, prompt in English:
+For a debate (architecture, a design review, a trade-off), continue the same conversation instead
+of starting a new one, and run the rounds without asking the user in between, until you agree or
+the disagreement is clear; two to four rounds is typical. A clear and complete first answer needs
+no second round.
 
 ```bash
-agy -c --model "${APOGEE_SECOND_OPINION_MODEL:-Gemini 4 Argon (Low)}" --mode plan -p '<your English follow-up>' 2>&1 | grep -viE '^(Warning|Loading|Registering|Scheduling|Data collection|Flushing|\[dotenv|True color)'
+agy -c --model "${APOGEE_SECOND_OPINION_MODEL:-Gemini 4 Carbon (High)}" --mode plan --print-timeout 540s -p '<the follow-up>'
 ```
 
-`-c` (`--continue`) resumes the most recent conversation. If other `agy` sessions may run
-concurrently, capture the conversation id from the first call and resume that exact one instead:
+`-c` continues the most recent conversation of this machine, so send the follow-up right after
+the answer it replies to. In a session that runs several `agy` conversations (subagents, another
+terminal), add `--output-format json` to every call instead: the output is one JSON object with
+`response` and `conversation_id`, and the follow-up takes `--conversation <id>` in place of `-c`.
+Everything in "The call" applies to each round, and so does the guard: the no-tool one, unless
+the round lists new files to open.
 
-```bash
-agy --conversation <id> --model "${APOGEE_SECOND_OPINION_MODEL:-Gemini 4 Argon (Low)}" --mode plan -p '<your English follow-up>' 2>&1 | grep -viE '^(Warning|Loading|Registering|Scheduling|Data collection|Flushing|\[dotenv|True color)'
-```
+## Present the result
 
-The required-flags table applies to every follow-up round too. Run rounds **sequentially**; never
-launch parallel `agy` calls.
-
-**When to use multi-turn:**
-
-- Design reviews or architecture discussions: run the full debate autonomously
-- `agy`'s answer is vague: ask it to be specific about the part that matters
-- You want to challenge its reasoning: push back and see if it holds
-- The question naturally has layers, e.g. "which approach?" then "what are the migration risks?"
-
-**When NOT to use multi-turn:**
-
-- The first answer was clear and complete: just present it
-- You're asking an unrelated question: start a fresh call (omit `-c`)
-
-### Step 3: Present the Result
-
-**If multi-turn:** present a consolidated synthesis: the key agreements, remaining disagreements,
-and your joint recommendation. Don't dump each round's raw output; the user wants the conclusion,
-not the transcript.
-
-**If single-turn:** present `agy`'s response, then add your own brief synthesis: where you agree,
-where you disagree, and what the user should take away from both perspectives. The value is in
-the synthesis, not just the raw second opinion.
-
-**If `agy` is unavailable** (hangs past the timeout, returns nothing, errors, or isn't installed):
-report that plainly and continue with your own analysis. Do NOT silently fall back to a weaker
-model; a weak second opinion isn't worth the false confidence it creates. Tell the user the opinion
-was unavailable and why.
+- **One round**: `agy`'s points, then your synthesis: where you agree, where you disagree and on
+  what evidence, what the user should take from both.
+- **Several rounds**: the agreements, the remaining disagreements and the joint recommendation,
+  not the transcript.
+- Where `agy` contradicts a fact, check a source before siding with either model.
