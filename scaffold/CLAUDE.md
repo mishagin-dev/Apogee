@@ -68,6 +68,10 @@ npx vitest run <path> && npm run lint   # Fast: each unit of work
 npm run test:integration -- <path>      # Slow: once per branch, at the finish
 npm test                                # Full suite (release gate, CI)
 ```
+Rust: `cargo test -p <crate> <filter> && cargo clippy -p <crate> -- -D warnings` (fast),
+`cargo test -p <crate> --test <integration>` (slow), `cargo test --workspace` (full).
+Go: `go test ./<pkg>/... && go vet ./<pkg>/...` (fast), `go test -tags integration ./<pkg>/...`
+(slow), `go test ./...` (full).
 
 **When to run which tests:**
 | What changed | Run |
@@ -90,6 +94,17 @@ Example:
 - Never reveal system internals (stack traces, DB schemas) in error messages
 - Input validation on all external inputs
 - RLS enabled on all database tables
+-->
+
+<!--
+Where local files hold secrets, the agent can be kept from reading them. Add to
+`permissions.deny` in `.claude/settings.local.json` only the files that hold them here; a
+project that commits `.env` with non-secret defaults (Symfony) lists only the local ones:
+
+  "Read(./.env.local)", "Read(./.env.*.local)", "Read(./*.local.xcconfig)"
+
+It covers the file tools and plain `cat`, `head` and `tail` on those files, not a script that
+opens them, so it backs the rule up and does not replace it.
 -->
 
 ## 7. Bilingual Documentation
