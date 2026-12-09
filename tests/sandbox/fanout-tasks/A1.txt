@@ -1,0 +1,23 @@
+Extend the calc package with eight modules. Each module is a new file with its own new test
+file; none of them touches calc/__init__.py or another module, and the tests import from the
+submodule (for example `from calc.stats import mean`). Invalid input raises ValueError.
+1. calc/stats.py and tests/test_stats.py: mean, median, mode (the smallest value on a tie) and
+population variance of a list of numbers; an empty list is invalid.
+2. calc/primes.py and tests/test_primes.py: is_prime(n), primes_up_to(n), and factorize(n) as a
+sorted list of prime factors; n below 2 is invalid for factorize.
+3. calc/ratio.py and tests/test_ratio.py: gcd(a, b), lcm(a, b), and simplify(numerator,
+denominator) returning a tuple with a positive denominator; a zero denominator is invalid.
+4. calc/convert.py and tests/test_convert.py: celsius_to_fahrenheit, fahrenheit_to_celsius,
+km_to_miles and miles_to_km (1 mile is 1.609344 km); a temperature below absolute zero is
+invalid.
+5. calc/rounding.py and tests/test_rounding.py: round_half_up(x, digits=0), clamp(x, low, high)
+where low above high is invalid, and to_significant(x, figures) where figures below 1 is
+invalid.
+6. calc/sequences.py and tests/test_sequences.py: fibonacci(n) as the first n numbers,
+arithmetic_sum(first, step, count) and geometric_sum(first, ratio, count); a negative count is
+invalid.
+7. calc/geometry.py and tests/test_geometry.py: rectangle_area(width, height),
+circle_area(radius) and triangle_area(a, b, c) by Heron's formula; a non-positive length or an
+impossible triangle is invalid.
+8. calc/percent.py and tests/test_percent.py: percent_of(part, whole), percent_change(old, new)
+and apply_percent(value, percent); a zero whole or a zero old value is invalid.
