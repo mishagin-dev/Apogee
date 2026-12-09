@@ -28,6 +28,8 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
   `scaffold/CLAUDE.md` is a project-only template; never put a general rule there.
 - **UI work from designs is Apogee's own `apogee:ui`**: no third-party unslop or frontend-design
   skill: they redesign or are web-only; Pencil MCP stays with the main session.
+- **`apogee:qa` scripts are called by absolute path, not from a plugin `bin/`** (ADR 0011): the
+  strict validator refuses `bin/`. Its version bump and CHANGELOG come from `/apogee:release`.
 - **Machinery vs content vs preferences** — respect the boundary (ADR 0002): hooks/skills go in
   `plugins/apogee/`; project templates in `scaffold/`; personal prefs stay in `~/.claude/settings.json`.
 
