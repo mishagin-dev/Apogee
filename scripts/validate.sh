@@ -19,7 +19,8 @@
 #                       setup.sh, sync.sh, install.sh, root CLAUDE.md (see
 #                       scripts/lang-check-allowlist.txt for known exceptions)
 #   7b. Frontmatter    — agents/*.md and skills/*/SKILL.md have name + description;
-#                       a pinned `model` comes with an `effort`
+#                       a pinned `model` comes with an `effort`; every agent is in a
+#                       SubagentStart matcher of hooks.json
 #   7c. Skill links    — every relative link in a SKILL.md or a skill reference resolves
 #   8. Plugin validator — `claude plugin validate --strict` (skipped without the CLI)
 #   9. Backstop smoke  — tests/smoke-run-plan.sh against real br + git-flow sandboxes
@@ -329,11 +330,13 @@ echo "Stage 7 done."
 # ---------------------------------------------------------------------------
 echo "=== Stage 7b: agent and skill frontmatter ==="
 stage7b_out="$(python3 - "${PLUGIN_ROOT}" <<'PYEOF'
-import glob, os, re, sys
+import glob, json, os, re, sys
 
 root = sys.argv[1]
 files = sorted(glob.glob(os.path.join(root, "agents", "*.md"))
                + glob.glob(os.path.join(root, "skills", "*", "SKILL.md")))
+with open(os.path.join(root, "hooks", "hooks.json"), encoding="utf-8") as f:
+    matchers = [entry.get("matcher", "") for entry in json.load(f)["hooks"].get("SubagentStart", [])]
 bad = 0
 for path in files:
     rel = os.path.relpath(path, root)
@@ -353,6 +356,11 @@ for path in files:
     if model and model != "inherit" and "effort" not in keys:
         print(f"FAIL {rel}: model '{model}' without 'effort'")
         bad += 1
+    if rel.startswith("agents" + os.sep):
+        agent = "apogee:" + keys.get("name", "").strip().strip("\"'")
+        if not any(re.search(m, agent) for m in matchers):
+            print(f"FAIL {rel}: {agent} is not in a SubagentStart matcher of hooks.json, so it gets no rules")
+            bad += 1
 print(f"checked {len(files)} files")
 sys.exit(1 if bad else 0)
 PYEOF
