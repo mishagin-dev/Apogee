@@ -25,7 +25,8 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
 
 Apogee ships three agents to delegate to, with fixed tiers: `apogee:scout` (Haiku, read-only search),
 `apogee:worker` (Sonnet, implements a brief, never commits), `apogee:reviewer` (Opus, review).
-Skills call four more themselves: `rules-auditor`, `test-runner`, `fact-checker`, `researcher`.
+Skills call five more themselves: `rules-auditor`, `test-runner`, `fact-checker`, `researcher`,
+`tester`.
 This section is for the main session; a subagent follows its own brief and skips it.
 
 - **The session model sets the mode.** On a Fable model you are the lead: a task that touches
@@ -98,6 +99,7 @@ This section is for the main session; a subagent follows its own brief and skips
 | Second opinion | `/apogee:second-opinion` (`agy`) |
 | Text a user sees: UI strings, translations, glossary, store listings, pages | `/apogee:texts`: "Texts and UI" below |
 | Screens, components, styles; building from a Pencil design | `/apogee:ui`: "Texts and UI" below |
+| Exploratory QA of the app running locally: cases, sweep, testers, bugs into tests | `/apogee:qa [setup\|cases\|sweep\|explore\|codify]`, started by the user |
 | Plan, delegate to tiered agents, verify | `/apogee:lead <task>` (automatic on Fable) |
 | Agent context / human docs | `/apogee:update-docs` / `/apogee:public-docs` |
 | Continue a task in a fresh session | `/apogee:handoff`, then `/clear` |
