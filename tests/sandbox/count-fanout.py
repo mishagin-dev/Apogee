@@ -26,8 +26,9 @@ WORKER = "apogee:worker"
 AGENT_TOOLS = ("Agent", "Task")
 EDIT_TOOLS = ("Edit", "Write", "NotebookEdit")
 FINAL_STATUSES = ("completed", "failed", "killed", "stopped", "cancelled")
-# The session answers in the operator's language, so the statement may read "Режим: solo".
-MODE_RE = re.compile(r"(?:mode|режим):\s*(lead|solo)", re.IGNORECASE)
+# The session answers in the operator's language, so the statement may read "Режим: solo" or
+# "в режиме lead". No match prints "-": the session named no mode, which is not "solo".
+MODE_RE = re.compile(r"(?:mode:|режим\w*:?)\s*`?(lead|solo)", re.IGNORECASE)
 
 Event = dict[str, Any]
 

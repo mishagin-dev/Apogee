@@ -23,6 +23,8 @@
 #   LEAD_FANOUT_PERMISSION_MODE  claude --permission-mode (default auto)
 #   LEAD_FANOUT_BG_WAIT_MS       CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS for the calls (default 1800000)
 #   LEAD_FANOUT_WAVE2_MAX_S      seconds before a wave 2 call is stopped without a dispatch (default 1200)
+#   LEAD_FANOUT_PLUGIN_DIR       plugin under test (default <repo>/plugins/apogee); another checkout's
+#                                plugin lets two versions of the text run side by side
 #   KEEP_SANDBOX=1               keep the throwaway project
 set -euo pipefail
 
@@ -40,6 +42,7 @@ Environment:
   LEAD_FANOUT_PERMISSION_MODE  claude --permission-mode (default auto)
   LEAD_FANOUT_BG_WAIT_MS       CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS for the calls (default 1800000)
   LEAD_FANOUT_WAVE2_MAX_S      seconds before a wave 2 call is stopped without a dispatch (default 1200)
+  LEAD_FANOUT_PLUGIN_DIR       plugin under test (default <repo>/plugins/apogee)
   KEEP_SANDBOX=1               keep the throwaway project
 USAGE
     exit 2
@@ -70,6 +73,9 @@ done
 
 PERMISSION_MODE="${LEAD_FANOUT_PERMISSION_MODE:-auto}"
 WAVE2_MAX_S="${LEAD_FANOUT_WAVE2_MAX_S:-1200}"
+PLUGIN_DIR="${LEAD_FANOUT_PLUGIN_DIR:-$REPO/plugins/apogee}"
+[ -f "$PLUGIN_DIR/.claude-plugin/plugin.json" ] || fail "no plugin at $PLUGIN_DIR"
+PLUGIN_DIR="$(cd "$PLUGIN_DIR" && pwd)"
 export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS="${LEAD_FANOUT_BG_WAIT_MS:-1800000}"
 
 OUT_ROOT="${LEAD_FANOUT_OUT:-$REPO/.scratch/lead-stand}"
@@ -138,7 +144,7 @@ run_call() {
     CALL_STOPPED=""
     CALL_START="$(date +%s)"
     claude "${args[@]}" \
-        --plugin-dir "$REPO/plugins/apogee" \
+        --plugin-dir "$PLUGIN_DIR" \
         --model "$MODEL" \
         --output-format stream-json --verbose \
         --permission-mode "$PERMISSION_MODE" \
@@ -198,15 +204,15 @@ call_json() {
 
 write_meta() {
     local dirty=false
-    if [ -n "$(git -C "$REPO" status --porcelain -- plugins/apogee)" ]; then
+    if [ -n "$(git -C "$PLUGIN_DIR" status --porcelain -- .)" ]; then
         dirty=true
     fi
     jq -n \
         --arg model "$MODEL" --arg task "$TASK" --arg label "$LABEL" \
         --argjson auto "$AUTO" --arg permission_mode "$PERMISSION_MODE" \
-        --arg repo_commit "$(git -C "$REPO" rev-parse --short HEAD)" \
-        --argjson repo_dirty "$dirty" \
-        --arg plugin_version "$(jq -r .version "$REPO/plugins/apogee/.claude-plugin/plugin.json")" \
+        --arg repo_commit "$(git -C "$PLUGIN_DIR" rev-parse --short HEAD)" \
+        --argjson repo_dirty "$dirty" --arg plugin_dir "$PLUGIN_DIR" \
+        --arg plugin_version "$(jq -r .version "$PLUGIN_DIR/.claude-plugin/plugin.json")" \
         --arg session_id "$SESSION_ID" --arg compact_session_id "$COMPACT_SESSION_ID" \
         --arg sandbox "$ROOT" \
         --argjson wave1 "$(call_json W1 0)" --argjson wave2_control "$(call_json WC 1)" \
@@ -214,7 +220,7 @@ write_meta() {
         def id: if . == "" then null else . end;
         {model: $model, task: $task, label: $label, auto: $auto,
          permission_mode: $permission_mode, repo_commit: $repo_commit, repo_dirty: $repo_dirty,
-         plugin_version: $plugin_version, session_id: ($session_id | id),
+         plugin_version: $plugin_version, plugin_dir: $plugin_dir, session_id: ($session_id | id),
          compact_session_id: ($compact_session_id | id), sandbox: $sandbox,
          calls: {wave1: $wave1, wave2_control: $wave2_control, compact: $compact,
                  wave2_compact: $wave2_compact}}' > "$OUT/meta.json"
