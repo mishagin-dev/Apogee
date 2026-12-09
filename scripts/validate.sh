@@ -4,11 +4,13 @@
 #
 # Checks:
 #   1. Python syntax  — py_compile every *.py under plugins/
-#   2. Shell syntax   — bash -n every *.sh in the repo (excluding .git)
+#   2. Shell syntax   — bash -n every *.sh in the repo (excluding .git) and the qa
+#                       skill's entry point; node --check every *.mjs under plugins/
+#                       (skipped without node)
 #   3. JSON validity  — jq empty every *.json in the repo (excluding .git)
 #   4. Hook paths     — every ${CLAUDE_PLUGIN_ROOT}/<path> in hooks.json must
 #                       resolve to an existing file under plugins/apogee/
-#   5. Self-tests     — --test modes of the hooks and the fan-out counter
+#   5. Self-tests     — --test modes of the hooks, the fan-out counter and the qa scripts
 #   6. Version lockstep — plugin.json version == marketplace.json plugins[0].version
 #                       == CHANGELOG.md's top-most ## [x.y.z] header; the two copies of
 #                       the GEMINI.md template are identical and agree with the
@@ -18,9 +20,11 @@
 #                       scripts/lang-check-allowlist.txt for known exceptions)
 #   7b. Frontmatter    — agents/*.md and skills/*/SKILL.md have name + description;
 #                       a pinned `model` comes with an `effort`
+#   7c. Skill links    — every relative link in a SKILL.md or a skill reference resolves
 #   8. Plugin validator — `claude plugin validate --strict` (skipped without the CLI)
 #   9. Backstop smoke  — tests/smoke-run-plan.sh against real br + git-flow sandboxes
-#                       (skipped without the binaries)
+#                       (skipped without the binaries); the unit suites under tests/ and
+#                       the qa scripts against their fixture (tests/sandbox/qa-smoke.sh --cli)
 #
 # Exits 0 if all stages pass, 1 on any failure.
 #
@@ -57,6 +61,20 @@ while IFS= read -r -d '' f; do
         fail=1
     fi
 done < <(find "${REPO_ROOT}" -path "${REPO_ROOT}/.git" -prune -o -name "*.sh" -print0)
+if ! bash -n "${REPO_ROOT}/plugins/apogee/skills/qa/scripts/apogee-qa" 2>/dev/null; then
+    echo "FAIL sh plugins/apogee/skills/qa/scripts/apogee-qa"
+    fail=1
+fi
+if command -v node >/dev/null 2>&1; then
+    while IFS= read -r -d '' f; do
+        if ! node --check "$f" 2>/dev/null; then
+            echo "FAIL mjs $f"
+            fail=1
+        fi
+    done < <(find "${REPO_ROOT}/plugins" -name "*.mjs" -print0)
+else
+    echo "skip  node not installed (*.mjs syntax)"
+fi
 echo "Stage 2 done."
 
 # ---------------------------------------------------------------------------
@@ -152,7 +170,24 @@ HOOK_SELFTESTS=(
     "bash ${REPO_ROOT}/plugins/apogee/hooks/core/security-scan.sh"
     "python3 ${REPO_ROOT}/plugins/apogee/hooks/core/apogee-session-start.py"
     "python3 ${REPO_ROOT}/tests/sandbox/count-fanout.py"
+    "bash ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/apogee-qa"
+    "python3 ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/hostguard.py"
+    "python3 ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/replay.py"
+    "python3 ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/tree.py"
+    "bash ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/cli-sandbox.sh"
+    "bash ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/pw.sh"
 )
+# The sweep needs node and the port preflight needs lsof; a runner without one skips that test.
+if command -v node >/dev/null 2>&1; then
+    HOOK_SELFTESTS+=("node ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/sweep.mjs")
+else
+    echo "skip  node not installed (sweep.mjs --test)"
+fi
+if command -v lsof >/dev/null 2>&1; then
+    HOOK_SELFTESTS+=("bash ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/preflight.sh")
+else
+    echo "skip  lsof not installed (preflight.sh --test)"
+fi
 for entry in "${HOOK_SELFTESTS[@]}"; do
     if ${entry} --test > /dev/null 2>&1; then
         echo "ok  ${entry##* } --test"
@@ -328,6 +363,38 @@ stage7b_rc=$?
 echo "Stage 7b done."
 
 # ---------------------------------------------------------------------------
+# Stage 7c: relative links in skills. A SKILL.md points at its references and
+#           scripts by path; a renamed or unwritten file leaves the agent with
+#           an instruction to read something that is not there.
+# ---------------------------------------------------------------------------
+echo "=== Stage 7c: skill links ==="
+stage7c_out="$(python3 - "${PLUGIN_ROOT}" <<'PYEOF'
+import glob, os, re, sys
+
+root = sys.argv[1]
+files = sorted(glob.glob(os.path.join(root, "skills", "*", "SKILL.md"))
+               + glob.glob(os.path.join(root, "skills", "*", "references", "*.md")))
+bad = 0
+for path in files:
+    with open(path, encoding="utf-8") as f:
+        text = re.sub(r"```.*?```", "", f.read(), flags=re.S)
+    for target in re.findall(r"\]\(([^)\s]+)\)", text):
+        if re.match(r"[a-z][a-z0-9+.-]*:|#", target):
+            continue
+        target = target.split("#", 1)[0]
+        if not os.path.exists(os.path.join(os.path.dirname(path), target)):
+            print(f"FAIL {os.path.relpath(path, root)}: link to missing file {target}")
+            bad += 1
+print(f"checked {len(files)} files")
+sys.exit(1 if bad else 0)
+PYEOF
+)"
+stage7c_rc=$?
+[ -n "${stage7c_out}" ] && echo "${stage7c_out}"
+[ "${stage7c_rc}" -ne 0 ] && fail=1
+echo "Stage 7c done."
+
+# ---------------------------------------------------------------------------
 # Stage 8: official plugin validator (manifest, frontmatter, hook schema).
 #          Skipped where the claude CLI is absent (CI), so it never blocks there.
 # ---------------------------------------------------------------------------
@@ -387,6 +454,12 @@ if bash "${REPO_ROOT}/tests/hook-units.sh" >/dev/null 2>&1; then
     echo "ok  tests/hook-units.sh"
 else
     echo "FAIL tests/hook-units.sh (run it directly for details)"
+    fail=1
+fi
+if bash "${REPO_ROOT}/tests/sandbox/qa-smoke.sh" --cli >/dev/null 2>&1; then
+    echo "ok  tests/sandbox/qa-smoke.sh --cli"
+else
+    echo "FAIL tests/sandbox/qa-smoke.sh --cli (run it directly for details)"
     fail=1
 fi
 echo "Stage 9 done."

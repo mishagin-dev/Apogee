@@ -1,0 +1,2 @@
+{"driver": "sandbox", "args": ["tests/sandbox/qa-fixture/tool.py", "sum", "2", "3"]}
+{"expect": {"exit": 1}}

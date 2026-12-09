@@ -1,0 +1,2 @@
+{"driver": "sandbox", "args": ["tests/sandbox/qa-fixture/tool.py", "check", "no-such-file"]}
+{"expect": {"exit": 0, "stderr": "not found"}}
