@@ -10,7 +10,9 @@
 #                       resolve to an existing file under plugins/apogee/
 #   5. Self-tests     — --test modes of the hooks and the fan-out counter
 #   6. Version lockstep — plugin.json version == marketplace.json plugins[0].version
-#                       == CHANGELOG.md's top-most ## [x.y.z] header
+#                       == CHANGELOG.md's top-most ## [x.y.z] header; the two copies of
+#                       the GEMINI.md template are identical and agree with the
+#                       second-opinion skill's guard line
 #   7. Language policy — no unallowlisted Cyrillic in plugins/apogee/**, scripts/**,
 #                       setup.sh, sync.sh, install.sh, root CLAUDE.md (see
 #                       scripts/lang-check-allowlist.txt for known exceptions)
@@ -208,6 +210,16 @@ if ! cmp -s "${REPO_ROOT}/scaffold/GEMINI.md" \
     fail=1
 else
     echo "ok  GEMINI.md template copies match"
+fi
+# The template's second-opinion section switches on the opening words of the guard line the
+# skill puts first in every prompt; a reworded guard would switch it off in every project.
+GUARD_OPENING="Call no tool"
+if grep -qF "\"${GUARD_OPENING}\"" "${REPO_ROOT}/scaffold/GEMINI.md" \
+    && [ "$(grep -cF "\`${GUARD_OPENING} " "${REPO_ROOT}/plugins/apogee/skills/second-opinion/SKILL.md")" -ge 2 ]; then
+    echo "ok  second-opinion guard opening matches the GEMINI.md template"
+else
+    echo "FAIL lockstep: the guard opening \"${GUARD_OPENING}\" must be quoted in scaffold/GEMINI.md and open both guard forms in second-opinion/SKILL.md"
+    fail=1
 fi
 echo "Stage 6 done."
 

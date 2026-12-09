@@ -1,6 +1,6 @@
 ---
 name: second-opinion
-description: "Independent second opinion from another model family through the local `agy` CLI; it can read the whole project, so it is used only when the user asks for one (\"second opinion\", \"ask agy\", \"cross-check this\", \"вторая точка зрения\"), or when a skill calls it (research, plan-feature, readme, init)."
+description: "Independent second opinion from another model family through the local `agy` CLI; it can open any file of the project, so it is used only when the user asks for one (\"second opinion\", \"ask agy\", \"cross-check this\", \"вторая точка зрения\"), or when a skill calls it (research, plan-feature, readme, init)."
 ---
 
 # Second Opinion via agy
@@ -96,7 +96,7 @@ Check what came back before treating it as an answer; two of these exit with sta
 
 | What you see | What it is | What to do |
 |---|---|---|
-| `jetski: no output produced — a tool required the "<name>" permission …`, exit 0 | `agy` called a tool that needs approval and the whole answer was dropped; the message names the permission, not what was tried | Retry **once**. Permission `command`, and the question plainly needed a search: keep the paths and paste what it would have searched for. Any other permission (`read_file` is a path outside the project, often one you never named): the no-tool guard with excerpts. Ignore the message's own advice about `--dangerously-skip-permissions` |
+| `jetski: no output produced — a tool required the "<name>" permission …`, exit 0 | `agy` called a tool that needs approval and the whole answer was dropped; the message names the permission, not what was tried | Retry **once**. Permission `command`, and the question plainly needed a search: keep the paths and paste what it would have searched for. Otherwise (`read_file` is a path outside the project, often one you never named): the no-tool guard with excerpts. Ignore the message's own advice about `--dangerously-skip-permissions` |
 | Exit 0 with a line or two and no answer | A pointer to a file it wrote, a question back, or time that ran out while a subagent worked | A `file://` link into `~/.gemini/antigravity-cli/brain/`: read that file, it is the answer. Otherwise retry once: a narrower question, the no-tool guard, excerpts |
 | `print timeout …`, `DEADLINE_EXCEEDED`, exit 3 | The time ran out, usually while it opened file after file | Retry once: a narrower question, the no-tool guard, excerpts |
 | `error: invalid model selection`, exit 1 | The pinned model does not exist in this `agy` | Unavailable: say which name failed and that `agy models` lists the valid ones |

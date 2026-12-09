@@ -81,5 +81,5 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
 ## 5. Testing
 
 - After editing hooks, run `bash scripts/validate.sh` (py/sh/json syntax, `${CLAUDE_PLUGIN_ROOT}`
-  hook-path resolution, the `--test` self-tests, version lockstep, and the language-policy
+  hook-path resolution, the `--test` self-tests, version and `GEMINI.md` template lockstep, and the language-policy
   check; CI runs it too).

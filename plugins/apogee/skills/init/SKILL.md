@@ -51,16 +51,20 @@ cover both files.
    model: these belong in `CLAUDE.md`), or **reviewer** (a constraint a reviewer must hold on
    every call, or a rule for the owner's interactive `agy` sessions, and no reading list: it
    goes under "Project notes"). A file the owner
-   wrote from scratch is theirs: show the differences and offer to keep it as it is.
+   wrote from scratch is theirs: show the differences and offer to keep it as it is. Check each
+   project line against `CLAUDE.md`: one it already states is dropped, one it contradicts goes
+   into the plan as a question, not into the file.
 4. Show the plan for both files: toolkit and template lines to drop, project lines to keep and
    where they go (Project Rules, Testing, …; a section `CLAUDE.md` lacks is created), reviewer
    lines for "Project notes", and a missing `GEMINI.md` to be created. Ask for confirmation;
    these are the user's files.
-5. Rewrite `CLAUDE.md` into the scaffold layout
-   (`${CLAUDE_PLUGIN_ROOT}/../../scaffold/CLAUDE.md` is not reachable from a project, so use the
-   section list above), preserving every project line verbatim. Sections that end up empty keep
-   only their heading and a one-line comment. Write `GEMINI.md` as a copy of the template, with
-   the reviewer lines under "Project notes".
+5. Write only what the plan changed. A `CLAUDE.md` that had general sections is rewritten into
+   the scaffold layout (`${CLAUDE_PLUGIN_ROOT}/../../scaffold/CLAUDE.md` is not reachable from a
+   project, so use the section list above), preserving every project line verbatim; sections
+   that end up empty keep only their heading and a one-line comment. One without them keeps its
+   own layout and only gains the lines moved from `GEMINI.md`. A `GEMINI.md` the plan replaces
+   becomes a copy of the template, with the reviewer lines under "Project notes"; one that
+   matched the template, or that the owner chose to keep, is not touched.
 6. Report what was removed and what was kept. Stop; the rest of init does not run.
 
 

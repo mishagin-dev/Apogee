@@ -275,8 +275,9 @@ Each finding: [high|medium|low] <section>: <quote> — what is wrong — evidenc
 Judge the findings as `review-work` does, and reject what misread intent with one line each. A
 valid fact finding is fixed at once: a false claim never ships. Valid QUALITY findings go to the
 user through `AskUserQuestion`: fix them all, pick which, or ship as is. If the agent cannot run,
-fall back to `/apogee:second-opinion` (the `agy` CLI): ask it to verify every concrete claim in
-`README.md` against the code, plus the QUALITY brief above.
+fall back to `/apogee:second-opinion` (the `agy` CLI). It cannot search, so find the file behind
+each concrete claim yourself and list those files with `README.md`; ask it to check the claims
+against them, plus the QUALITY brief above.
 
 ### Step 6: Apply Fixes
 

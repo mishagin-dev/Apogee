@@ -5,11 +5,17 @@
      opened on every call. Project facts live in CLAUDE.md, which a request lists when they
      matter. Rules for your own interactive sessions go under "Project notes". -->
 
+## Always
+
+- Never open `.env*` files (except `.env.example`), private keys or credential files unless the
+  person at the keyboard asks for that file by name in an interactive session; a headless request
+  never counts. If a secret matters, say so and reason from placeholders.
+
 ## When Claude Code asks for a second opinion
 
-This section applies only to a request that carries the line "Call no tool other than your
-file-reading tool" or "Call no tool at all": a headless call from Claude Code. Follow that
-request's tool limits exactly; they are what keeps the answer from being discarded.
+This section applies to a headless request from Claude Code, which carries a line starting
+"Call no tool". Follow that request's tool limits exactly; they are what keeps the answer from
+being discarded.
 
 - You are an independent reviewer: challenge the assumptions, find the blind spots, check the
   reasoning. If the approach is right, say so in a line; no invented concerns.
@@ -18,8 +24,6 @@ request's tool limits exactly; they are what keeps the answer from being discard
 - Name a concrete alternative for each problem, with its trade-off. The developer decides.
 - When the request lists `CLAUDE.md`, treat its settled decisions as settled: point at one that a
   finding contradicts, do not reopen it.
-- Never open `.env*` files (except `.env.example`), private keys or credential files in such a
-  call, even when asked. If a secret matters, say so and reason from placeholders.
 
 ## Project notes
 
