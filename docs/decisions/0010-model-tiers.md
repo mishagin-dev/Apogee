@@ -150,3 +150,27 @@ browser and acceptance runs) are written with the change and run once per branch
 per unit runs only for an area the owner named (the project's `CLAUDE.md` or the approved plan),
 and never replaces the finish's review. This narrows the previous amendment: `--workflow` is for
 wide, uniform work only, with no reviewer per unit.
+
+## Amendment (2026-12-09) — a forced lead lasts until the work is closed
+
+Measured on the lead fan-out stand (`tests/sandbox/lead-fanout.sh`: one task through
+`/apogee:lead`, then a second task on a plain fork of the session and on a compacted fork).
+Neither model fans out narrowly: Opus and Fable sent every independent unit in one message in
+every first wave and every uncompacted second wave (13 runs). What differed was compaction. With
+the text of 5.4.1 an Opus lead went solo on the second task after `/compact` in 2 of 6 runs of
+the first series and in 7 of 8 of the second, each time saying the session was on Opus and
+`/apogee:lead` had not been invoked this time; Fable stayed the lead in 7 of 7. Compaction drops
+the skill body, which held the only sentence giving the mode a duration, while the Delegation
+rule is injected again and tells a non-Fable session to work solo.
+
+The rule now carries the duration itself: `/apogee:lead` holds "not for one prompt", for later
+tasks on that work, also after a compaction, until the work is closed through `/apogee:finish`
+or the session is cleared; `lead/SKILL.md` says the same. Run interleaved with the old text, the
+new one kept the Opus lead after compaction in 8 of 8 runs. On the new text Opus on the
+shared-file task (3 runs) and Fable (6 runs) led as before, and an Opus session that never ran
+`/apogee:lead` stayed solo in all three waves.
+
+Decision 2 stands: the automatic lead is Fable-only and no hook chooses the mode. A hook note
+after compaction was considered and left out: the sentence alone met the criterion set before
+the runs, and the note would depend on the transcript format. The stand's tasks are small Python
+modules; it says nothing about what serialises a lead in a tree with a shared build.
