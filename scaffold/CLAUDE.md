@@ -101,7 +101,7 @@ Where local files hold secrets, the agent can be kept from reading them. Add to
 `permissions.deny` in `.claude/settings.local.json` only the files that hold them here; a
 project that commits `.env` with non-secret defaults (Symfony) lists only the local ones:
 
-  "Read(./.env.local)", "Read(./.env.*.local)", "Read(./*.local.xcconfig)"
+  "Read(**/.env.local)", "Read(**/.env.*.local)", "Read(**/*.local.xcconfig)"
 
 It covers the file tools and plain `cat`, `head` and `tail` on those files, not a script that
 opens them, so it backs the rule up and does not replace it.

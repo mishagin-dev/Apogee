@@ -8,7 +8,7 @@
 #   3. JSON validity  — jq empty every *.json in the repo (excluding .git)
 #   4. Hook paths     — every ${CLAUDE_PLUGIN_ROOT}/<path> in hooks.json must
 #                       resolve to an existing file under plugins/apogee/
-#   5. Self-tests     — hook --test modes (enforce-git-flow-skill)
+#   5. Self-tests     — --test modes of the hooks and the fan-out counter
 #   6. Version lockstep — plugin.json version == marketplace.json plugins[0].version
 #                       == CHANGELOG.md's top-most ## [x.y.z] header
 #   7. Language policy — no unallowlisted Cyrillic in plugins/apogee/**, scripts/**,

@@ -29,7 +29,7 @@ caller's conversation. Other agents may be editing files in the same tree while 
 
 <output_format>
 Per command: the command, `PASS` or `FAIL` with the exit status, the runner's own summary line
-as it printed it, then each failure. For a pass, one line. No preamble, no advice on how to fix.
+as it printed it (each one, when it prints several), then each failure. For a pass, one line. No preamble, no advice on how to fix.
 
 <example>
 `cargo test -p queue` — FAIL (exit 101), `test result: FAILED. 41 passed; 2 failed; 0 ignored`

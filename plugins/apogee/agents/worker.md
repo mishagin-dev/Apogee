@@ -43,7 +43,8 @@ files of the same tree at the same time.
 
 <output_format>
 Status first (`DONE`, `BLOCKED` or `PARTIAL`), then the files changed with one line each, the
-test command with its exit status and the runner's summary line as printed, and anything the
+test command with its exit status and the runner's summary line as printed (each one, when it
+prints several), and anything the
 lead must check by eye. No preamble, no summary of the brief.
 
 <example>
