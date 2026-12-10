@@ -30,6 +30,12 @@ keys, ids and keywords stay as [format.md](references/format.md) writes them.
 `roadmap.py status <dir>` and `roadmap.py start <dir> <milestone>`. Structure, caps, dates and the
 criteria freeze are checked by the script, not by the model's reading of its own output.
 
+The same script joins the roadmap to the work, so the other skills never spell a label or a
+config key themselves: `scope` (the current milestone's items), `link` (an item to a br epic and
+a branch), `item` (a branch's item), `ready` (which epics `run-plan` may build), `tick` (after
+the work merged) and `audit` (where `br` and the roadmap disagree). The grammar of the link is in
+[format.md](references/format.md), "The link to the work".
+
 ## Pick the mode
 
 | The task | Mode | Reference |
@@ -46,7 +52,7 @@ No argument and a roadmap: run `check`.
 
 - **A milestone is not a release number.** It has a name (`M1 MVP`); the number is whatever
   `/apogee:release` derives. A shipped milestone records `released-as: <tag>`. Never write a
-  version number as a milestone name.
+  version number as a milestone name; the version the owner means it to ship as is its `target`.
 - **The deadline is set once**, by `roadmap.py start`, and is never edited by hand. The one
   extension is an Exceptions line (see [ship.md](references/ship.md)).
 - **A lint failure is fixed by moving scope to a later milestone**, never by rewording, merging
@@ -79,7 +85,9 @@ No argument and a roadmap: run `check`.
    end-to-end path breaks without it.
 6. **Lint, then confirm.** Run `roadmap.py lint`; fix by moving scope out. Then ask the owner,
    through `AskUserQuestion`, to confirm the MVP line: the must-haves of `M1` and what was
-   deferred, with the recommended cut first.
+   deferred, with the recommended cut first. A second question in the same call sets the
+   targets: the proposed `X.Y.Z` of each milestone (for `adopt`, counted up from the project's
+   latest tag), the owner's choice written into `target`.
 7. **Start.** `roadmap.py start <dir> M1` writes `started`, `deadline` and the criteria hash.
    Tell the owner the date. Each later milestone starts when the one before it is `shipped`.
 

@@ -73,6 +73,7 @@ reminder reads only these lines; **[lint]** checks them against the body.
 ```markdown
 ## M1 MVP: one operator handles a support request without SQL
 - status: active
+- target: 0.1.0
 - released-as:
 - budget: 14d
 - started: 2026-12-14
@@ -105,9 +106,15 @@ reminder reads only these lines; **[lint]** checks them against the body.
   only other second-level headings are `## Later` and `## Never`.
 - **Sections**: all five (`Scope`, `Deferred`, `Release criteria`, `Risks`, `Exceptions`) are
   present, `Exceptions` empty until it is needed. **[lint]**
-- **Fields**, one per line, all seven present, in this order. **[lint]**
+- **Fields**, one per line, all eight present, in this order. **[lint]**
   - `status`: `planned`, `active`, `ready` or `shipped`. At most one milestone is `active` or
     `ready`; every milestone before it is `shipped`, every one after it `planned`.
+  - `target`: `X.Y.Z`, the version the owner means the milestone to ship as. **[lint]** Higher
+    than the target of every milestone before it, and for a milestone not yet shipped higher
+    than every shipped milestone's `released-as` (read as `X.Y.Z` at the end of the tag, a `v`
+    or a prefix ignored): when a release went out higher than planned, the later targets move
+    up. It is a plan, not the number: `/apogee:release` derives the version and shows the
+    target beside it.
   - `released-as`: the tag the milestone shipped under; set if and only if `shipped`. A
     milestone is not a release number: the number is whatever `/apogee:release` derives.
   - `budget`: `<n>d`, calendar days, 1 to 42.
@@ -160,7 +167,7 @@ change it; editing, adding or removing a criterion does.
 ## What `status --json` prints
 
 ```json
-{"track": "main", "current": "M1", "name": "MVP", "status": "active",
+{"track": "main", "current": "M1", "name": "MVP", "target": "0.1.0", "status": "active",
  "started": "2026-12-14", "deadline": "2026-12-28", "days_left": 3, "ready_since": null,
  "scope": {"must_open": 2, "must_done": 2, "nice_open": 1},
  "criteria": {"open": 2, "done": 0}, "frozen": true, "tag_after_start": null}
@@ -168,3 +175,21 @@ change it; editing, adding or removing a criterion does.
 
 `days_left` is negative past the deadline. `tag_after_start` is the newest git tag created after
 `started`, when the project root is a git repository: `check` offers it as `released-as`.
+
+## The link to the work
+
+A roadmap item is joined to the work that delivers it in two places, written and read only by
+`roadmap.py` (`link`, `item`, `ready`, `tick`, `audit`):
+
+- **The item token**: `<id>` for the `main` track (or the only track), `<track>:<id>` for another
+  (`ios:T-01`), `none` for technical work that delivers no item.
+- **The br epic** carries one label: `roadmap:<id>`, `roadmap-<track>:<id>` or `roadmap:none`.
+  The label names the item, not its milestone, so an item that moves keeps a valid label.
+  Several epics may carry the same item; it is ticked when the last of them closes.
+- **The work branch** carries the token in git config, `branch.<name>.apogeeRoadmap`, in every
+  project, with or without beads. Git drops the key with the branch, so `/apogee:finish` reads
+  it before the merge.
+
+Only an item in the scope of a milestone that has not shipped can be linked or ticked. Ticking
+an item of a later, `planned` milestone is allowed with a warning: the work landed ahead of the
+plan.

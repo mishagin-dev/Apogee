@@ -10,6 +10,7 @@ ready-since: 2026-12-20
 
 ## M1 MVP: one operator handles a support request without SQL
 - status: planned
+- target: 1.0.0
 - released-as:
 - budget: 14d
 - started:
@@ -45,6 +46,7 @@ ready-since: 2026-12-20
 
 ## M2 Team: two more people can use it safely
 - status: planned
+- target: 1.1.0
 - released-as:
 - budget: 14d
 - started:

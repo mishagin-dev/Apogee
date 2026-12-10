@@ -32,14 +32,19 @@ email or id, see the subscription, block or unblock, and see that the block took
 
 ## The milestones
 
-| Milestone | Goal | Scope | Deferred, with target | Release criteria | Budget |
-|---|---|---|---|---|---|
-| `M1 MVP` | One operator handles a support request without SQL | `F-01`, `F-02`, `F-03`, `F-04`, `T-01`, `~F-07` | Roles, audit log, refunds to `M2`; dashboard to `Later`; custom themes to `Never` | Sign in, find, block, API returns 403 (`cmd`); unblock restores access (`cmd`); a wrong password is refused (`manual`) | 14d |
-| `M2 Team` | Two more people can use it safely | `F-05`, `F-06`, `F-08` | none | A support role cannot refund (`cmd`); every write is in the log (`cmd`); a refund reaches the sandbox (`manual`) | 14d |
-| `M3 Routine` | Daily work without scrolling | Filters and pagination, CSV export, bulk block (`F-11`, `F-12`, `F-13`) | none | 10 000 users list in under 2 seconds (`cmd`); an export matches the filter (`cmd`) | 7d |
-| `M4 1.0` | URLs and roles stop changing | Hardening of the public contract (`T-nn` items) | `F-09` dashboard stays in `Later` | The contract is covered by a test (`cmd`); a role cannot reach another's route (`cmd`) | 7d |
+| Milestone | Target | Goal | Scope | Deferred, with target | Release criteria | Budget |
+|---|---|---|---|---|---|---|
+| `M1 MVP` | 0.1.0 | One operator handles a support request without SQL | `F-01`, `F-02`, `F-03`, `F-04`, `T-01`, `~F-07` | Roles, audit log, refunds to `M2`; dashboard to `Later`; custom themes to `Never` | Sign in, find, block, API returns 403 (`cmd`); unblock restores access (`cmd`); a wrong password is refused (`manual`) | 14d |
+| `M2 Team` | 0.2.0 | Two more people can use it safely | `F-05`, `F-06`, `F-08` | none | A support role cannot refund (`cmd`); every write is in the log (`cmd`); a refund reaches the sandbox (`manual`) | 14d |
+| `M3 Routine` | 0.3.0 | Daily work without scrolling | Filters and pagination, CSV export, bulk block (`F-11`, `F-12`, `F-13`) | none | 10 000 users list in under 2 seconds (`cmd`); an export matches the filter (`cmd`) | 7d |
+| `M4 Stable` | 1.0.0 | URLs and roles stop changing | Hardening of the public contract (`T-nn` items) | `F-09` dashboard stays in `Later` | The contract is covered by a test (`cmd`); a role cannot reach another's route (`cmd`) | 7d |
 
 `F-11` to `F-13` and `M4`'s items would be added to the analysis in the same way as the first ten.
+The targets are the owner's: a new product counts up from 0.1.0 and calls the stable contract
+1.0.0. They are what each milestone is meant to ship as; the number of a release is still the one
+`/apogee:release` derives, and a milestone named after a version (`M4 1.0`) is the mistake the
+name column avoids.
+
 Lint is clean; the owner confirms the MVP line; `roadmap.py start` sets `M1` to `started:
 2026-12-14`, `deadline: 2026-12-28`.
 

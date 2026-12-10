@@ -10,6 +10,7 @@ ready-since:
 
 ## M1 Основа: один оператор закрывает обращение без SQL
 - status: planned
+- target: 1.0.0
 - released-as:
 - budget: 14d
 - started:
@@ -45,6 +46,7 @@ ready-since:
 
 ## M2 Команда: ещё два человека работают в панели безопасно
 - status: planned
+- target: 1.1.0
 - released-as:
 - budget: 14d
 - started:

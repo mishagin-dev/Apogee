@@ -72,7 +72,7 @@ run python3 "$script" status "$work" --json --today 2026-12-17
 summary=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(d["days_left"], d["frozen"])' <<<"$out")
 [ "$summary" = "11 True" ] && verdict "status --json days_left and frozen" ok || verdict "status --json days_left and frozen ($summary)" bad
 run python3 "$script" status "$work" --today 2026-12-17
-[ "$out" = "M1 MVP: active, 11 days left, 5 must-haves and 3 criteria open" ] && verdict "status human line" ok || verdict "status human line: $out" bad
+[ "$out" = "M1 1.0.0 MVP: active, 11 days left, 5 must-haves and 3 criteria open" ] && verdict "status human line" ok || verdict "status human line: $out" bad
 
 sed 's/returns 403/returns 404/' "$work/roadmap.md" > "$sb/edited.md"
 mv "$sb/edited.md" "$work/roadmap.md"
@@ -89,7 +89,7 @@ expect_rc "a roadmap with Russian text lints clean" 0 python3 "$script" lint "$r
 expect_rc "start M1 with Russian text" 0 python3 "$script" start "$russian" M1 --today 2026-12-14
 expect_rc "a started Russian roadmap lints clean" 0 python3 "$script" lint "$russian"
 run python3 "$script" status "$russian" --today 2026-12-17
-[ "$out" = "M1 Основа: active, 11 days left, 5 must-haves and 3 criteria open" ] && verdict "status prints a Cyrillic name" ok || verdict "status prints a Cyrillic name: $out" bad
+[ "$out" = "M1 1.0.0 Основа: active, 11 days left, 5 must-haves and 3 criteria open" ] && verdict "status prints a Cyrillic name" ok || verdict "status prints a Cyrillic name: $out" bad
 run python3 "$script" status "$russian" --json --today 2026-12-17
 grep -qF '"name": "Основа"' <<<"$out" && verdict "status --json keeps Cyrillic readable" ok || verdict "status --json keeps Cyrillic readable: $out" bad
 
@@ -106,5 +106,64 @@ cp "$fixtures/clean/roadmap.md" "$track/roadmap-ios.md"
 expect_rc "lint --track reads roadmap-<track>.md" 0 python3 "$script" lint "$track" --track ios
 expect_rc "lint without the track has no roadmap.md" 2 python3 "$script" lint "$track"
 expect_rc "lint of a missing directory" 2 python3 "$script" lint "$sb/nowhere"
+
+# The join commands in a throwaway project: a git repository on a work branch, the started clean
+# roadmap in docs/apogee/roadmap, and a stub br that keeps its epics in .beads/state.json.
+proj="$sb/proj"
+mkdir -p "$proj/docs/apogee/roadmap" "$proj/.beads" "$sb/bin"
+git -C "$proj" init -q -b feature/sign-in
+cp "$work/analysis.md" "$work/roadmap.md" "$proj/docs/apogee/roadmap/"
+cat > "$sb/bin/br" <<'STUB'
+#!/usr/bin/env python3
+import json, sys
+path = ".beads/state.json"
+epics = json.load(open(path))
+args = sys.argv[1:]
+by_id = {e["id"]: e for e in epics}
+if args[0] == "ready":
+    print(json.dumps([e for e in epics if e["status"] != "closed"]))
+elif args[0] == "list":
+    print(json.dumps({"issues": epics, "has_more": False}))
+elif args[0] == "show":
+    print(json.dumps([by_id[args[1]]] if args[1] in by_id else []))
+elif args[:2] == ["label", "add"]:
+    by_id[args[2]]["labels"].append(args[4])
+elif args[:2] == ["label", "remove"]:
+    by_id[args[2]]["labels"].remove(args[4])
+json.dump(epics, open(path, "w"))
+STUB
+chmod +x "$sb/bin/br"
+echo '[{"id": "e1", "title": "Sign in", "status": "open", "labels": []},
+       {"id": "e2", "title": "Roles", "status": "open", "labels": ["roadmap:F-05"]},
+       {"id": "e3", "title": "Loose", "status": "open", "labels": []}]' > "$proj/.beads/state.json"
+
+in_proj() { (cd "$proj" && PATH="$sb/bin:$PATH" python3 "$script" "$@"); }
+
+run in_proj scope
+[ "$(head -n 1 <<<"$out")" = "M1 1.0.0 MVP: active" ] && verdict "scope names the milestone and its target" ok || verdict "scope: $out" bad
+grep -qxF -- "- [ ] F-01 Sign in for one seeded admin" <<<"$out" && verdict "scope lists the items" ok || verdict "scope lists the items: $out" bad
+expect_rc "link the current branch" 0 in_proj link F-01
+[ "$(git -C "$proj" config --get branch.feature/sign-in.apogeeRoadmap)" = F-01 ] && verdict "link writes the branch config" ok || verdict "link writes the branch config" bad
+run in_proj item
+[ "$out" = F-01 ] && verdict "item reads the branch config" ok || verdict "item reads the branch config: $out" bad
+expect_rc "link an epic" 0 in_proj link F-01 --epic e1
+grep -qF '"roadmap:F-01"' "$proj/.beads/state.json" && verdict "link labels the epic through br" ok || verdict "link labels the epic through br" bad
+expect_rc "link develop is refused" 1 in_proj link F-01 --branch develop
+expect_rc "link an item in Later or Never is refused" 1 in_proj link F-09
+run in_proj ready --json
+groups=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(*[",".join(e["id"] for e in d[k]) for k in ("run", "deferred", "unlinked")], d["halt"])' <<<"$out")
+[ "$groups" = "e1 e2 e3 []" ] && verdict "ready splits run, deferred and unlinked" ok || verdict "ready: $groups" bad
+run in_proj tick --epic e1
+[ "$out" = "not yet: epic e1 is open" ] && verdict "tick waits for the epic to close" ok || verdict "tick waits: $out" bad
+sed 's/"id": "e1", "title": "Sign in", "status": "open"/"id": "e1", "title": "Sign in", "status": "closed"/' "$proj/.beads/state.json" > "$sb/state.json"
+mv "$sb/state.json" "$proj/.beads/state.json"
+run in_proj tick --epic e1
+[ "$out" = "ticked F-01 in M1" ] && verdict "tick a closed epic" ok || verdict "tick a closed epic: $out" bad
+expect_line "tick writes the box" "$proj/docs/apogee/roadmap/roadmap.md" "- [x] F-01 Sign in for one seeded admin"
+expect_rc "a ticked roadmap lints clean" 0 python3 "$script" lint "$proj/docs/apogee/roadmap"
+run in_proj audit
+[ "$out" = "epic e3 is not linked: Loose" ] && verdict "audit names the unlinked epic" ok || verdict "audit: $out" bad
+rm -r "$proj/.beads"
+expect_rc "link an epic without beads" 2 in_proj link F-01 --epic e1
 
 exit "$fail"
