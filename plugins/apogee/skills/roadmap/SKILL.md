@@ -90,10 +90,15 @@ No argument and a roadmap: run `check`.
    latest tag), the owner's choice written into `target`.
 7. **Start.** `roadmap.py start <dir> M1` writes `started`, `deadline` and the criteria hash.
    Tell the owner the date. Each later milestone starts when the one before it is `shipped`.
+8. **One plan, not two.** In `docs/apogee/ai-context/progress.md`, replace the bodies of `Next
+   Steps`, `Future Phases` and `Deferred Work` with one line each, "See `docs/apogee/roadmap/`".
+   For `adopt`, what they held was read by the inventory and is now in the analysis or the
+   roadmap; for `new`, anything there the roadmap does not cover is placed with `add` first.
+   From here on `/apogee:update-docs` keeps them that way.
 
 ## adopt
 
-The same seven steps, with the inventory first. Delegate it to `apogee:scout` with the brief in
+The same eight steps, with the inventory first. Delegate it to `apogee:scout` with the brief in
 [adopt.md](references/adopt.md); the inventory classes every feature as-is and the owner triages
 what is half-built. `M1` ships what already works and adds no new feature. A project at 5.5.0
 gets `M1`, not "0.1.0".
