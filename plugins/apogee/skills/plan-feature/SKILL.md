@@ -43,9 +43,10 @@ the work by file sets, and a list it does not have to guess keeps parallel units
 
 **The first call after approval is the mode question** (in a beads project, after recording the
 epic and its steps with the plan-approval hook's commands). One `AskUserQuestion`, four options:
-as usual, lead with subagents, lead as a team (`--team`), lead through a workflow
-(`--workflow`). Recommend lead with subagents on a Fable session (RULES.md Delegation), as usual
-on any other. Whether to ask is not your call: a one-step plan, a research plan, or a plan with
+as usual (solo), lead with subagents, lead as a team (`--team`), lead through a workflow
+(`--workflow`). What each option gives and costs, its tags and the recommendation rule arrive
+with the directive the plan-approved hook injects at approval; the recommendation follows the
+plan's shape, not the session model. Whether to ask is not your call: a one-step plan, a research plan, or a plan with
 nothing to split yet is asked too, and starting work without the answer is a defect. Only three
 cases skip it: `--lead` (or the user said how in this conversation), an unattended session (take
 as usual and note it in the report), and `/apogee:init`. Then:

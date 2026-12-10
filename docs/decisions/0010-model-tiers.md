@@ -174,3 +174,24 @@ Decision 2 stands: the automatic lead is Fable-only and no hook chooses the mode
 after compaction was considered and left out: the sentence alone met the criterion set before
 the runs, and the note would depend on the transcript format. The stand's tasks are small Python
 modules; it says nothing about what serialises a lead in a tree with a shared build.
+
+## Amendment (2026-12-10) — the question after a plan recommends by the plan's shape
+
+The question asked after an approved plan recommended a mode by the session model: lead with
+subagents on Fable, as usual on any other. On an Opus session the answer was therefore fixed
+whatever the plan held, and the options carried no description of their own, so the agent wrote
+one from memory, usually a remark on token cost.
+
+The `plan-approved` directive now defines, for each of the four options, what it gives and what
+it costs, the tags to put on them for the plan at hand (fastest, cheapest, fullest context, most
+expensive), and the recommendation rule: one unit or up to two files, solo; more than that, lead
+with subagents; parts that cannot be specified up front, a team; about six or more uniform
+units, a workflow. The threshold is the one decision 2 already uses. The directive is the one
+definition; `plan-feature` points at it.
+
+Decision 2 stands for a task with no question: the automatic lead is Fable-only. The answer to
+the question is the user's opt-in, as `/apogee:lead` is, and starts the chosen mode on any model.
+
+The "cheapest" tag for lead with subagents above the threshold is an inference, not a
+measurement: most tokens of a large plan are code, and a worker writes it on Sonnet. The lead's
+closing tally counts units, not tokens.

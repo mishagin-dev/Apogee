@@ -60,6 +60,13 @@ if printf '%s' "$out" | grep -q 'AskUserQuestion' && ! printf '%s' "$out" | grep
 else
   fail "plan-approved output in an Apogee project without br"
 fi
+if [ "$(printf '%s' "$out" | grep -o 'Gives:' | wc -l)" -eq 4 ] \
+  && [ "$(printf '%s' "$out" | grep -o 'Costs:' | wc -l)" -eq 4 ] \
+  && ! printf '%s' "$out" | grep -q 'Fable session'; then
+  pass "plan-approved describes all four options and recommends by the plan's shape"
+else
+  fail "plan-approved option descriptions or recommendation rule"
+fi
 out="$(plan_out "$PLAN_SANDBOX/beads")"
 if printf '%s' "$out" | grep -q 'AskUserQuestion' && printf '%s' "$out" | grep -q 'br create'; then
   pass "plan-approved records in br and asks in a beads project"
