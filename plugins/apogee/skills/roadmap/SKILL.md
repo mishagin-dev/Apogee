@@ -1,7 +1,7 @@
 ---
 name: roadmap
-description: "Turn a development task, or the current state of a project, into a roadmap of milestones with a fixed calendar deadline each, and answer whether the current milestone can ship from release criteria written before the work started. Load it to plan a product or a large task into versions, to decide what goes into the MVP, to check whether the current milestone can ship, or when an idea arrives while a milestone is in progress."
-argument-hint: "[new <task> | adopt | check | add <idea>]"
+description: "Turn a development task, or the current state of a project, into a roadmap of milestones with a fixed calendar deadline each, and answer whether the current milestone can ship from release criteria written before the work started. Load it to plan a product or a large task into versions, to decide what goes into the MVP, to check whether the current milestone can ship, when an idea arrives while a milestone is in progress, or to publish the roadmap to Linear, pull the owner's changes back, or take issues from YouTrack."
+argument-hint: "[new <task> | adopt | check | add <idea> | publish | pull | intake]"
 ---
 
 # Roadmap
@@ -34,7 +34,9 @@ The same script joins the roadmap to the work, so the other skills never spell a
 config key themselves: `scope` (the current milestone's items), `link` (an item to a br epic and
 a branch), `item` (a branch's item), `ready` (which epics `run-plan` may build), `tick` (after
 the work merged) and `audit` (where `br` and the roadmap disagree). The grammar of the link is in
-[format.md](references/format.md), "The link to the work".
+[format.md](references/format.md), "The link to the work". For the tracker view it writes the
+operations (`sync`), remembers what was published (`record`), compares (`pull`) and attaches
+issues (`yt`, `linear`); the `apogee:tracker` agent runs the MCP calls.
 
 ## Pick the mode
 
@@ -44,6 +46,9 @@ the work merged) and `audit` (where `br` and the roadmap disagree). The grammar 
 | Plan an existing project from what it is today | `adopt` | [adopt.md](references/adopt.md), then as `new` |
 | Can the current milestone ship? | `check` | [ship.md](references/ship.md) |
 | An idea arrived while a milestone runs | `add <idea>` | [ship.md](references/ship.md) |
+| Show the roadmap in Linear, or bring it level | `publish` | [trackers.md](references/trackers.md) |
+| The owner changed something in Linear | `pull` | [trackers.md](references/trackers.md) |
+| Take issues from the team's YouTrack | `intake` | [trackers.md](references/trackers.md) |
 
 Read a reference when its mode starts, not before. No argument and no roadmap: ask which mode.
 No argument and a roadmap: run `check`.
@@ -143,11 +148,19 @@ a milestone is overdue or ready, and after a release.
 In Plan Mode this skill only reads: say where the idea would go, and write after the plan is
 approved.
 
+## publish, pull, intake
+
+[trackers.md](references/trackers.md), step by step. The roadmap file stays the source of
+truth: `publish` sends what changed since the last run and writes a body only once, `pull`
+brings back moves, cancellations and new issues as questions to the owner, `intake` reads
+YouTrack only when the owner asks. Texts a person reads are written here, in the main session;
+`apogee:tracker` only runs the calls. Nothing goes to YouTrack without the owner's yes.
+
 ## In lead mode
 
 The lead runs every mode itself. Nothing is delegated to `apogee:worker`: the roadmap is a
 decision record, not code. Only the sub-agents named above are called: `apogee:scout`,
-`apogee:researcher`, `apogee:reviewer`.
+`apogee:researcher`, `apogee:reviewer`, `apogee:tracker`.
 
 ## Report
 
@@ -158,4 +171,6 @@ decision record, not code. Only the sub-agents named above are called: `apogee:s
   the verdict, blockers only, criteria left `UNVERIFIED` and why, known issues
   written, and the next step.
 - For `add`: where the idea went and what it displaced.
+- For `publish`: issues and milestones created and updated, failures, the notes of `sync`. For
+  `pull`: each change and what the owner chose. For `intake`: the issues taken and their items.
 - Every owner decision made, and every `[OWNER: confirm]` left open.
