@@ -35,7 +35,7 @@ Apogee/
 │   │   └── core/  # security-scan (+ config/sensitive-patterns.json), cleanup, apogee-session-start,
 │   │              #   plan-approved (mode question after a plan, br record)
 │   ├── agents/    # scout (Haiku), worker (Sonnet), reviewer (Opus) to delegate to; rules-auditor,
-│   │              #   test-runner, fact-checker, researcher, tester called by skills
+│   │              #   test-runner, fact-checker, researcher, tester, tracker called by skills
 │   ├── skills/    # update-docs, review-work, second-opinion, public-docs, readme, symfony-cli-workflow,
 │   │              #   ide-tools, ai-clean-room, research, cleanup, lead, handoff, unattended, texts,
 │   │              #   ui, qa, roadmap, br, git-commit, git-flow

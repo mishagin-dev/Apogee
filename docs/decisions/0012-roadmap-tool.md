@@ -142,15 +142,27 @@ for the version a milestone is meant to ship as.
    - `check` reconciles `br` with the file through `audit`, each fix a question to the owner;
    - `prime` shows `status` per track; `update-docs` keeps the plan sections of `progress.md` as
      one pointer and never edits the roadmap.
-3. **The local file stays the source of truth.** The tracker view of the next release is two
-   ways, not one: `publish` writes Linear (a milestone per version, named `<target> — <name>`; an
-   issue per item with sub-issues for its steps, in the format the operator chose on a trial
-   project), and `pull` brings the operator's edits made in Linear back as a diff to confirm.
-4. **YouTrack, the team's tracker, is read on request only.** An issue taken from it is triaged
-   through `add`, and its id is kept on the item, on the epic (`yt:<ID>`) and on the Linear issue,
-   which carries its own title and a link, not the team's text. After `finish`, the agent drafts
-   the state change and a comment; they are sent only on the operator's yes. Points 3 and 4 are
-   the next branch, not this one.
+3. **The local file stays the source of truth; Linear is its view, both ways.** `publish`
+   writes a milestone per version (`<target> — <name>`) and an issue per item, with the steps of
+   its `br` epics as sub-issues and the analysis's `needs` lines as blockers, in the format the
+   operator chose on a trial project. `links.json` remembers what was sent, so a publish sends
+   only the difference, and an issue's body is written once: later runs change the structure
+   (title, milestone, state, blockers, sub-issues) and leave the operator's edits alone. `pull`
+   reports what the operator changed in the structure (a move to another version, a cancel, a
+   deleted or a new issue), each a question; statuses are not pulled, since an item is ticked
+   only once its epics close.
+4. **YouTrack, the team's tracker, is read on request only.** An issue taken from it is placed
+   through `add`, and its id is kept on the item (`links.json`), on its epics (`yt:<ID>`) and on
+   the Linear issue, which carries its own title and a link, not the team's text. When `tick`
+   closes such an item, `finish` drafts a comment and the state change; they are sent only on the
+   operator's yes, never unattended.
+5. **The MCP calls run in a new agent, `apogee:tracker`, on Haiku.** `roadmap.py sync` writes the
+   operations to a file, the main session writes the bodies, the agent runs the calls and writes
+   the results, `roadmap.py record` merges them. The agent writes no text and decides nothing; it
+   exists because Linear and YouTrack answer with large JSON that would otherwise fill the main
+   session's context, and because the work is mechanical once the operations are written. A
+   subagent sees the session's MCP servers, in the background too (checked on Linear and
+   YouTrack before building it).
 
 **Rejected.**
 
@@ -162,6 +174,10 @@ for the version a milestone is meant to ship as.
 - **A label with the milestone in it** (`roadmap:M1/F-03`). A swap or a cut moves the item and
   every label would go stale.
 - **A new hook.** No outcome here is irreversible: a wrong tick is one character in a local file.
+- **The tracker agent writing the texts.** Cheaper, but the issue bodies are the format the
+  operator settled by hand, and the YouTrack comment is read by the team.
+- **Rewriting bodies on every publish, or keeping them locally.** The first loses the operator's
+  edits in Linear, the second doubles the files and the tokens for a text that lives in Linear.
 
 **Consequences.**
 

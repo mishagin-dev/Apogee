@@ -195,3 +195,18 @@ the question is the user's opt-in, as `/apogee:lead` is, and starts the chosen m
 The "cheapest" tag for lead with subagents above the threshold is an inference, not a
 measurement: most tokens of a large plan are code, and a worker writes it on Sonnet. The lead's
 closing tally counts units, not tokens.
+
+## Amendment (2026-12-10) — `apogee:tracker`, a skill-called agent for tracker MCP calls
+
+`/apogee:roadmap` publishes the roadmap to Linear, reads the owner's changes back and takes
+issues from YouTrack (ADR 0012, amendment of the same date). The calls are mechanical once the
+operations are written, and their replies are large JSON that would otherwise stay in the main
+session's context. A ninth agent, `apogee:tracker`, runs them on Haiku: it executes an
+operations file and writes the results, reads a snapshot, or lists a search. It writes no text a
+person reads and asks nothing; the texts and the questions stay with the main session.
+
+It is skill-called, like `test-runner`, so it is not in the delegation set of decision 1. It gets
+the rules at `SubagentStart` without the main-session sections, as the other skill-called agents
+do: the Secrets rule (placeholders toward external services) is the one it most needs. Its cost
+is one more description in every session, the price this ADR weighs for each agent; the size of
+the MCP replies it keeps out of the main context is the reason it is paid.
