@@ -166,4 +166,28 @@ run in_proj audit
 rm -r "$proj/.beads"
 expect_rc "link an epic without beads" 2 in_proj link F-01 --epic e1
 
+# The tracker view, without beads: sync writes the operations, a results file stands in for the
+# tracker agent, record remembers them, and the next sync has nothing left to send.
+rm_dir="$proj/docs/apogee/roadmap"
+expect_rc "sync without trackers.json is refused" 1 in_proj sync
+echo '{"linear": {"team": "T", "projects": {"main": "P"}}}' > "$rm_dir/trackers.json"
+run in_proj sync
+grep -q '^write .*item-F-01.md: item F-01 ' <<<"$out" && verdict "sync names the bodies to write" ok || verdict "sync names the bodies: $out" bad
+python3 -c 'import json, sys
+ops = json.load(open(sys.argv[1]))["ops"]
+json.dump({op["key"]: {"id": "L-%d" % n} for n, op in enumerate(ops)}, open(sys.argv[2], "w"))' "$rm_dir/sync/ops.json" "$rm_dir/sync/results.json"
+expect_rc "record the results" 0 in_proj record
+run in_proj sync
+[ "$out" = "Linear is level with the roadmap" ] && verdict "sync after record has nothing to send" ok || verdict "sync after record: $out" bad
+expect_rc "yt on an item" 0 in_proj yt F-02 TG-7
+grep -qF '"youtrack": "TG-7"' "$rm_dir/links.json" && verdict "yt writes links.json" ok || verdict "yt writes links.json" bad
+python3 -c 'import json, sys
+links = json.load(open(sys.argv[1]))
+names = {k: m["name"] for k, m in links["milestones"].items()}
+issues = [{"id": e["linear"], "milestone": names[e["milestone"]]} for e in links["items"].values()]
+issues.append({"id": "MIS-99", "title": "Idea", "milestone": None})
+json.dump({"issues": issues}, open(sys.argv[2], "w"))' "$rm_dir/links.json" "$rm_dir/sync/snapshot.json"
+run in_proj pull
+[ "$out" = "new: MIS-99 Idea" ] && verdict "pull reports a new issue" ok || verdict "pull: $out" bad
+
 exit "$fail"

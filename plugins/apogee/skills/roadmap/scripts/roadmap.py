@@ -10,6 +10,11 @@ Usage: roadmap.py lint <dir> [--track NAME]
        roadmap.py ready [--dir DIR] [--json]
        roadmap.py tick [<item>] [--epic ID] [--dir DIR]
        roadmap.py audit [--dir DIR] [--json]
+       roadmap.py sync [--dir DIR] [--json]
+       roadmap.py record [--dir DIR]
+       roadmap.py pull [--dir DIR] [--json]
+       roadmap.py yt <item> <issue-id> [--dir DIR]
+       roadmap.py linear <item> <issue-id> [--dir DIR]
        roadmap.py --test
 
 <dir> holds analysis.md and roadmap.md (roadmap-<track>.md for a track other than main). The
@@ -33,6 +38,12 @@ ask `br` only when that project has .beads/.
   tick    ticks the item's scope line; with --epic only once that epic is closed and no other
           open epic carries the same label (else "not yet", exit 0)
   audit   where br and the roadmap disagree
+  sync    writes sync/ops.json, the Linear operations that publish what changed since links.json,
+          and names the bodies to write for new issues and milestones (trackers.json configures it)
+  record  merges sync/results.json, written by the apogee:tracker agent, into links.json
+  pull    compares sync/snapshot.json, Linear as the agent read it, with links.json
+  yt      records a YouTrack issue on an item and labels its epics yt:<id>
+  linear  records an issue the owner created in Linear as the item's, after pull
 Exit 2 on bad usage, an unreadable file or a failing tool.
 """
 
@@ -824,6 +835,8 @@ class Project:
     texts: Dict[str, str]
     br: Optional[Br]
     tag_after: Callable[[str], Optional[str]]
+    links: Dict[str, Any] = field(default_factory=dict)
+    analysis: str = ""
     roadmaps: Dict[str, Roadmap] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -955,8 +968,11 @@ def load_project(directory: Optional[str], git: Git) -> Project:
         directory = os.path.join(root, ROADMAP_DIR)
     beads = root is not None and os.path.isdir(os.path.join(root, ".beads"))
     tags_in = root or directory
+    analysis_path = os.path.join(directory, "analysis.md")
     return Project(directory, read_tracks(directory), br_runner(root) if beads and root else None,
-                   lambda started: git_tag_after(tags_in, started))
+                   lambda started: git_tag_after(tags_in, started),
+                   read_json(os.path.join(directory, LINKS_FILE), {}),
+                   read_file(analysis_path) if os.path.isfile(analysis_path) else "")
 
 
 def current_branch(git: Git) -> str:
@@ -1017,6 +1033,10 @@ def link(project: Project, git: Git, token: str, epic_id: Optional[str], branch:
         if label not in roadmap_labels(epic):
             br(["label", "add", epic_id, "-l", label])
         done.append(f"epic {epic_id} labelled {label}")
+        youtrack = project.links.get("items", {}).get(token_of(item), {}).get("youtrack") if item else None
+        if youtrack and f"yt:{youtrack}" not in (epic.get("labels") or []):
+            br(["label", "add", epic_id, "-l", f"yt:{youtrack}"])
+            done.append(f"epic {epic_id} labelled yt:{youtrack}")
     if name:
         if git(["config", f"branch.{name}.{CONFIG_KEY}", token_of(item)]) is None:
             raise InputError(f"git config could not record the item on {name}")
@@ -1125,6 +1145,9 @@ def tick(project: Project, token: Optional[str], epic_id: Optional[str]) -> Tupl
     text = project.texts[item.track]
     line = split_lines(text)[place.scope.line - 1].text
     message = f"ticked {item.token} in {m.id}"
+    youtrack = project.links.get("items", {}).get(item.token, {}).get("youtrack")
+    if youtrack:
+        message += f"; youtrack {youtrack}"
     if not place.current:
         current = first_open(project.roadmaps[item.track].milestones)
         message += f"; warning: {m.id} is planned, so develop holds work ahead of {current.id if current else 'the current one'}"
@@ -1173,6 +1196,269 @@ def format_audit(info: Dict[str, Any]) -> str:
     return "\n".join(lines) or "br and the roadmap agree"
 
 
+# The tracker view. The roadmap stays the source of truth; Linear is published from it, and
+# pull only reports what the owner changed there. links.json remembers what was published, so a
+# publish sends the difference and never rewrites a body the owner may have edited. The script
+# writes the operations; the apogee:tracker agent runs them through MCP and writes the results.
+
+TRACKERS_FILE = "trackers.json"
+LINKS_FILE = "links.json"
+SYNC_DIR = "sync"
+DEPENDENCY_LINE = re.compile(rf"^- ({ITEM_ID}) needs (.+)$")
+STEP_STATES = {"closed": "completed", "tombstone": "completed", "in_progress": "started"}
+
+
+def read_json(path: str, default: Any) -> Any:
+    if not os.path.isfile(path):
+        return default
+    try:
+        return json.loads(read_file(path))
+    except ValueError as exc:
+        raise InputError(f"{path} is not valid JSON: {exc}")
+
+
+def write_json(path: str, data: Any) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+
+
+def safe_name(key: str) -> str:
+    return re.sub(r"[^A-Za-z0-9-]+", "-", key).strip("-")
+
+
+def dependencies(analysis: str) -> Dict[str, List[str]]:
+    """`- F-03 needs F-01, F-02` lines of the analysis's Dependencies section."""
+    _, blocks = split_blocks(split_lines(analysis), "## ")
+    section = next((b for b in blocks if b.title("## ") == "Dependencies"), None)
+    needs: Dict[str, List[str]] = {}
+    for line in section.entries() if section else []:
+        match = DEPENDENCY_LINE.match(line.text)
+        if match:
+            needs[match.group(1)] = re.findall(ITEM_ID, match.group(2))
+    return needs
+
+
+def epics_by_item(project: Project) -> Dict[str, List[Dict[str, Any]]]:
+    """Each item's epics with their steps (`steps`: id, title, status), when the project has br."""
+    if project.br is None:
+        return {}
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    for summary in all_epics(project.br):
+        items = [item_of_label(label) for label in roadmap_labels(summary)]
+        tokens = [i.token for i in items if i is not None]
+        if not tokens or summary.get("status") == "tombstone":
+            continue
+        full = show_epic(project.br, str(summary.get("id")))
+        steps = [d for d in full.get("dependents") or [] if d.get("dependency_type") == "parent-child"]
+        epic_info = {**summary, "steps": steps}
+        for token in tokens:
+            grouped.setdefault(token, []).append(epic_info)
+    return grouped
+
+
+def item_state(done: bool, epics: List[Dict[str, Any]]) -> str:
+    if done:
+        return "completed"
+    moving = any(e.get("status") in ("in_progress", "closed") or
+                 any(s.get("status") in ("in_progress", "closed") for s in e["steps"]) for e in epics)
+    return "started" if moving else "unstarted"
+
+
+def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """The Linear operations that bring the published view level with the roadmap.
+
+    An argument `@<key>` is the id another operation of the same run created; `@file:<path>` is a
+    body the main session writes before the run, relative to the sync directory."""
+    linear = config.get("linear") or {}
+    team, projects = linear.get("team"), linear.get("projects") or {}
+    if not team or not projects:
+        raise Refusal(f"{TRACKERS_FILE} needs linear.team and linear.projects (track -> Linear project)")
+    youtrack_url = str((config.get("youtrack") or {}).get("url") or "").rstrip("/")
+    published = {kind: dict(project.links.get(kind, {})) for kind in ("milestones", "items", "steps")}
+    needs = dependencies(project.analysis)
+    ops: List[Dict[str, Any]] = []
+    bodies: List[Dict[str, Any]] = []
+    notes: List[str] = []
+    in_scope: set = set()
+
+    def ref(kind: str, key: str) -> str:
+        known = published[kind].get(key)
+        return known["linear"] if known else f"@{kind[:-1]}:{key}"
+
+    for track in project.tracks:
+        if track not in projects:
+            notes.append(f"track {track} has no Linear project in {TRACKERS_FILE}; not published")
+            continue
+        linear_project = projects[track]
+        for m in project.roadmaps[track].milestones:
+            key, name = f"{track}:{m.id}", f"{m.value('target')} — {m.name}".strip(" —")
+            known = published["milestones"].get(key)
+            if known is None:
+                body = f"milestone-{safe_name(key)}.md"
+                ops.append({"key": f"milestone:{key}", "tool": "save_milestone",
+                            "args": {"project": linear_project, "name": name, "description": f"@file:{body}"},
+                            "record": {"name": name}})
+                bodies.append({"file": body, "kind": "milestone", "milestone": key, "name": name})
+            elif known.get("name") != name:
+                ops.append({"key": f"milestone:{key}", "tool": "save_milestone",
+                            "args": {"project": linear_project, "id": known["linear"], "name": name},
+                            "record": {"name": name}})
+        for m in project.roadmaps[track].milestones:
+            milestone_key = f"{track}:{m.id}"
+            for scope in parse_scope(m.entries("Scope"))[0]:
+                item = Item(track, scope.id)
+                in_scope.add(item.token)
+                item_epics = epics.get(item.token, [])
+                state = item_state(scope.done, item_epics)
+                blocked = sorted(Item(track, other).token for other in needs.get(scope.id, []))
+                youtrack = published["items"].get(item.token, {}).get("youtrack")
+                ops += item_ops(item, scope, state, milestone_key, blocked, youtrack, youtrack_url,
+                                team, linear_project, published, ref, bodies)
+                for epic_info in item_epics:
+                    for step in epic_info["steps"]:
+                        ops += step_ops(step, item, team, linear_project, published, ref)
+    for token, known in sorted(published["items"].items()):
+        if known.get("linear") and token not in in_scope:
+            notes.append(f"{token} ({known['linear']}) is no longer in a milestone's scope; "
+                         "move or cancel it in Linear if that is what the roadmap means")
+    return {"ops": ops, "bodies": bodies, "notes": notes}
+
+
+def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, blocked: List[str],
+             youtrack: Optional[str], youtrack_url: str, team: str, linear_project: str,
+             published: Dict[str, Dict[str, Any]], ref: Callable[[str, str], str],
+             bodies: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    known = published["items"].get(item.token)
+    milestone = ref("milestones", milestone_key)
+    record = {"title": scope.text, "milestone": milestone_key, "state": state, "blocked_by": blocked}
+    if known is None or not known.get("linear"):
+        body = f"item-{safe_name(item.token)}.md"
+        bodies.append({"file": body, "kind": "item", "item": item.token, "title": scope.text,
+                       "milestone": milestone_key, "youtrack": youtrack})
+        args: Dict[str, Any] = {"team": team, "project": linear_project, "title": scope.text, "milestone": milestone,
+                                "state": state, "description": f"@file:{body}"}
+        if blocked:
+            args["blockedBy"] = [ref("items", other) for other in blocked]
+        if youtrack and youtrack_url:
+            args["links"] = [{"url": f"{youtrack_url}/issue/{youtrack}", "title": f"YouTrack {youtrack}"}]
+            record["youtrack_linked"] = True
+        return [{"key": f"item:{item.token}", "tool": "save_issue", "args": args, "record": record}]
+    args = {"id": known["linear"]}
+    if known.get("title") != scope.text:
+        args["title"] = scope.text
+    if known.get("milestone") != milestone_key:
+        args["milestone"] = milestone
+    if known.get("state") != state:
+        args["state"] = state
+    new_blockers = [other for other in blocked if other not in (known.get("blocked_by") or [])]
+    if new_blockers:
+        args["blockedBy"] = [ref("items", other) for other in new_blockers]
+    if youtrack and youtrack_url and not known.get("youtrack_linked"):
+        args["links"] = [{"url": f"{youtrack_url}/issue/{youtrack}", "title": f"YouTrack {youtrack}"}]
+        record["youtrack_linked"] = True
+    if len(args) == 1:
+        return []
+    return [{"key": f"item:{item.token}", "tool": "save_issue", "args": args, "record": record}]
+
+
+def step_ops(step: Dict[str, Any], item: Item, team: str, linear_project: str,
+             published: Dict[str, Dict[str, Any]], ref: Callable[[str, str], str]) -> List[Dict[str, Any]]:
+    step_id = str(step.get("id"))
+    state = STEP_STATES.get(str(step.get("status")), "unstarted")
+    record = {"item": item.token, "title": step.get("title"), "state": state}
+    known = published["steps"].get(step_id)
+    if known is None:
+        return [{"key": f"step:{step_id}", "tool": "save_issue", "record": record,
+                 "args": {"team": team, "project": linear_project, "title": step.get("title"),
+                          "parentId": ref("items", item.token), "state": state}}]
+    args = {"id": known["linear"]}
+    if known.get("state") != state:
+        args["state"] = state
+    if known.get("title") != step.get("title"):
+        args["title"] = step.get("title")
+    return [] if len(args) == 1 else [{"key": f"step:{step_id}", "tool": "save_issue", "args": args, "record": record}]
+
+
+def record_results(links: Dict[str, Any], ops: List[Dict[str, Any]], results: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
+    """links.json after a run: every operation that returned an id is remembered with what it sent."""
+    merged = {kind: dict(links.get(kind, {})) for kind in ("milestones", "items", "steps")}
+    merged.update({k: v for k, v in links.items() if k not in merged})
+    failed: List[str] = []
+    for op in ops:
+        kind, _, key = op["key"].partition(":")
+        result = results.get(op["key"]) or {}
+        if not result.get("id"):
+            failed.append(f"{op['key']}: {result.get('error') or 'not run'}")
+            continue
+        section = merged[f"{kind}s"]
+        entry = {**section.get(key, {}), **op.get("record", {}), "linear": result["id"]}
+        if kind == "item" and "blocked_by" in op.get("record", {}):
+            entry["blocked_by"] = sorted(set(section.get(key, {}).get("blocked_by") or []) | set(op["record"]["blocked_by"]))
+        section[key] = entry
+    return merged, failed
+
+
+def pull_diff(links: Dict[str, Any], snapshot: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+    """What the owner changed in Linear: an item moved to another milestone, canceled or gone,
+    and issues nobody published. Titles and bodies are Linear's own and are not compared."""
+    issues = {str(i.get("id")): i for i in snapshot.get("issues") or []}
+    milestones = {key: m.get("name") for key, m in (links.get("milestones") or {}).items()}
+    by_name = {name: key for key, name in milestones.items()}
+    known_ids = {e.get("linear") for kind in ("items", "steps") for e in (links.get(kind) or {}).values()}
+    diff: Dict[str, List[Dict[str, Any]]] = {"moved": [], "canceled": [], "gone": [], "new": []}
+    for token, entry in sorted((links.get("items") or {}).items()):
+        issue = issues.get(str(entry.get("linear")))
+        if issue is None:
+            diff["gone"].append({"item": token, "linear": entry.get("linear")})
+            continue
+        if issue.get("status_type") == "canceled":
+            diff["canceled"].append({"item": token, "linear": entry.get("linear")})
+        now = issue.get("milestone")
+        if now != milestones.get(entry.get("milestone")):
+            diff["moved"].append({"item": token, "linear": entry.get("linear"), "from": entry.get("milestone"),
+                                  "to": by_name.get(now) or now})
+    for issue_id, issue in issues.items():
+        if issue_id not in known_ids and not issue.get("parent"):
+            diff["new"].append({"linear": issue_id, "title": issue.get("title"),
+                                "milestone": by_name.get(issue.get("milestone")) or issue.get("milestone")})
+    return diff
+
+
+def format_pull(diff: Dict[str, List[Dict[str, Any]]]) -> str:
+    lines = [f"moved: {e['item']} ({e['linear']}) {e['from']} -> {e['to'] or 'no milestone'}" for e in diff["moved"]]
+    lines += [f"canceled: {e['item']} ({e['linear']})" for e in diff["canceled"]]
+    lines += [f"gone: {e['item']} ({e['linear']})" for e in diff["gone"]]
+    lines += [f"new: {e['linear']} {e['title']}" + (f" in {e['milestone']}" if e["milestone"] else "") for e in diff["new"]]
+    return "\n".join(lines) or "Linear and the roadmap agree"
+
+
+def with_item_link(project: Project, token: str, key: str, value: str) -> Tuple[Item, Dict[str, Any]]:
+    item = project.parse_item(token)
+    if item is None or project.place(item).where == "missing":
+        raise Refusal(f"{token} is not an item of the roadmap; place it with /apogee:roadmap add first")
+    links = {**project.links, "items": dict(project.links.get("items", {}))}
+    links["items"][item.token] = {**links["items"].get(item.token, {}), key: value}
+    return item, links
+
+
+def set_linear(project: Project, token: str, issue_id: str) -> Tuple[Dict[str, Any], List[str]]:
+    """An issue the owner created in Linear becomes the item's: the next sync updates its structure."""
+    item, links = with_item_link(project, token, "linear", issue_id)
+    return links, [f"{item.token} is published as {issue_id}"]
+
+
+def set_youtrack(project: Project, token: str, issue_id: str) -> Tuple[Dict[str, Any], List[str]]:
+    item, links = with_item_link(project, token, "youtrack", issue_id)
+    done = [f"{item.token} carries YouTrack {issue_id}"]
+    if project.br is not None:
+        for e in all_epics(project.br):
+            if item.label in (e.get("labels") or []) and f"yt:{issue_id}" not in (e.get("labels") or []):
+                project.br(["label", "add", str(e.get("id")), "-l", f"yt:{issue_id}"])
+                done.append(f"epic {e.get('id')} labelled yt:{issue_id}")
+    return links, done
+
+
 def iso_date(value: str) -> date:
     parsed = parse_date(value)
     if parsed is None:
@@ -1199,10 +1485,12 @@ def build_parser() -> Parser:
             sub.add_argument("--today", type=iso_date, default=None)
         if name == "status":
             sub.add_argument("--json", action="store_true")
-    for name in ("scope", "link", "item", "ready", "tick", "audit"):
+    for name in ("scope", "link", "item", "ready", "tick", "audit", "sync", "record", "pull", "yt", "linear"):
         sub = commands.add_parser(name)
-        if name == "link":
+        if name in ("link", "yt", "linear"):
             sub.add_argument("item")
+        if name in ("yt", "linear"):
+            sub.add_argument("issue")
         if name == "tick":
             sub.add_argument("item", nargs="?")
         sub.add_argument("--dir", default=None)
@@ -1212,7 +1500,7 @@ def build_parser() -> Parser:
             sub.add_argument("--branch", default=None)
         if name == "scope":
             sub.add_argument("--track", default=None)
-        if name in ("scope", "ready", "audit"):
+        if name in ("scope", "ready", "audit", "sync", "pull"):
             sub.add_argument("--json", action="store_true")
     return parser
 
@@ -1296,9 +1584,70 @@ def run_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def sync_path(project: Project, name: str) -> str:
+    return os.path.join(project.dir, SYNC_DIR, name)
+
+
+def run_sync(args: argparse.Namespace) -> int:
+    project = load_project(args.dir, git_runner(os.getcwd()))
+    config = read_json(os.path.join(project.dir, TRACKERS_FILE), None)
+    if config is None:
+        raise Refusal(f"there is no {TRACKERS_FILE} in {project.dir}; /apogee:roadmap publish sets it up")
+    plan = sync_plan(project, config, epics_by_item(project))
+    write_json(sync_path(project, "ops.json"), {"ops": plan["ops"]})
+    stale = sync_path(project, "results.json")
+    if os.path.isfile(stale):
+        os.remove(stale)
+    plan["ops_file"] = sync_path(project, "ops.json")
+    plan["bodies"] = [{**b, "file": sync_path(project, b["file"])} for b in plan["bodies"]]
+    report(plan, args.json, format_sync)
+    return 0
+
+
+def format_sync(plan: Dict[str, Any]) -> str:
+    if not plan["ops"]:
+        return "\n".join(plan["notes"] + ["Linear is level with the roadmap"])
+    lines = [f"{len(plan['ops'])} operations in {plan['ops_file']}"]
+    lines += [f"write {b['file']}: {b['kind']} {b.get('item') or b.get('milestone')} {b.get('title') or b.get('name')}"
+              for b in plan["bodies"]]
+    return "\n".join(lines + plan["notes"])
+
+
+def run_record(args: argparse.Namespace) -> int:
+    project = load_project(args.dir, git_runner(os.getcwd()))
+    ops = read_json(sync_path(project, "ops.json"), {"ops": []})["ops"]
+    results = read_json(sync_path(project, "results.json"), None)
+    if results is None:
+        raise Refusal("there is no sync/results.json: the tracker agent has not run the operations")
+    links, failed = record_results(project.links, ops, results)
+    write_json(os.path.join(project.dir, LINKS_FILE), links)
+    print(f"recorded {len(ops) - len(failed)} of {len(ops)} operations")
+    for line in failed:
+        print(f"failed {line}")
+    return 1 if failed else 0
+
+
+def run_pull(args: argparse.Namespace) -> int:
+    project = load_project(args.dir, git_runner(os.getcwd()))
+    snapshot = read_json(sync_path(project, "snapshot.json"), None)
+    if snapshot is None:
+        raise Refusal("there is no sync/snapshot.json: the tracker agent writes it first")
+    report(pull_diff(project.links, snapshot), args.json, format_pull)
+    return 0
+
+
+def run_yt(args: argparse.Namespace) -> int:
+    project = load_project(args.dir, git_runner(os.getcwd()))
+    links, done = (set_youtrack if args.command == "yt" else set_linear)(project, args.item, args.issue)
+    write_json(os.path.join(project.dir, LINKS_FILE), links)
+    print("\n".join(done))
+    return 0
+
+
 COMMANDS: Dict[str, Callable[[argparse.Namespace], int]] = {
     "lint": run_lint, "status": run_status, "start": run_start, "scope": run_scope, "link": run_link,
-    "item": run_item, "ready": run_ready, "tick": run_tick, "audit": run_audit,
+    "item": run_item, "ready": run_ready, "tick": run_tick, "audit": run_audit, "sync": run_sync,
+    "record": run_record, "pull": run_pull, "yt": run_yt, "linear": run_yt,
 }
 
 
@@ -1599,6 +1948,72 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
     check("audit agrees", format_audit(audit_info(project({"main": started}, []))), "br and the roadmap agree")
 
 
+def self_test_tracker(started: str, check: Callable[[str, object, object], None]) -> None:
+    config = {"linear": {"team": "T", "projects": {"main": "P"}}, "youtrack": {"url": "https://yt.example/"}}
+    analysis = ANALYSIS.replace("## Dependencies\n- none", "## Dependencies\n- F-02 needs F-01")
+    e1 = {**epic("e1", "in_progress", ["roadmap:F-01"]),
+          "dependents": [{"id": "e1.1", "title": "Step", "status": "closed", "dependency_type": "parent-child"},
+                         {"id": "e9", "title": "Blocked", "status": "open", "dependency_type": "blocks"}]}
+
+    def project(text: str, links: Dict[str, Any]) -> Project:
+        return Project("dir", {"main": text}, fake_br([e1]), lambda since: None, links, analysis)
+
+    check("dependencies", dependencies(analysis), {"F-02": ["F-01"]})
+    first = sync_plan(project(started, {}), config, epics_by_item(project(started, {})))
+    by_key = {op["key"]: op for op in first["ops"]}
+    check("sync creates everything", sorted(by_key), sorted([
+        "milestone:main:M1", "milestone:main:M2", "item:F-01", "item:T-01", "item:F-02", "step:e1.1"]))
+    check("sync milestone name", by_key["milestone:main:M1"]["args"]["name"], "1.0.0 — Core")
+    check("sync item args", {k: by_key["item:F-01"]["args"][k] for k in ("title", "milestone", "state", "description")},
+          {"title": "One", "milestone": "@milestone:main:M1", "state": "started", "description": "@file:item-F-01.md"})
+    check("sync blocked by", by_key["item:F-02"]["args"]["blockedBy"], ["@item:F-01"])
+    check("sync step", (by_key["step:e1.1"]["args"]["parentId"], by_key["step:e1.1"]["args"]["state"]), ("@item:F-01", "completed"))
+    check("sync bodies", sorted(b["file"] for b in first["bodies"]),
+          ["item-F-01.md", "item-F-02.md", "item-T-01.md", "milestone-main-M1.md", "milestone-main-M2.md"])
+    results = {op["key"]: {"id": f"L-{n}"} for n, op in enumerate(first["ops"])}
+    links, failed = record_results({}, first["ops"], results)
+    check("record all", (failed, links["items"]["F-01"]["linear"], links["steps"]["e1.1"]["item"]),
+          ([], results["item:F-01"]["id"], "F-01"))
+    check("sync after record is level", sync_plan(project(started, links), config, epics_by_item(project(started, links)))["ops"], [])
+    done = started.replace("- [ ] F-01 One", "- [x] F-01 One")
+    again = sync_plan(project(done, links), config, epics_by_item(project(done, links)))["ops"]
+    check("sync sends only the change", [(op["key"], op["args"]) for op in again],
+          [("item:F-01", {"id": results["item:F-01"]["id"], "state": "completed"})])
+    partial, failed = record_results({}, first["ops"], {"item:F-01": {"id": "L-1"}, "item:T-01": {"error": "boom"}})
+    check("record a partial run", (len(failed), "F-01" in partial["items"], "T-01" in partial["items"]), (5, True, False))
+    try:
+        sync_plan(project(started, {}), {}, {})
+        check("sync without config", "planned", "refused")
+    except Refusal:
+        pass
+
+    tracked, done_lines = set_youtrack(project(started, links), "F-01", "TG-1")
+    check("yt on an item", (tracked["items"]["F-01"]["youtrack"], done_lines[-1]), ("TG-1", "epic e1 labelled yt:TG-1"))
+    linked = sync_plan(project(started, tracked), config, epics_by_item(project(started, tracked)))["ops"]
+    check("sync links YouTrack", [op["args"].get("links") for op in linked],
+          [[{"url": "https://yt.example/issue/TG-1", "title": "YouTrack TG-1"}]])
+    adopted, _ = set_linear(project(started, {}), "T-01", "MIS-99")
+    check("linear adopts an issue", [(op["key"], sorted(op["args"])) for op in sync_plan(
+        project(started, adopted), config, {})["ops"] if op["key"] == "item:T-01"],
+          [("item:T-01", ["id", "milestone", "state", "title"])])
+    check("tick names YouTrack", tick(project(started, tracked), "F-01", None)[0], "ticked F-01 in M1; youtrack TG-1")
+
+    names = {key: m["name"] for key, m in links["milestones"].items()}
+    snapshot = {"issues": [
+        {"id": links["items"]["F-01"]["linear"], "milestone": names["main:M2"], "status_type": "started"},
+        {"id": links["items"]["T-01"]["linear"], "milestone": names["main:M1"], "status_type": "canceled"},
+        {"id": links["steps"]["e1.1"]["linear"], "milestone": None, "parent": links["items"]["F-01"]["linear"]},
+        {"id": "MIS-99", "title": "Idea", "milestone": names["main:M2"]},
+    ]}
+    diff = pull_diff(links, snapshot)
+    check("pull", ([(e["item"], e["to"]) for e in diff["moved"]], [e["item"] for e in diff["canceled"]],
+                   [e["item"] for e in diff["gone"]], [(e["linear"], e["milestone"]) for e in diff["new"]]),
+          ([("F-01", "main:M2")], ["T-01"], ["F-02"], [("MIS-99", "main:M2")]))
+    check("pull agrees", format_pull(pull_diff(links, {"issues": [
+        {"id": e["linear"], "milestone": names[e["milestone"]]} for e in links["items"].values()]})),
+          "Linear and the roadmap agree")
+
+
 def run_self_test() -> int:
     import contextlib
     import io
@@ -1724,6 +2139,7 @@ def run_self_test() -> int:
     check("version of a tag", (parse_version("v1.2.0", TAG_VERSION), parse_version("ios-2.0.1", TAG_VERSION)), ((1, 2, 0), (2, 0, 1)))
 
     self_test_links(started, shipped, check)
+    self_test_tracker(started, check)
 
     for failure in failures:
         print(failure)
