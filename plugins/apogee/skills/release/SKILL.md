@@ -119,8 +119,11 @@ see it even on resume.
      manifest found"), the tag-prefix style, and the README badge nudge if any.
    - When `docs/apogee/roadmap/roadmap.md` exists (in the main checkout of the project root), run
      `python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py" status <that directory>` and
-     show its line beside the suggestion: the milestone, days left or overdue, open must-haves and
-     criteria. It is shown, not enforced: the owner may release with criteria open, and nothing is
+     show its line beside the suggestion: the milestone with its target version, days left or
+     overdue, open must-haves and criteria. When the suggested version differs from the target
+     (`--json`, `target`), say so in one line: the owner either picks the target here, or the
+     release goes out under the derived number and `/apogee:roadmap check` notes the difference.
+     It is shown, not enforced: the owner may release with criteria open, and nothing is
      re-run here (the gate in section D runs the suite once). The version number still comes from
      this step, never from the roadmap. After the release, `/apogee:roadmap check` records the tag
      on the milestone.

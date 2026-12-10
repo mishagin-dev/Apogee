@@ -72,6 +72,10 @@ recommended first:
 No option moves the date by hand: an extension is an Exceptions line and a deadline within the
 cap in [format.md](format.md).
 
+A moved item keeps the epics and branches linked to it: their label names the item, not the
+milestone. `/apogee:run-plan` stops building them until their milestone is current, and an epic
+already in flight that finishes anyway ticks the item in its new milestone, with a warning.
+
 ## `add`: the swap rule
 
 An idea never grows the current milestone. It goes to the next milestone or `Later`. To enter the

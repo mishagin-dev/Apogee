@@ -106,15 +106,23 @@ a milestone is overdue or ready, and after a release.
 1. `roadmap.py status <dir>`: the milestone, days left, open scope, open criteria.
 2. **Reconcile with tags.** A `tag_after_start` on an `active` or `ready` milestone: ask whether
    that tag shipped it. If yes, set `shipped` and `released-as`, then start the next milestone
-   with `roadmap.py start`. If no, leave it and go on.
-3. **Verify each criterion.** A `cmd:` is run. A `manual:` is performed when this session can do
+   with `roadmap.py start`. If no, leave it and go on. A `released-as` other than the milestone's
+   `target` is named in the report; when lint then reports `target-order`, the later targets are
+   raised, with the owner's choice of numbers.
+3. **Reconcile with br** (beads projects): `roadmap.py audit`. Each finding is a question to the
+   owner through `AskUserQuestion`, never a silent fix: an item whose epics are all closed
+   (`roadmap.py tick <item>`), a ticked item with an epic still open (untick it, or close the
+   epic), a label naming no item (`roadmap.py link <item> --epic <id>`, or `none`), an epic not
+   linked at all (link it, or leave it out of `run-plan`). Technical work closed in the milestone
+   is listed in the report: it is where time went that the scope does not show.
+4. **Verify each criterion.** A `cmd:` is run. A `manual:` is performed when this session can do
    it; otherwise ask the owner or leave it `UNVERIFIED`. Tick what passed.
-4. **Verdict**, as [ship.md](references/ship.md) defines: `SHIP`, or `NOT YET: <blockers>`
+5. **Verdict**, as [ship.md](references/ship.md) defines: `SHIP`, or `NOT YET: <blockers>`
    listing blockers only.
-5. On `SHIP`: set `status: ready` and `ready-since` to today. Write the open nice-to-haves and the
+6. On `SHIP`: set `status: ready` and `ready-since` to today. Write the open nice-to-haves and the
    non-blocking findings as known issues for the release notes. Name `/apogee:release` as the next
    step. This skill cannot run it: the user starts it.
-6. **Past the deadline**, ask the cut question of [ship.md](references/ship.md) before anything
+7. **Past the deadline**, ask the cut question of [ship.md](references/ship.md) before anything
    else.
 
 ## add
@@ -141,7 +149,8 @@ decision record, not code. Only the sub-agents named above are called: `apogee:s
 - The mode run and the files written or changed.
 - `lint` result, and for `new` and `adopt` the MVP line the owner confirmed and the date it
   started.
-- For `check`: the verdict, blockers only, criteria left `UNVERIFIED` and why, known issues
+- For `check`: the audit's findings and what the owner chose, `released-as` against `target`,
+  the verdict, blockers only, criteria left `UNVERIFIED` and why, known issues
   written, and the next step.
 - For `add`: where the idea went and what it displaced.
 - Every owner decision made, and every `[OWNER: confirm]` left open.

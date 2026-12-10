@@ -38,6 +38,11 @@ tree, a failing gate, open steps), STOP and surface it.
    `git flow <type> delete <slug>` instead of a finish. Diffs over ~200 lines or 10 files: summarise
    through an `apogee:scout` sub-agent (it runs on Haiku whatever the session model; built-in
    `Explore` follows the session onto Opus or Fable) rather than reading the whole diff here.
+
+   **Roadmap item.** `roadmap.py item` (`roadmap.py` is
+   `python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py"`, run on the branch) prints
+   the item `/apogee:start` recorded, or nothing. Keep it for step 9: the record lives in the
+   branch's git config, which the git-flow finish deletes with the branch.
 2. **Review loop.** Run `apogee:review-work <base>`: tests of the change, review of the whole
    branch, fixes committed on the branch, tests again. It stops the finish if its tests are still
    red after two repair rounds. Skip only if it already ran in this session and no code was
@@ -121,9 +126,14 @@ tree, a failing gate, open steps), STOP and surface it.
 9. **Close the epic** (beads): `br epic close-eligible`; log
    `br comments add <epicId> --message "finish: merged <branch> into develop"`.
 
-   In every project, not only beads ones: when `docs/apogee/roadmap/roadmap.md` exists and the
-   branch delivered a scope item it names, tick that item there (`- [ ]` to `- [x]`); the file is
-   local-only, so nothing to commit. Criteria are ticked only by `/apogee:roadmap check`.
+   **Tick the roadmap item**, in every project, once step 7's merge is done; when step 8 stops,
+   run this before stopping, since the merge is already local. Beads: `roadmap.py tick [<item>]
+   --epic <epicId>` (without an item from step 1 it reads the epic's label). Otherwise, with an
+   item from step 1: `roadmap.py tick <item>`. Neither: nothing to tick. It ticks only when the
+   epic is closed and no other open epic carries the item, and says "not yet" otherwise; `none`
+   ticks nothing. Report its line. A refusal (the item shipped, was moved to `Later` or `Never`,
+   or is gone) is reported for `/apogee:roadmap check`, never fixed by editing the file. The
+   roadmap is local-only: nothing to commit. Criteria are ticked only by `/apogee:roadmap check`.
 10. **Report:** branch, commit count, one-line summary, docs touched, worktrees removed, pushed or
     not, anything carried forward (low-severity review notes, skipped docs and why). Then run
     `bash "${CLAUDE_PLUGIN_ROOT}/skills/cleanup/scripts/inventory.sh" --no-size`. Remove the
