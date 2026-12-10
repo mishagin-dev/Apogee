@@ -114,13 +114,14 @@ it registers the marketplace and installs the plugin itself.
 | Where | What | Reversible by |
 |---|---|---|
 | `~/.claude/settings.json` | `enabledPlugins["apogee@apogee"] = true`; with `--per-project`, `<project>/.claude/settings.json` instead | `/plugin disable apogee@apogee` |
-| Your project | `CLAUDE.md`, `GEMINI.md`, `docs/apogee/` (index, four context docs, seven empty working-memory dirs), `.claude/settings.local.json` (permission baseline, `plansDirectory`, `autoMemoryDirectory`) | delete them; none are tracked |
+| Your project | `CLAUDE.md`, `GEMINI.md`, `docs/apogee/` (index, four context docs, eight empty working-memory dirs), `.claude/settings.local.json` (permission baseline, `plansDirectory`, `autoMemoryDirectory`) | delete them; none are tracked |
 | `.git/info/exclude` | Lines keeping the files above, plus `AGENTS.md`, `.claude/`, `.beads/`, the agent's `.scratch/` and the Playwright CLI's `.playwright-cli/`, out of git; never `.gitignore` | delete the lines |
 | Repo setup | `git init -b main`, `br init` (`.beads/`), git-flow with `main` + `develop` (`gitflow.*` config) if missing; `--no-git-init`, `--no-tracker-init` to skip | see Uninstall |
 
 Hooks run locally on tool calls; none of them sends data anywhere. At session start one also
 counts the repo's git worktrees and, when some look done or stale, has the agent offer
-`/apogee:cleanup`; it deletes nothing. The permission baseline
+`/apogee:cleanup`; it deletes nothing. It also adds one line per roadmap file: days left to the
+milestone's deadline, past it, or ready and not released. The permission baseline
 allows the plugin's own commands (`br`, `agy`, `git diff`, pushes of `develop` and work branches)
 and the JetBrains IDE (`idea`) and Context7 MCP tools,
 and denies destructive ones (`sudo`, `rm -rf`, `git push --force`, `git reset --hard`, pushes of
@@ -249,6 +250,7 @@ Catalog: [docs/HOOKS.md](docs/HOOKS.md).
 | `design/` | Design sources and `design-system.md` |
 | `diagrams/`, `research/`, `prompts/`, `reports/` | Schemas, dated research notes, reusable prompts, generated reports |
 | `qa/` | `/apogee:qa`: how the app starts and signs in (`config.md`), test cases, and one directory per run with findings and the report |
+| `roadmap/` | `/apogee:roadmap`: `analysis.md` and `roadmap.md`, the milestones with their deadlines and release criteria; local to the machine |
 
 `/apogee:update-docs` keeps it current and pruned. Human-facing docs under `docs/` are a separate
 job: `/apogee:public-docs`, where each doc declares the source paths it covers and `/apogee:finish`
@@ -265,6 +267,7 @@ refreshes the ones whose sources changed.
 | `/apogee:plan-feature` | Plan in Plan Mode with parallel research and a second opinion; after approval asks how to carry the plan out (as usual or through `/apogee:lead`, with subagents, a team or a workflow); `--lead [--team \| --workflow]` answers in advance |
 | `/apogee:start`, `/apogee:finish` | Open and close every unit of work (feature, bugfix, hotfix, research) |
 | `/apogee:release` | Prepare a release from `develop`; you run the finish |
+| `/apogee:roadmap` | Turn a task (`new`) or a project as it is today (`adopt`) into milestones with a fixed deadline each, release criteria written before the work starts, and deferred items with their target milestone; `check` answers `SHIP` or `NOT YET` with blockers only and, past the deadline, proposes the cut; `add` files a mid-milestone idea in a later one. A script checks structure, caps, dates and that the criteria stay frozen. A milestone is not a release number: `/apogee:release` still derives it and shows the milestone's status beside it; nothing blocks a release |
 | `/apogee:run-plan` | Execute an approved `br` plan unattended, epic by epic |
 | `/apogee:lead` | Lead a task, or `plan` (the last approved plan), on any model: split it, delegate to `worker` agents, verify and commit yourself; `--team` and `--workflow` are the opt-in modes |
 | `/apogee:review-work` | The review loop `finish` runs: tests of the change, `/code-review` for bugs, a rules audit and an intent check, fixes, tests again |
