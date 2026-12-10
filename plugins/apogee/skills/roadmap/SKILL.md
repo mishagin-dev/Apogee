@@ -1,0 +1,139 @@
+---
+name: roadmap
+description: "Turn a development task, or the current state of a project, into a roadmap of milestones with a fixed calendar deadline each, and answer whether the current milestone can ship from release criteria written before the work started. Load it to plan a product or a large task into versions, to decide what goes into the MVP, to check whether the current milestone can ship, or when an idea arrives while a milestone is in progress."
+argument-hint: "[new <task> | adopt | check | add <idea>]"
+---
+
+# Roadmap
+
+A release gets postponed when "ready" has no definition and the plan keeps growing. This skill
+fixes both: the date is set once and does not move, what does not fit moves to a later
+milestone, and "can this ship?" is answered from criteria written before the work began. It
+states a verdict; the owner decides.
+
+**Context from user:** $ARGUMENTS
+
+## The project's files
+
+All under `docs/apogee/roadmap/`, local to this machine: `analysis.md`, `roadmap.md`, and
+`roadmap-<track>.md` for a project that releases several products separately. The grammar of
+both files is [format.md](references/format.md). In a zone, a linked worktree or a submodule they
+are not there: use the main checkout of the project root by absolute path (`git rev-parse
+--path-format=absolute --git-common-dir`, its parent directory). The first time this skill writes
+the directory, it adds its line to `docs/apogee/README.md`.
+
+The text of both files is in the owner's language, the one this session talks in; headings, field
+keys, ids and keywords stay as [format.md](references/format.md) writes them.
+
+`roadmap.py` in this skill stands for `python3
+"${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py"`: `roadmap.py lint <dir>`,
+`roadmap.py status <dir>` and `roadmap.py start <dir> <milestone>`. Structure, caps, dates and the
+criteria freeze are checked by the script, not by the model's reading of its own output.
+
+## Pick the mode
+
+| The task | Mode | Reference |
+|---|---|---|
+| Plan a task or a new product | `new <task>` | [analysis.md](references/analysis.md), [slicing.md](references/slicing.md), [example.md](references/example.md) |
+| Plan an existing project from what it is today | `adopt` | [adopt.md](references/adopt.md), then as `new` |
+| Can the current milestone ship? | `check` | [ship.md](references/ship.md) |
+| An idea arrived while a milestone runs | `add <idea>` | [ship.md](references/ship.md) |
+
+Read a reference when its mode starts, not before. No argument and no roadmap: ask which mode.
+No argument and a roadmap: run `check`.
+
+## Limits that hold in every mode
+
+- **A milestone is not a release number.** It has a name (`M1 MVP`); the number is whatever
+  `/apogee:release` derives. A shipped milestone records `released-as: <tag>`. Never write a
+  version number as a milestone name.
+- **The deadline is set once**, by `roadmap.py start`, and is never edited by hand. The one
+  extension is an Exceptions line (see [ship.md](references/ship.md)).
+- **A lint failure is fixed by moving scope to a later milestone**, never by rewording, merging
+  or shrinking items to pass a cap. The caps exist to force the cut.
+- **Criteria are frozen from the start of a milestone.** Changing one needs a dated line under
+  Exceptions that says what replaced what and why.
+- **Nothing here blocks a release.** The skill states a verdict and names the next step; the
+  owner ships or does not.
+- **The owner's decisions go through `AskUserQuestion`** with concrete options, the recommended
+  one first, each with its trade-off in one line: the MVP line, a cut, an extension, a swap.
+  Unattended: write the recommended option and mark it `[OWNER: confirm]`.
+
+## new
+
+1. **Intake.** Read the task and the project's files. Ask through `AskUserQuestion` (up to four
+   questions) only what the task leaves open: who uses it, the one outcome that matters, the
+   budget of the first milestone, hard constraints.
+2. **Analysis.** Write `analysis.md` as [analysis.md](references/analysis.md) says. External
+   unknowns (a provider's limits, a library's fit) go to `apogee:researcher`, one question per
+   brief.
+3. **Story map.** The backbone is the user's activities in order; the walking skeleton is one
+   thin path through every activity.
+4. **Milestones.** Cut as [slicing.md](references/slicing.md) says: the skeleton is `M1`, later
+   milestones add value in order. Write `roadmap.md` with every milestone `planned`.
+5. **Cut pass.** Put the cut questions to every must-have of `M1` yourself. Then call
+   `apogee:reviewer` once, with `subagent_type` and the brief only. The brief gives it the
+   absolute paths of `analysis.md` and the draft `roadmap.md` and of `slicing.md`
+   (`${CLAUDE_PLUGIN_ROOT}/skills/roadmap/references/slicing.md`), and asks for an argument to
+   defer each must-have of the first milestone, one line each. An item stays only if the
+   end-to-end path breaks without it.
+6. **Lint, then confirm.** Run `roadmap.py lint`; fix by moving scope out. Then ask the owner,
+   through `AskUserQuestion`, to confirm the MVP line: the must-haves of `M1` and what was
+   deferred, with the recommended cut first.
+7. **Start.** `roadmap.py start <dir> M1` writes `started`, `deadline` and the criteria hash.
+   Tell the owner the date. Each later milestone starts when the one before it is `shipped`.
+
+## adopt
+
+The same seven steps, with the inventory first. Delegate it to `apogee:scout` with the brief in
+[adopt.md](references/adopt.md); the inventory classes every feature as-is and the owner triages
+what is half-built. `M1` ships what already works and adds no new feature. A project at 5.5.0
+gets `M1`, not "0.1.0".
+
+## check
+
+[ship.md](references/ship.md). Run it when the owner asks whether to ship, when the reminder says
+a milestone is overdue or ready, and after a release.
+
+1. `roadmap.py status <dir>`: the milestone, days left, open scope, open criteria.
+2. **Reconcile with tags.** A `tag_after_start` on an `active` or `ready` milestone: ask whether
+   that tag shipped it. If yes, set `shipped` and `released-as`, then start the next milestone
+   with `roadmap.py start`. If no, leave it and go on.
+3. **Verify each criterion.** A `cmd:` is run. A `manual:` is performed when this session can do
+   it; otherwise ask the owner or leave it `UNVERIFIED`. Tick what passed.
+4. **Verdict**, as [ship.md](references/ship.md) defines: `SHIP`, or `NOT YET: <blockers>`
+   listing blockers only.
+5. On `SHIP`: set `status: ready` and `ready-since` to today. Write the open nice-to-haves and the
+   non-blocking findings as known issues for the release notes. Name `/apogee:release` as the next
+   step. This skill cannot run it: the user starts it.
+6. **Past the deadline**, ask the cut question of [ship.md](references/ship.md) before anything
+   else.
+
+## add
+
+[ship.md](references/ship.md). The owner has an idea while a milestone is running.
+
+1. **Classify.** Find the idea's feature id in `analysis.md`; a new idea gets a new line there.
+   It is a feature (a user can do or see it) or plumbing (`T-nn` in a scope).
+2. **Place it.** Default: the next milestone, or `Later`. Into the current milestone only as a
+   swap: something of equal size leaves, and the owner chooses through `AskUserQuestion`.
+3. **Re-lint**, and tell the owner where the idea went and what it displaced, if anything.
+
+In Plan Mode this skill only reads: say where the idea would go, and write after the plan is
+approved.
+
+## In lead mode
+
+The lead runs every mode itself. Nothing is delegated to `apogee:worker`: the roadmap is a
+decision record, not code. Only the sub-agents named above are called: `apogee:scout`,
+`apogee:researcher`, `apogee:reviewer`.
+
+## Report
+
+- The mode run and the files written or changed.
+- `lint` result, and for `new` and `adopt` the MVP line the owner confirmed and the date it
+  started.
+- For `check`: the verdict, blockers only, criteria left `UNVERIFIED` and why, known issues
+  written, and the next step.
+- For `add`: where the idea went and what it displaced.
+- Every owner decision made, and every `[OWNER: confirm]` left open.

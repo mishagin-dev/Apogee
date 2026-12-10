@@ -1,0 +1,170 @@
+# The roadmap files
+
+Two files in `docs/apogee/roadmap/`: `analysis.md` and `roadmap.md` (a project that releases
+several products separately keeps one `roadmap-<track>.md` per track beside the shared
+analysis). `roadmap.py lint <dir>` checks everything marked **[lint]** below; the grammar here
+and the script's parser are one definition.
+
+## Language
+
+The free text of both files (goals, item titles, reasons, criteria, risks) is written in the
+language the owner talks to the session in: the roadmap is the owner's document, read by a
+person, and it is the one exception to "English on disk". Everything the script reads stays as
+written here: the section headings, the field keys and their values, the ids (`M1`, `F-01`,
+`T-01`), the keywords `cmd:`, `manual:`, `mitigate:`, `accept:`, `answer by:`, `needs`,
+`external:`, `serves`, `as-is`, and `none`, `Later`, `Never`.
+
+## analysis.md
+
+Six second-level sections, in this order, each present even when it holds only `- none`:
+
+```markdown
+# Analysis: <task or project>
+
+## Goals
+- G-01 <outcome a user or the owner gets>
+
+## Features
+- F-01 <what a user can do> [as-is: shipped|working-unreleased|half-built|planned|broken]
+
+## Components
+- C-01 <technical part> (serves F-01, F-02)
+
+## Dependencies
+- F-03 needs F-01
+- external: <service, approval, account>
+
+## Risks
+- R-01 <what can go wrong>: <how likely, how bad>
+
+## Open questions
+- Q-01 <question>. answer by: M2
+```
+
+- Feature ids are `F-` and two or more digits, unique. **[lint]**
+- The `[as-is: …]` tag is required on every feature in `adopt` mode and absent in `new`.
+  **[lint]**
+- A feature is something a user can do or see. A test, a migration or a piece of plumbing that a
+  milestone needs is written in the roadmap's scope with an id from `T-01` on, and has no line
+  here.
+
+## roadmap.md
+
+### Frontmatter
+
+```yaml
+---
+project: <name>
+track: main
+mode: new
+current: M1
+deadline: 2026-12-28
+ready-since:
+---
+```
+
+The file opens with this block. **[lint]** `mode` is `new` or `adopt`. `current` is the id of the first milestone that is not `shipped`;
+`deadline` repeats that milestone's deadline (empty while it is `planned`); `ready-since` is the
+date its status became `ready`, empty otherwise. The three mirror the body so the session-start
+reminder reads only these lines; **[lint]** checks them against the body.
+
+### A milestone
+
+```markdown
+## M1 MVP: one operator handles a support request without SQL
+- status: active
+- released-as:
+- budget: 14d
+- started: 2026-12-14
+- deadline: 2026-12-28
+- criteria-hash: 3f9a1c0e
+- depends: none
+
+### Scope
+- [ ] F-01 Sign in for one seeded admin
+- [x] T-01 End-to-end test of the block path
+- [ ] ~F-07 Remember the last search
+
+### Deferred
+- F-04 Roles → M2: one admin is enough to operate
+
+### Release criteria
+- [ ] An operator signs in, finds a user by email and blocks them. cmd: `npm run e2e -- block-user`
+- [ ] A wrong password is refused. manual: sign in with a wrong password → the form shows an error
+
+### Risks
+- Sessions are new to the stack. mitigate: the framework's built-in sessions
+- No audit trail. accept: single operator until M2
+
+### Exceptions
+- 2026-12-20 criterion "export works" replaced by "a wrong password is refused": export moved to M2
+```
+
+- **Heading**: `## M<n> <name>: <goal>`; ids run `M1`, `M2`, … in file order with no gap. The
+  goal says what a user can do after this milestone that they could not before. **[lint]** The
+  only other second-level headings are `## Later` and `## Never`.
+- **Sections**: all five (`Scope`, `Deferred`, `Release criteria`, `Risks`, `Exceptions`) are
+  present, `Exceptions` empty until it is needed. **[lint]**
+- **Fields**, one per line, all seven present, in this order. **[lint]**
+  - `status`: `planned`, `active`, `ready` or `shipped`. At most one milestone is `active` or
+    `ready`; every milestone before it is `shipped`, every one after it `planned`.
+  - `released-as`: the tag the milestone shipped under; set if and only if `shipped`. A
+    milestone is not a release number: the number is whatever `/apogee:release` derives.
+  - `budget`: `<n>d`, calendar days, 1 to 42.
+  - `started`, `deadline`: `YYYY-MM-DD`; empty while `planned`, set otherwise, and `deadline` =
+    `started` + `budget`. One extension is allowed, recorded under Exceptions; then `deadline`
+    is at most `started` + `budget` × 1.25.
+  - `criteria-hash`: written by `roadmap.py start`, never by hand; empty while `planned`.
+  - `depends`: `none` or earlier milestone ids, comma-separated.
+- **Scope**: `- [ ] <id> <text>` or `- [x] …`; a `~` before the id marks a nice-to-have.
+  **[lint]** 1 to 5 must-haves; any number of nice-to-haves. An id is `F-nn` (from the analysis)
+  or `T-nn` (work the milestone needs that is not a feature). One item is one unit of work, a
+  single `/apogee:start` branch; a bigger one is split in the analysis, not hidden here.
+- **Deferred**: `- <id> <text> → <target>: <reason>`; the target is a later milestone that
+  exists, `Later` or `Never`. **[lint]** The section may hold only `- none`.
+- **Release criteria**: `- [ ] <statement>. cmd: \`<command>\`` or `… manual: <step> → <result>`.
+  **[lint]** 2 to 7 lines, each with exactly one of `cmd:` and `manual:`, and at least as many
+  criteria as a third of the must-haves, rounded up. Wording is the skill's job: a statement
+  names an observable result, without adjectives that cannot be measured.
+- **Risks**: `- <risk>. mitigate: <how>` or `… accept: <why>`. **[lint]** At least one line.
+- **Exceptions**: lines that start with a `YYYY-MM-DD` date, or empty. **[lint]** Required to hold a line dated on or after
+  `started` when the current criteria no longer match `criteria-hash`, or when `deadline` is
+  later than `started` + `budget`.
+
+### The tail
+
+```markdown
+## Later
+- F-12 Bulk import
+
+## Never
+- F-15 Custom themes: no user asked
+```
+
+Both sections are present; `- none` when empty. A `Never` line carries its reason after the
+colon. **[lint]**
+
+### Across the two files **[lint]**
+
+- Every feature of the analysis appears exactly once in the roadmap: in one milestone's Scope,
+  or in `Later`, or in `Never`. A Deferred line is a pointer and does not count; its id must be
+  placed in the target it names.
+- No `F-` id in the roadmap is missing from the analysis.
+
+## The criteria hash
+
+The first eight hex characters of the SHA-256 of the milestone's criteria lines (UTF-8), each
+without its leading `- [ ] ` or `- [x] ` and surrounding whitespace, joined by a newline. Ticking a box does not
+change it; editing, adding or removing a criterion does.
+
+## What `status --json` prints
+
+```json
+{"track": "main", "current": "M1", "name": "MVP", "status": "active",
+ "started": "2026-12-14", "deadline": "2026-12-28", "days_left": 3, "ready_since": null,
+ "scope": {"must_open": 2, "must_done": 2, "nice_open": 1},
+ "criteria": {"open": 2, "done": 0}, "frozen": true, "tag_after_start": null}
+```
+
+`days_left` is negative past the deadline. `tag_after_start` is the newest git tag created after
+`started`, when the project root is a git repository: `check` offers it as `released-as`.

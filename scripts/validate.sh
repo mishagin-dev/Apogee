@@ -175,6 +175,7 @@ HOOK_SELFTESTS=(
     "python3 ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/hostguard.py"
     "python3 ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/replay.py"
     "python3 ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/tree.py"
+    "python3 ${REPO_ROOT}/plugins/apogee/skills/roadmap/scripts/roadmap.py"
     "bash ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/cli-sandbox.sh"
     "bash ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/pw.sh"
 )
@@ -450,6 +451,12 @@ if bash "${REPO_ROOT}/tests/cleanup-inventory.sh" >/dev/null 2>&1; then
     echo "ok  tests/cleanup-inventory.sh"
 else
     echo "FAIL tests/cleanup-inventory.sh (run it directly for details)"
+    fail=1
+fi
+if bash "${REPO_ROOT}/tests/roadmap.sh" >/dev/null 2>&1; then
+    echo "ok  tests/roadmap.sh"
+else
+    echo "FAIL tests/roadmap.sh (run it directly for details)"
     fail=1
 fi
 if bash "${REPO_ROOT}/tests/check-local-names.sh" >/dev/null 2>&1; then
