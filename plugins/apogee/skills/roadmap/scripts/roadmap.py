@@ -6,7 +6,7 @@ Usage: roadmap.py lint <dir> [--track NAME]
        roadmap.py start <dir> <milestone-id> [--track NAME] [--today YYYY-MM-DD]
        roadmap.py scope [--dir DIR] [--track NAME] [--json]
        roadmap.py link <item> [--epic ID] [--branch NAME] [--dir DIR]
-       roadmap.py item [--branch NAME]
+       roadmap.py item [--branch NAME | --epic ID] [--dir DIR]
        roadmap.py ready [--dir DIR] [--json]
        roadmap.py tick [<item>] [--epic ID] [--dir DIR]
        roadmap.py audit [--dir DIR] [--json]
@@ -28,7 +28,7 @@ ask `br` only when that project has .beads/.
   link    labels a br epic `roadmap:<id>` (`roadmap-<track>:<id>`, `roadmap:none`), replacing its
           other roadmap label, and records the item in the branch's git config
           (branch.<name>.apogeeRoadmap): with --branch, or on the current branch without --epic
-  item    prints the item recorded for a branch, or nothing
+  item    prints the item recorded for a branch, or carried by an epic's label, or nothing
   ready   the ready epics split into run, deferred, unlinked and stale, and what halts a run
   tick    ticks the item's scope line; with --epic only once that epic is closed and no other
           open epic carries the same label (else "not yet", exit 0)
@@ -1028,6 +1028,11 @@ def item_of_branch(git: Git, branch: Optional[str]) -> str:
     return git(["config", "--get", f"branch.{branch or current_branch(git)}.{CONFIG_KEY}"]) or ""
 
 
+def item_of_epic(project: Project, epic_id: str) -> str:
+    labels = roadmap_labels(show_epic(project.need_br(), epic_id))
+    return token_of(item_of_label(labels[0])) if labels else ""
+
+
 def ready_info(project: Project) -> Dict[str, Any]:
     epics = issues(project.need_br()(["ready", "-t", "epic", "--json"]))
     info: Dict[str, Any] = {"roadmap": bool(project.texts), "halt": [], "warnings": [],
@@ -1200,9 +1205,8 @@ def build_parser() -> Parser:
             sub.add_argument("item")
         if name == "tick":
             sub.add_argument("item", nargs="?")
-        if name != "item":
-            sub.add_argument("--dir", default=None)
-        if name in ("link", "tick"):
+        sub.add_argument("--dir", default=None)
+        if name in ("link", "item", "tick"):
             sub.add_argument("--epic", default=None)
         if name in ("link", "item"):
             sub.add_argument("--branch", default=None)
@@ -1261,7 +1265,11 @@ def run_link(args: argparse.Namespace) -> int:
 
 
 def run_item(args: argparse.Namespace) -> int:
-    token = item_of_branch(git_runner(os.getcwd()), args.branch)
+    git = git_runner(os.getcwd())
+    if args.epic:
+        token = item_of_epic(load_project(args.dir, git), args.epic)
+    else:
+        token = item_of_branch(git, args.branch)
     if token:
         print(token)
     return 0
@@ -1534,6 +1542,7 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
     check("item of an unlinked branch", item_of_branch(fake_git("feature/two", config), None), "")
     link(linked, fake_git("feature/one", config), "none", "e1", "feature/one")
     check("link none", (epics[0]["labels"], config["branch.feature/one.apogeeRoadmap"]), (["area", "roadmap:none"], "none"))
+    check("item of an epic", (item_of_epic(linked, "e1"), item_of_epic(project({"main": started}, [epic("e2")]), "e2")), ("none", ""))
     refused("link an item in Never", lambda: link(linked, fake_git("feature/one", {}), "F-03", None, None))
     refused("link an item of a shipped milestone", lambda: link(project({"main": shipped}, []), fake_git("feature/one", {}), "F-01", None, None))
     refused("link develop", lambda: link(linked, fake_git("develop", {}), "F-01", None, None))

@@ -73,6 +73,20 @@ if printf '%s' "$out" | grep -q 'AskUserQuestion' && printf '%s' "$out" | grep -
 else
   fail "plan-approved output in a beads project"
 fi
+if ! printf '%s' "$out" | grep -q 'roadmap.py'; then
+  pass "plan-approved says nothing of a roadmap the project lacks"
+else
+  fail "plan-approved names roadmap.py without a roadmap"
+fi
+mkdir -p "$PLAN_SANDBOX/beads/docs/apogee/roadmap"
+: > "$PLAN_SANDBOX/beads/docs/apogee/roadmap/roadmap.md"
+out="$(plan_out "$PLAN_SANDBOX/beads")"
+link_path="$(printf '%s' "$out" | grep -o '[^"\\ ]*skills/roadmap/scripts/roadmap\.py' | head -n 1)"
+if [ -n "$link_path" ] && [ -f "$link_path" ] && printf '%s' "$out" | grep -q 'link <item> --epic'; then
+  pass "plan-approved links epics to the roadmap with the plugin's own script"
+else
+  fail "plan-approved roadmap link instruction ($link_path)"
+fi
 if [ -z "$(plan_out "$PLAN_SANDBOX/plain")" ]; then
   pass "plan-approved is silent outside an Apogee project"
 else

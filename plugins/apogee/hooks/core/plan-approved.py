@@ -2,7 +2,7 @@
 """
 PostToolUse hook (matcher: ExitPlanMode): after an approved plan, the agent's next step is the
 user's choice of how to carry it out, asked through AskUserQuestion; in a beads project the plan
-is recorded in br first.
+is recorded in br first, and with a roadmap each epic is linked to its item through roadmap.py.
 
 The directive must name the question as the next call and list the only cases that skip it; a
 softer wording loses to any other instruction in context. It is also the one definition of what
@@ -61,6 +61,24 @@ BR_RECORD = (
     "/apogee:lead plan, whose /apogee:start links the epic. Keep br current as you work. "
 )
 
+ROADMAP_PY = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                          "skills", "roadmap", "scripts", "roadmap.py")
+
+ROADMAP_LINK = (
+    "The project has a roadmap: link each epic to the item it delivers right after creating it, "
+    f"`python3 \"{ROADMAP_PY}\" link <item> --epic <epicId>` (`<item>` is the scope id, "
+    "`<track>:<id>` for another track, or `none` for technical work and fixes), so run-plan "
+    "builds it in its milestone. "
+)
+
+
+def _has_roadmap(root: str) -> bool:
+    directory = os.path.join(root, "docs", "apogee", "roadmap")
+    try:
+        return any(n.startswith("roadmap") and n.endswith(".md") for n in os.listdir(directory))
+    except OSError:
+        return False
+
 
 def _find_up(start: str, name: str) -> "str | None":
     """Nearest ancestor of `start` (itself included) holding a directory `name`, or None."""
@@ -98,10 +116,10 @@ def _plan_approved(tool_response: object) -> bool:
 
 def directive(cwd: str) -> str:
     """The context to inject for an approved plan in `cwd`, or "" outside an Apogee project."""
-    beads = _find_up(cwd, ".beads") is not None
-    if not beads and _find_up(cwd, os.path.join("docs", "apogee")) is None:
-        return ""
-    return QUESTION + (BR_RECORD if beads else "")
+    beads_root = _find_up(cwd, ".beads")
+    if beads_root is None:
+        return QUESTION if _find_up(cwd, os.path.join("docs", "apogee")) else ""
+    return QUESTION + BR_RECORD + (ROADMAP_LINK if _has_roadmap(beads_root) else "")
 
 
 def main() -> None:
