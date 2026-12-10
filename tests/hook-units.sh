@@ -80,6 +80,32 @@ else
 fi
 rm -rf "$PLAN_SANDBOX"
 
+# session-start: the roadmap reminder reads the roadmap's frontmatter, and only there.
+# The hook has no clock override, so the deadline is far in the past.
+START_HOOK="${PLUGIN}/hooks/core/apogee-session-start.py"
+ROADMAP_SANDBOX="$(mktemp -d /tmp/apogee-roadmap.XXXXXX)"
+trap 'rm -rf "$ROADMAP_SANDBOX"' EXIT
+mkdir -p "$ROADMAP_SANDBOX/late/docs/apogee/roadmap" "$ROADMAP_SANDBOX/none/docs/apogee"
+printf -- '---\nproject: p\ntrack: main\ncurrent: M1\ndeadline: 2020-01-01\nready-since:\n---\n\n# Roadmap\n' \
+  > "$ROADMAP_SANDBOX/late/docs/apogee/roadmap/roadmap.md"
+start_out() {
+  python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1], "source": "startup"}))' "$1" \
+    | python3 "$START_HOOK"
+}
+out="$(start_out "$ROADMAP_SANDBOX/late")"
+if printf '%s' "$out" | grep -q 'past its deadline'; then
+  pass "session-start reminds of a milestone past its deadline"
+else
+  fail "session-start roadmap reminder for a past deadline"
+fi
+out="$(start_out "$ROADMAP_SANDBOX/none")"
+if printf '%s' "$out" | grep -q 'Roadmap'; then
+  fail "session-start mentions a roadmap in a project without one"
+else
+  pass "session-start is silent about the roadmap when there is none"
+fi
+rm -rf "$ROADMAP_SANDBOX"
+
 # br-prime: the upstream guide's "stage .beads" line must not reach the agent.
 if command -v br >/dev/null 2>&1; then
   SANDBOX="$(mktemp -d)"

@@ -120,6 +120,10 @@ tree, a failing gate, open steps), STOP and surface it.
    conflict → STOP and report.
 9. **Close the epic** (beads): `br epic close-eligible`; log
    `br comments add <epicId> --message "finish: merged <branch> into develop"`.
+
+   In every project, not only beads ones: when `docs/apogee/roadmap/roadmap.md` exists and the
+   branch delivered a scope item it names, tick that item there (`- [ ]` to `- [x]`); the file is
+   local-only, so nothing to commit. Criteria are ticked only by `/apogee:roadmap check`.
 10. **Report:** branch, commit count, one-line summary, docs touched, worktrees removed, pushed or
     not, anything carried forward (low-severity review notes, skipped docs and why). Then run
     `bash "${CLAUDE_PLUGIN_ROOT}/skills/cleanup/scripts/inventory.sh" --no-size`. Remove the

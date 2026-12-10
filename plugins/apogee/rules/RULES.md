@@ -67,7 +67,8 @@ This section is for the main session; a subagent follows its own brief and skips
 ## Files
 
 - **English on disk and towards tools**: code, identifiers, comments, commit messages, branch
-  names, docs, `br` issues, and anything sent to `agy` or other CLIs.
+  names, docs, `br` issues, and anything sent to `agy` or other CLIs. Except the roadmap's text
+  (`apogee:roadmap`): the owner's language.
 - **AI tooling is local-only, by decision.** The repository holds code and project documentation
   only. `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `docs/apogee/`, `.claude/`, `.beads/` and the
   agent's `.scratch/` are kept out of git through `.git/info/exclude`, which Apogee maintains for
@@ -93,6 +94,7 @@ This section is for the main session; a subagent follows its own brief and skips
 | Onboard a project / fill docs | `/apogee:init` (once) |
 | Open / close a unit of work | `/apogee:start [feature\|bugfix\|hotfix\|research] <slug>` / `/apogee:finish` |
 | Cut a release | `/apogee:release [major\|minor\|patch]` |
+| Versions, MVP scope, "can it ship?", an idea mid-milestone | `/apogee:roadmap [new\|adopt\|check\|add]` |
 | Library docs and behaviour | Context7, before relying on training data: docs first; what they leave open (a signature, a default), the library's source at the project's version |
 | Code meaning (definitions, callers, renames, inspections) | The IDE, when one is connected: "IDE" below |
 | Code review | inside `/apogee:finish`; `/apogee:review-work` on request |

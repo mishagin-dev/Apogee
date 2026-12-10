@@ -27,6 +27,11 @@ rescanning the codebase. It only reads, so it is safe in Plan Mode.
 If `$ARGUMENTS` is empty after loading: propose the next feature from `progress.md`'s priorities
 or known issues, and confirm it with the user before treating it as the feature to plan.
 
+When `docs/apogee/roadmap/roadmap.md` exists, that proposal comes from the current milestone's open
+scope instead. A feature the user asks for that is not in the current milestone's scope is named in
+the plan as outside it, with where `/apogee:roadmap add` would place it (Plan Mode only reads;
+`add` runs after approval).
+
 ---
 
 ## Approach
