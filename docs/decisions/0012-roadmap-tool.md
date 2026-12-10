@@ -112,3 +112,65 @@ Options rejected:
 - A project that releases several products keeps one roadmap file per track; each call reads one
   track.
 - Version and changelog are not touched on the feature branch: `/apogee:release` writes both.
+
+## Amendment (2026-12-10) — the roadmap is kept by the work loop
+
+**Context.** The first release linked the roadmap to the work in prose: `finish` ticked "the scope
+item the branch delivered" by reading, `run-plan` built whatever `br` called ready, and
+`progress.md` kept a second plan. The operator wants the roadmap kept by the machinery, and asked
+for the version a milestone is meant to ship as.
+
+**Decision.**
+
+1. **A milestone has a `target`** (`X.Y.Z`), the eighth field, second after `status`. Lint checks
+   the shape, that targets rise down the file, and that a milestone not shipped aims above every
+   shipped `released-as`. This amends decision 3: the name stays a name, and the number of a
+   release is still `/apogee:release`'s, which shows the target beside its suggestion.
+2. **The chain item → br epic → branch is held by the script.** `roadmap.py` gains `scope`,
+   `link`, `item`, `ready`, `tick` and `audit`, and is the only place that spells the link: a br
+   label `roadmap:<id>` (`roadmap-<track>:<id>`, `roadmap:none` for technical work) and the git
+   config key `branch.<name>.apogeeRoadmap`, written in every project. The label names the item,
+   not its milestone, so an item that moves keeps its epics. This amends decision 10:
+   - `start` decides the item before opening a branch (`item:`, the epic's label, `none` for a
+     fix, or a question for a feature) and links it; the plan-approval hook asks to link each
+     recorded epic when a roadmap exists;
+   - `finish` reads the item before git-flow deletes the branch and ticks it through `tick`,
+     which waits until the epic is closed and no other open epic carries the item;
+   - `run-plan` builds only what `ready` puts in `run`, the epics of the current milestone's items
+     (done or not, since one item may take several epics) and technical ones; it halts when the
+     current milestone has not started, and reports deferred, unlinked and stale epics;
+   - `check` reconciles `br` with the file through `audit`, each fix a question to the owner;
+   - `prime` shows `status` per track; `update-docs` keeps the plan sections of `progress.md` as
+     one pointer and never edits the roadmap.
+3. **The local file stays the source of truth.** The tracker view of the next release is two
+   ways, not one: `publish` writes Linear (a milestone per version, named `<target> — <name>`; an
+   issue per item with sub-issues for its steps, in the format the operator chose on a trial
+   project), and `pull` brings the operator's edits made in Linear back as a diff to confirm.
+4. **YouTrack, the team's tracker, is read on request only.** An issue taken from it is triaged
+   through `add`, and its id is kept on the item, on the epic (`yt:<ID>`) and on the Linear issue,
+   which carries its own title and a link, not the team's text. After `finish`, the agent drafts
+   the state change and a comment; they are sent only on the operator's yes. Points 3 and 4 are
+   the next branch, not this one.
+
+**Rejected.**
+
+- **A lint rule that a shipped milestone has no open items.** Open nice-to-haves of a shipped
+  milestone are its known issues by design; the rule would make history unwritable.
+- **Halting `run-plan` on a tag created after the milestone started.** A hotfix in the middle of a
+  milestone would keep the tag there after the owner said it did not ship the milestone, and every
+  later run would halt. `ready` reports it as a warning.
+- **A label with the milestone in it** (`roadmap:M1/F-03`). A swap or a cut moves the item and
+  every label would go stale.
+- **A new hook.** No outcome here is irreversible: a wrong tick is one character in a local file.
+
+**Consequences.**
+
+- The two Consequences above about `progress.md` disagreeing with the roadmap and `run-plan` not
+  knowing the milestone no longer hold.
+- A project that adopts a roadmap with epics already open sees them as `unlinked` and `run-plan`
+  builds none of them until each is linked. Strict on purpose; `check` lists them.
+- `roadmap.py` now runs `br` and `git`. Both are called through one helper each, and the self-test
+  covers the logic with fakes; `tests/roadmap.sh` runs the commands against a stub `br`.
+- The second opinion was available this time (Gemini through `agy`). It found that ticking on the
+  first epic's finish would close an item that spans several epics, and that the join was spread
+  across four skills' prose; both shaped the script commands above.
