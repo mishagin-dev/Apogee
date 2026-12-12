@@ -59,6 +59,9 @@ schema of one issue to offer them).
      `bind.json`'s `milestones`, `items` and `steps` maps, then `roadmap.py bind --apply`.
    - A Linear issue left unpaired is the owner's: it is not touched, and `pull` reports it as new.
      The bodies of paired issues stay as they are; `publish` changes only their structure.
+   - The snapshot does not read relations, so the next `sync` sends the roadmap's blockers for
+     paired issues again; Linear keeps one relation, and the ones a project filled by hand lacked
+     are added.
 1. `roadmap.py sync`. It prints the number of operations, the body files to write, and notes.
    "Linear is level with the roadmap": done.
 2. **Write each body file** it names, in the owner's language, before anything runs. A body is
@@ -81,7 +84,8 @@ schema of one issue to offer them).
 5. Report: created, updated, failed, and the notes (an item that left the scope is not moved in
    Linear by the script: the owner moves or cancels it there, or `pull` brings it back).
 
-Sub-issues are the steps of the item's epics in `br`, with their status; a project without beads
+Sub-issues are the steps of the item's epics in `br`, with their status and the item's milestone
+(Linear does not take it from the parent, and they move with the item); a project without beads
 publishes items without sub-issues. Blockers come from the `needs` lines of `analysis.md`.
 
 **Who runs it.** The owner reads Linear and does not keep it by hand, so `publish` also runs

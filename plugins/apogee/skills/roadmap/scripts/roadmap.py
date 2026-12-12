@@ -1319,7 +1319,7 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                                 team, linear_project, published, ref, bodies)
                 for epic_info in item_epics:
                     for step in epic_info["steps"]:
-                        ops += step_ops(step, item, team, linear_project, published, ref)
+                        ops += step_ops(step, item, milestone_key, team, linear_project, published, ref)
     for token, known in sorted(published["items"].items()):
         if known.get("linear") and token not in in_scope:
             notes.append(f"{token} ({known['linear']}) is no longer in a milestone's scope; "
@@ -1364,17 +1364,21 @@ def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, block
     return [{"key": f"item:{item.token}", "tool": "save_issue", "args": args, "record": record}]
 
 
-def step_ops(step: Dict[str, Any], item: Item, team: str, linear_project: str,
+def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, linear_project: str,
              published: Dict[str, Dict[str, Any]], ref: Callable[[str, str], str]) -> List[Dict[str, Any]]:
+    """A sub-issue carries its item's milestone: Linear does not take it from the parent."""
     step_id = str(step.get("id"))
     state = STEP_STATES.get(str(step.get("status")), "unstarted")
-    record = {"item": item.token, "title": step.get("title"), "state": state}
+    record = {"item": item.token, "title": step.get("title"), "state": state, "milestone": milestone_key}
     known = published["steps"].get(step_id)
     if known is None:
         return [{"key": f"step:{step_id}", "tool": "save_issue", "record": record,
                  "args": {"team": team, "project": linear_project, "title": step.get("title"),
-                          "parentId": ref("items", item.token), "state": state}}]
+                          "parentId": ref("items", item.token), "milestone": ref("milestones", milestone_key),
+                          "state": state}}]
     args = {"id": known["linear"]}
+    if known.get("milestone") != milestone_key:
+        args["milestone"] = ref("milestones", milestone_key)
     if known.get("state") != state:
         args["state"] = state
     if known.get("title") != step.get("title"):
@@ -1578,7 +1582,8 @@ def bind_apply(project: Project, snapshot: Dict[str, Any], pairs: Dict[str, Any]
             raise Refusal(f"step pair {step_id} = {linear_id}: not a step of a linked epic or not in the snapshot")
         issue = issues[linear_id]
         links["steps"][step_id] = {"linear": linear_id, "item": step_item[step_id], "title": issue.get("title"),
-                                   "state": known_state(issue.get("status_type"))}
+                                   "state": known_state(issue.get("status_type")),
+                                   "milestone": by_name.get(issue.get("milestone"))}
         done.append(f"step {step_id} is {linear_id}")
     return links, done
 
@@ -2112,7 +2117,8 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("sync item args", {k: by_key["item:F-01"]["args"][k] for k in ("title", "milestone", "state", "description")},
           {"title": "One", "milestone": "@milestone:main:M1", "state": "started", "description": "@file:item-F-01.md"})
     check("sync blocked by", by_key["item:F-02"]["args"]["blockedBy"], ["@item:F-01"])
-    check("sync step", (by_key["step:e1.1"]["args"]["parentId"], by_key["step:e1.1"]["args"]["state"]), ("@item:F-01", "completed"))
+    check("sync step", tuple(by_key["step:e1.1"]["args"][k] for k in ("parentId", "milestone", "state")),
+          ("@item:F-01", "@milestone:main:M1", "completed"))
     check("sync bodies", sorted(b["file"] for b in first["bodies"]),
           ["item-F-01.md", "item-F-02.md", "item-T-01.md", "milestone-main-M1.md", "milestone-main-M2.md"])
     results = {op["key"]: {"id": f"L-{n}"} for n, op in enumerate(first["ops"])}
@@ -2179,7 +2185,9 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     after = sync_plan(project(started, bound), config, epics_by_item(project(started, bound)))["ops"]
     check("sync after bind creates only the rest", sorted((op["key"], "id" in op["args"]) for op in after), [
         ("item:F-01", True), ("item:F-02", False), ("item:T-01", True),
-        ("milestone:main:M1", True), ("milestone:main:M2", True)])
+        ("milestone:main:M1", True), ("milestone:main:M2", True), ("step:e1.1", True)])
+    check("sync after bind gives a sub-issue its milestone", [op["args"] for op in after if op["key"] == "step:e1.1"],
+          [{"id": "MIS-2", "milestone": "ms-a"}])
     check("sync after bind keeps bodies", [b["file"] for b in sync_plan(
         project(started, bound), config, epics_by_item(project(started, bound)))["bodies"]], ["item-F-02.md"])
     check("bind on a bound project", bind_plan(project(started, bound), filled, {})["items"], {})
