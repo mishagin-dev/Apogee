@@ -72,10 +72,12 @@ cover both files.
 
 ### Gaps
 
-What later Apogee versions added is missing from a project set up before them. Check each line
-by its sign; only an unset one goes into one plan (Plan Mode, or inline with a confirmation),
-worded as its Phase 2 bullet says, and the owner's answers run as Phase 3 runs them. The core
-docs, the submodules' `CLAUDE.md` and the brief are not part of it: the project already has them.
+What later Apogee versions added is missing from a project set up before them. First run the
+Phase 1 finds the signs need: string catalogs, `.pen` files, the documentation for people and its
+`sources:`, and the CI (`forge.py detect`). Then check each line; only an unset one goes into one
+plan (Plan Mode, or inline with a confirmation), worded as its Phase 2 bullet says, and the
+owner's answers run as Phase 3 runs them. The core docs, the submodules' `CLAUDE.md` and the brief
+are not part of it: the project already has them.
 
 | Setup | Set when | Unset |
 |---|---|---|
@@ -83,15 +85,18 @@ docs, the submodules' `CLAUDE.md` and the brief are not part of it: the project 
 | Texts | no string catalogs, or `docs/apogee/texts/` holds the guide and glossary | Phase 2 "Texts" |
 | Design | no `.pen` files, or `docs/apogee/design/design-system.md` exists | Phase 2 "Design" |
 | Public docs | the root `CLAUDE.md` Project Rules has a `Public docs:` line | Phase 2 "Public docs" |
-| CI | CI files exist (`forge.py detect`), or Project Rules has a `CI:` line | Phase 2 "CI" |
+| CI | CI files exist | Phase 2 "CI" |
 | Roadmap | `docs/apogee/roadmap/roadmap*.md` exists | Phase 2 "Roadmap" (`adopt`) |
-| Linear | no roadmap; `trackers.json` exists; or Project Rules has a `Linear:` line | `apogee:roadmap` step 9 of `new` |
-| Beads block | `trackers.json` has `linear.beads_title` | set it in the owner's language, no question |
+| Linear | no roadmap, or `docs/apogee/roadmap/trackers.json` exists | `apogee:roadmap` step 9 of `new` |
+| Beads block | no `trackers.json`, or it has `linear.beads_title` | set it in the owner's language, no question |
 
-A setup the owner declines is recorded in Project Rules (`CI: not now`, `Linear: not now`), so
-the next `--migrate` does not ask again; one they want later is run by its own skill. No `.beads/`
-is the installer's, not init's: name it in the report. Nothing unset: say so in one line. Report
-what was set up and what was declined, then stop; the rest of init does not run.
+A line also counts as set when Project Rules holds `<Setup>: not now` (`CI: not now`): the owner
+declined it before. Each decline is recorded that way, by appending only that line to Project
+Rules; nothing else in `CLAUDE.md` changes here. A setup that cannot run yet (no `origin` remote,
+no forge recognised) records nothing, so it is asked again once it can. One the owner wants later
+is run by its own skill. No `.beads/` is the installer's, not init's: name it in the report.
+Nothing unset: say so in one line. Report what was set up and what was declined, then stop; the
+rest of init does not run.
 
 
 ---
@@ -161,8 +166,9 @@ Present, for approval:
   goes into `deployment-infrastructure.md`. None: a question for the owner in the plan, with the
   options of `apogee:ci` "setup" (CI on `develop`/`main`/`release`/`hotfix`, recommended; CI plus
   a release job on tags; not now), and for a Swift/Xcode stack the runner question there. No
-  `origin` remote or no forge recognised: not now, and the plan says so. "Not now" goes into
-  Project Rules as `CI: not now`, so a later `--migrate` does not ask again.
+  `origin` remote or no forge recognised: not now, and the plan says so. The owner's "not now"
+  goes into Project Rules as `CI: not now`, so a later `--migrate` does not ask again; a missing
+  remote or forge records nothing.
 - **Brief** — when given: where it is kept (`docs/apogee/research/<date>-<slug>.md`) and what of
   it goes into `spec.md` and `CLAUDE.md`.
 - **Roadmap** — when `docs/apogee/roadmap/` has none: `apogee:roadmap new` with the brief on a
