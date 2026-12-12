@@ -15,13 +15,15 @@ references (how to write interface text, the catalog formats, how to translate).
 
 ## The project's files
 
-- `docs/texts/guide.md`: the product in two lines, the voice (or a link to the brand book that
+- `docs/apogee/texts/guide.md`: the product in two lines, the voice (or a link to the brand book that
   holds it), the source language of each front end, the locales with their register, where each
   catalog lives and its format, length limits, the checks the project runs.
-- `docs/texts/glossary.md`: terms with their approved form in every locale, forbidden variants,
+- `docs/apogee/texts/glossary.md`: terms with their approved form in every locale, forbidden variants,
   names that are never translated, internal names that never reach a user.
 
-They are product documentation, tracked in git, read by people too (designers, translators). Read
+They are the project's working memory, local to this machine like the rest of `docs/apogee/`:
+the repository holds the product, not the tools that make it (RULES.md "Files"). A designer or a
+translator gets them as files, not through git. Read
 both before every mode except `setup` and `glossary` (whose output is the glossary). No guide:
 run `setup` first; for a one-line change, go on with this skill's rules and say in the report
 that the project has no guide.
@@ -48,7 +50,10 @@ Without a mode, infer it from the task. Read a reference when its mode starts, n
    end, how plurals are wired); store copy; scripts and tests that already check texts (`tests/`,
    `scripts/`, build files, lint configs). The guide lives at the root of the repository that
    holds the front ends (the superproject in a superproject); sources in other repositories are
-   named by path. Several products under one brand: one guide per product, the brand book linked
+   named by path. A guide or glossary still tracked under `docs/texts/` (an earlier Apogee kept
+   them there) moves to `docs/apogee/texts/`: move the files, then remove them from git with
+   `git rm --cached` in a unit of work (`/apogee:start`), committed through `apogee:git-commit`,
+   after the owner agrees through `AskUserQuestion`. Several products under one brand: one guide per product, the brand book linked
    from each.
 2. **Write the guide** from [guide-template.md](references/guide-template.md). Link the brand
    book's voice section instead of copying it; a second copy drifts. What the sources leave open
@@ -60,13 +65,12 @@ Without a mode, infer it from the task. Read a reference when its mode starts, n
 4. **List missing checks** in the guide's Checks section (placeholder and plural parity,
    forbidden terms, pseudolocales, accessibility audits). Adding a tool or a dev dependency is the
    owner's decision; name it, don't install it.
-5. The two files are tracked: name no local-only file (`CLAUDE.md`, `docs/apogee/`) as a source
-   in them. They are a unit of work: open it with `/apogee:start`, commit through
-   `apogee:git-commit`.
+5. The two files are local-only: no branch, no commit (RULES.md "Git-ignored deliverables are
+   ceremony-free"). Only a catalog or a check script changed on the way is a unit of work.
 
 ## glossary
 
-Builds `docs/texts/glossary.md` from what the catalogs say today, or refreshes it. Needs the
+Builds `docs/apogee/texts/glossary.md` from what the catalogs say today, or refreshes it. Needs the
 guide's catalog table; without a guide, find the catalogs as `setup` step 1 does.
 
 1. **Pick the terms** from the source catalogs: product and third-party names, the domain nouns
@@ -82,9 +86,6 @@ guide's catalog table; without a guide, find the catalogs as `setup` step 1 does
    - a term a locale writes in several ways: the variants as options (at most four, the tool's
      limit; the rest go to Open questions), each with its count and one key; the most used one
      first;
-   - internal names (code names, protocols, component names) found in the code or the catalogs:
-     list them in the tracked glossary, or keep them where the project already keeps them; a
-     public repository would publish them;
    - a word that is both an internal part name and visible to users: which one it is.
 
    Ask only what changes the file; the rest stays in Open questions. Unattended, or past a dozen
@@ -92,13 +93,13 @@ guide's catalog table; without a guide, find the catalogs as `setup` step 1 does
 4. **Write or merge** from [glossary-template.md](references/glossary-template.md). One form in a
    locale: that is its form. A variant the owner picked fills the cell, and the ones they ruled
    out go to Forbidden; never mark a variant Forbidden on your own. An unanswered disagreement
-   stays in Open questions with the cell empty. Internal names without consent stay out of the
-   file, and `check` reads them from where the project keeps them. A refresh keeps every row and
+   stays in Open questions with the cell empty. Internal names found in the code or the catalogs
+   (code names, protocols, component names) go under "Never shown to users". A refresh keeps every row and
    decision already in the file and only adds terms, locales and new disagreements.
 5. For many locales, in lead mode, step 2 splits into one `apogee:worker` per locale group: the
    brief is in "In lead mode" below; you merge the results
-   and ask step 3 yourself, since workers cannot ask. The glossary is tracked: a unit of work
-   through `/apogee:start` unless `setup` already opened one.
+   and ask step 3 yourself, since workers cannot ask. The glossary is local-only: no branch, no
+   commit.
 
 ## write and edit
 
@@ -151,8 +152,8 @@ say so in the report.
 
 Workers have no Skill tool, so a brief names the files to read instead:
 
-- **A UI unit** (code that adds or changes text a user sees): `docs/texts/guide.md`,
-  `docs/texts/glossary.md`, `${CLAUDE_PLUGIN_ROOT}/skills/texts/references/microcopy.md` and
+- **A UI unit** (code that adds or changes text a user sees): `docs/apogee/texts/guide.md`,
+  `docs/apogee/texts/glossary.md`, `${CLAUDE_PLUGIN_ROOT}/skills/texts/references/microcopy.md` and
   `${CLAUDE_PLUGIN_ROOT}/skills/texts/references/formats.md`, before writing any string. When
   verifying the unit, read its string diff together with the view diff.
 - **A translation unit**: the brief template in [translation.md](references/translation.md)

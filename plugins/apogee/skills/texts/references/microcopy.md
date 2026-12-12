@@ -4,7 +4,7 @@ Read before writing or editing any string a user sees: labels, buttons, errors, 
 notifications, accessible names. It covers short interface text, not prose, marketing pages or
 store listings.
 
-**The project's `docs/texts/guide.md` and `docs/texts/glossary.md` win wherever they differ from
+**The project's `docs/apogee/texts/guide.md` and `docs/apogee/texts/glossary.md` win wherever they differ from
 this file.** This file holds the general craft; the guide holds the voice, the terms and the
 capitalization the project has already settled.
 

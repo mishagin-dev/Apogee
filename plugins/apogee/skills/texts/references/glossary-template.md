@@ -1,4 +1,4 @@
-# Template: docs/texts/glossary.md
+# Template: docs/apogee/texts/glossary.md
 
 The `glossary` mode (also run by `setup`) writes the project's glossary from this template. Start with the 10-30 terms the catalogs
 repeat most and the names that must never be translated or shown; grow it when a translation
@@ -11,9 +11,6 @@ Terms of this product in every locale it ships. [guide.md](guide.md) holds the v
 register of each locale.
 
 ## Never shown to users
-
-<Only with the owner's consent: this file is tracked, and a public repository publishes it. Without
-it, leave this section out; the names stay where the project already keeps them.>
 
 Internal names: code names, protocol and component names, repository names. They never appear in
 interface text, notifications, store listings or support replies.

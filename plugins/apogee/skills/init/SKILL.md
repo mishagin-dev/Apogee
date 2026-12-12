@@ -1,6 +1,6 @@
 ---
 name: init
-description: "Bootstrap a project's Apogee context: research the codebase, fill docs/apogee/ai-context and the root CLAUDE.md, seed a CLAUDE.md per first-level submodule; in a project with string catalogs, set up its text guide and glossary through apogee:texts; with Pencil designs, map them to code through apogee:ui; then plan the roadmap (from a brief on an empty project, from the code otherwise) through apogee:roadmap. Run once per project, in Plan Mode."
+description: "Bootstrap a project's Apogee context: research the codebase, fill docs/apogee/ai-context and the root CLAUDE.md, seed a CLAUDE.md per first-level submodule; in a project with string catalogs, set up its text guide and glossary through apogee:texts; with Pencil designs, map them to code through apogee:ui; ask whether the project keeps documentation for people (apogee:public-docs); then plan the roadmap (from a brief on an empty project, from the code otherwise) through apogee:roadmap. Run once per project, in Plan Mode."
 argument-hint: "[--migrate] [brief path] [notes]"
 effort: high
 disable-model-invocation: true
@@ -99,10 +99,14 @@ into nested submodules.
 
 Find the **front ends with user-facing text**: string catalogs (`*.strings`, `*.xcstrings`,
 `strings.xml`, i18n JSON/YAML/TS locale files), their locales and source language, a brand book,
-store listings, and whether `docs/texts/guide.md` and `docs/texts/glossary.md` already exist.
+store listings, and whether `docs/apogee/texts/guide.md` and `docs/apogee/texts/glossary.md` already exist.
 
 Find the **designs**: `.pen` files (Pencil) and whether `docs/apogee/design/design-system.md`
 already exists.
+
+Find the **documentation for people**: `README.md`, `CHANGELOG.md`, and the docs under `docs/`
+outside `docs/apogee/`, and whether they declare `sources:` (the contract `apogee:public-docs`
+keeps them current by).
 
 ## Phase 2 — Plan (in Plan Mode)
 
@@ -114,10 +118,16 @@ Present, for approval:
 - **Submodules** — the list of first-level submodule paths that will receive a flat `CLAUDE.md`. Mark
   any that already have one — those are **skipped** (never overwritten).
 - **Texts** — when Phase 1 found user-facing text: the catalogs and locales found, and which
-  `apogee:texts` mode Phase 3 runs: `setup` when `docs/texts/` has no guide, `glossary` when the
+  `apogee:texts` mode Phase 3 runs: `setup` when `docs/apogee/texts/` has no guide, `glossary` when the
   guide exists but the glossary does not or lags behind the catalogs, none when both are current.
 - **Design** — when Phase 1 found `.pen` files and no `docs/apogee/design/design-system.md`: the
   files found, and that Phase 3 runs `apogee:ui setup` (it needs the Pencil app open on them).
+- **Public docs** — whether the project keeps documentation for people, a question for the owner
+  in the plan: none yet (Phase 3 runs `apogee:public-docs discover` and lists what deserves a
+  doc), docs without `sources:` (the same discover, to map each doc to the code it covers), docs
+  with `sources:` (nothing to set up), or not wanted. The answer goes into the root `CLAUDE.md`
+  (Project Rules: "Public docs: kept under `docs/` by `apogee:public-docs`" or "none"), so
+  `/apogee:finish` knows whether to refresh them.
 - **Brief** — when given: where it is kept (`docs/apogee/research/<date>-<slug>.md`) and what of
   it goes into `spec.md` and `CLAUDE.md`.
 - **Roadmap** — when `docs/apogee/roadmap/` has none: `apogee:roadmap new` with the brief on a
@@ -164,8 +174,11 @@ the optional-directories table as guidance.
 
 **Texts.** When the approved plan names a mode, load `apogee:texts` with the Skill tool in that
 mode (`setup` or `glossary`) once the docs above are written. It asks the owner what the catalogs
-cannot settle (register, disputed terms, internal names) and opens its own unit of work, since
-`docs/texts/` is tracked.
+cannot settle (register, disputed terms) and writes `docs/apogee/texts/`, local-only like the
+rest of `docs/apogee/`.
+
+**Public docs.** When the plan says the project keeps them, load `apogee:public-docs` with
+`discover` and show its list; writing the docs (`gen`) is a unit of work the owner starts later.
 
 **Design.** When the approved plan names it, load `apogee:ui` with `setup` after the texts step.
 It reads the designs through the Pencil MCP server, asks the owner about mismatches and the state
