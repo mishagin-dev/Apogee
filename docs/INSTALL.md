@@ -64,7 +64,7 @@ What it does:
 - **COPY (content):** a project-only `CLAUDE.md` (Apogee's general rules come from the plugin, ADR
   0009) + `GEMINI.md` at the project root (never clobbered if present);
   `docs/apogee/README.md` (the index `/apogee:prime` reads), `docs/apogee/ai-context/*.md`, and the
-  empty working-memory directories `docs/apogee/{domain,design,diagrams,research,prompts,reports,qa}/`
+  empty working-memory directories `docs/apogee/{domain,design,diagrams,research,prompts,reports,qa,roadmap}/`
   so the layout is visible from day one. Existing files are preserved.
 - **EXCLUDE:** appends the plugin's AI-tooling exclude list
   (`plugins/apogee/hooks/core/config/exclude-list.txt`: `docs/apogee/`, `CLAUDE.md`, `GEMINI.md`,
