@@ -1338,6 +1338,7 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                             "record": {"name": name}})
         for m in project.roadmaps[track].milestones:
             milestone_key = f"{track}:{m.id}"
+            full = m.value("status") != "planned"
             for scope in parse_scope(m.entries("Scope"))[0]:
                 item = Item(track, scope.id)
                 in_scope.add(item.token)
@@ -1345,7 +1346,7 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                 state = item_state(scope.done, item_epics)
                 blocked = sorted(Item(track, other).token for other in needs.get(scope.id, []))
                 youtrack = published["items"].get(item.token, {}).get("youtrack")
-                ops += item_ops(item, scope, state, milestone_key, blocked, youtrack, youtrack_url,
+                ops += item_ops(item, scope, state, milestone_key, full, blocked, youtrack, youtrack_url,
                                 team, linear_project, published, ref, bodies)
                 for epic_info in item_epics:
                     for step in epic_info["steps"]:
@@ -1357,17 +1358,21 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
     return {"ops": ops, "bodies": bodies, "notes": notes}
 
 
-def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, blocked: List[str],
+def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, full: bool, blocked: List[str],
              youtrack: Optional[str], youtrack_url: str, team: str, linear_project: str,
              published: Dict[str, Dict[str, Any]], ref: Callable[[str, str], str],
              bodies: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """An item of a milestone not started yet gets a short body; its full body is asked for once the
+    milestone starts, since its scope still moves until then. Entries without `body` count as full."""
     known = published["items"].get(item.token)
     milestone = ref("milestones", milestone_key)
     record = {"title": scope.text, "milestone": milestone_key, "state": state, "blocked_by": blocked}
+    body = f"item-{safe_name(item.token)}.md"
+    length = "full" if full else "short"
     if known is None or not known.get("linear"):
-        body = f"item-{safe_name(item.token)}.md"
         bodies.append({"file": body, "kind": "item", "item": item.token, "title": scope.text,
-                       "milestone": milestone_key, "youtrack": youtrack})
+                       "milestone": milestone_key, "youtrack": youtrack, "length": length})
+        record["body"] = length
         args: Dict[str, Any] = {"team": team, "project": linear_project, "title": scope.text, "milestone": milestone,
                                 "state": state, "description": f"@file:{body}"}
         if blocked:
@@ -1389,6 +1394,11 @@ def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, block
     if youtrack and youtrack_url and not known.get("youtrack_linked"):
         args["links"] = [{"url": f"{youtrack_url}/issue/{youtrack}", "title": f"YouTrack {youtrack}"}]
         record["youtrack_linked"] = True
+    if full and known.get("body") == "short":
+        bodies.append({"file": body, "kind": "item", "item": item.token, "title": scope.text,
+                       "milestone": milestone_key, "youtrack": youtrack, "length": "full", "replaces": "short"})
+        args["description"] = f"@file:{body}"
+        record["body"] = "full"
     if len(args) == 1:
         return []
     return [{"key": f"item:{item.token}", "tool": "linear.save_issue", "args": args, "record": record}]
@@ -1780,7 +1790,7 @@ def format_sync(plan: Dict[str, Any]) -> str:
         return "\n".join(plan["notes"] + ["Linear is level with the roadmap"])
     lines = [f"{len(plan['ops'])} operations in {plan['ops_file']}"]
     lines += [f"write {b['file']}: {b['kind']} {b.get('item') or b.get('milestone')} {b.get('title') or b.get('name')}"
-              for b in plan["bodies"]]
+              + (f" ({b['length']})" if b.get("length") else "") for b in plan["bodies"]]
     return "\n".join(lines + plan["notes"])
 
 
@@ -2167,6 +2177,16 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("record all", (failed, links["items"]["F-01"]["linear"], links["steps"]["e1.1"]["item"]),
           ([], results["item:F-01"]["id"], "F-01"))
     check("sync after record is level", sync_plan(project(started, links), config, epics_by_item(project(started, links)))["ops"], [])
+    check("sync bodies are short for a milestone not started", {b["item"]: b["length"] for b in first["bodies"] if b["kind"] == "item"},
+          {"F-01": "full", "T-01": "full", "F-02": "short"})
+    m2_started = started.replace("- status: planned", "- status: active", 1)
+    upgrade = sync_plan(project(m2_started, links), config, epics_by_item(project(m2_started, links)))
+    check("sync asks for the full body once the milestone starts",
+          ([(op["key"], op["args"].get("description")) for op in upgrade["ops"]],
+           [(b["item"], b["length"], b.get("replaces")) for b in upgrade["bodies"]]),
+          ([("item:F-02", "@file:item-F-02.md")], [("F-02", "full", "short")]))
+    upgraded, _ = record_results(links, upgrade["ops"], {op["key"]: {"id": links["items"]["F-02"]["linear"]} for op in upgrade["ops"]})
+    check("sync after the full body is level", sync_plan(project(m2_started, upgraded), config, epics_by_item(project(m2_started, upgraded)))["ops"], [])
     done = started.replace("- [ ] F-01 One", "- [x] F-01 One")
     again = sync_plan(project(done, links), config, epics_by_item(project(done, links)))["ops"]
     check("sync sends only the change", [(op["key"], op["args"]) for op in again],

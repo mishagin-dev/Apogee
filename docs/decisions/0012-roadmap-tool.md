@@ -146,7 +146,8 @@ for the version a milestone is meant to ship as.
    writes a milestone per version (`<target> — <name>`) and an issue per item, with the steps of
    its `br` epics as sub-issues and the analysis's `needs` lines as blockers, in the format the
    operator chose on a trial project. `links.json` remembers what was sent, so a publish sends
-   only the difference, and an issue's body is written once: later runs change the structure
+   only the difference, and an issue's body is written once (a short body is replaced once, when
+   its milestone starts: amendment point 7): later runs change the structure
    (title, milestone, state, blockers, sub-issues) and leave the operator's edits alone. `pull`
    reports what the operator changed in the structure (a move to another version, a cancel, a
    deleted or a new issue), each a question; statuses are not pulled, since an item is ticked
@@ -231,6 +232,13 @@ session, which `init` had no place for.
    and changed criteria only once `roadmap.py except` records them (it re-hashes them when a line
    dated that day exists). A second silent change trips the rule again. No field was added to the
    format.
+7. **The first publish is recommended, and bodies follow the milestones.** A session in another
+   project advised against publishing a fresh roadmap (an outward write, a plan that will move,
+   one owner), because the question carried no default and the operator's choice of Linear lives
+   in this repository's memory, not in the skill. `new` and `adopt` now recommend the first
+   publish when a Linear server is connected. The one valid point, that bodies written once go
+   stale while later milestones move, is met by writing a short body (the Result line) for the
+   items of a milestone not started, and asking for the full body when it starts.
 
 **Rejected.**
 

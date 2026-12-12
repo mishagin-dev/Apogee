@@ -107,9 +107,13 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
    For `adopt`, what they held was read by the inventory and is now in the analysis or the
    roadmap; for `new`, anything there the roadmap does not cover is placed with `add` first.
    From here on `/apogee:update-docs` keeps them that way.
-9. **Linear.** Without `trackers.json`, ask through `AskUserQuestion` whether to show the roadmap
-   in Linear now (the first `publish`, which sets up `trackers.json` and pairs a project already
-   filled by hand) or not; with it, run `publish`. Unattended: not now, and say so in the report.
+9. **Linear.** With `trackers.json`, run `publish`. Without it and with a Linear MCP server in the
+   session (`ToolSearch` finds `save_issue`), the owner keeps the plan in Linear: ask through
+   `AskUserQuestion` with "publish now" recommended first (the first `publish`, which sets up
+   `trackers.json` and pairs a project already filled by hand), "not now" second. A young
+   roadmap is no reason to wait: the items of milestones not started get short bodies until
+   they start. No Linear server: say in one line that `publish` is there when wanted. Unattended:
+   not now, and say so in the report.
 
 ## adopt
 
