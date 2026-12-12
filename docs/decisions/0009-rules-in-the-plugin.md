@@ -55,3 +55,12 @@ after an update would see the old copy, and it adds another local file to exclud
   rules and changes rarely.
 - The Rules Auditor in `review-work` receives `RULES.md` alongside the project's `CLAUDE.md`.
 - 4.0.0 ships this together with ADR 0008; projects from 3.x need the one-time `--migrate`.
+
+## Amendment (2026-12-12) — `--migrate` also asks about what is not set up
+
+A project set up by an earlier version lacks what later ones added (CI, public docs, the roadmap
+and Linear, text and design guides), and `--migrate` stopped after the two files, so nothing
+offered them; a second full `init` would have refined live core docs to get there. `--migrate`
+now checks each setup by its sign and asks, in one plan, only about the unset ones. A declined
+setup is recorded in the project's Project Rules (`CI: not now`), so the next run does not ask
+again. The core docs are not touched.

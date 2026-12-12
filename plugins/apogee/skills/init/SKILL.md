@@ -18,9 +18,9 @@ Run this once on a new project (or after adding submodules), after the Apogee in
 up (git, the scaffold, `br`, git-flow). Optional `[notes]` steer focus (e.g. "this is a mobile
 app", "skip the legacy/ dir"). A path among the arguments that names a file is a **brief**: the
 research, decisions and plan the owner worked out elsewhere (often a Claude Desktop session)
-before the code exists. `--migrate` converts an existing project's
-`CLAUDE.md` to the project-only layout and its `GEMINI.md` to the current template (section
-"Migrate" below) and stops.
+before the code exists. `--migrate` brings a project set up by an earlier Apogee up to date: it
+converts `CLAUDE.md` to the project-only layout and `GEMINI.md` to the current template, then
+asks only about what the project has not set up yet (section "Migrate" below), and stops.
 
 **What goes into `CLAUDE.md`.** Only this project's facts, settled decisions and its own rules or
 exceptions, in the scaffold's sections (Project, Operator Model, Key Architecture Decisions,
@@ -68,7 +68,30 @@ cover both files.
    own layout and only gains the lines moved from `GEMINI.md`. A `GEMINI.md` the plan replaces
    becomes a copy of the template, with the reviewer lines under "Project notes"; one that
    matched the template, or that the owner chose to keep, is not touched.
-6. Report what was removed and what was kept. Stop; the rest of init does not run.
+6. Report what was removed and what was kept, then go on to the gaps below.
+
+### Gaps
+
+What later Apogee versions added is missing from a project set up before them. Check each line
+by its sign; only an unset one goes into one plan (Plan Mode, or inline with a confirmation),
+worded as its Phase 2 bullet says, and the owner's answers run as Phase 3 runs them. The core
+docs, the submodules' `CLAUDE.md` and the brief are not part of it: the project already has them.
+
+| Setup | Set when | Unset |
+|---|---|---|
+| git-flow | `git config --get-regexp '^gitflow\.branch\.'` prints | offer `apogee:git-flow` init |
+| Texts | no string catalogs, or `docs/apogee/texts/` holds the guide and glossary | Phase 2 "Texts" |
+| Design | no `.pen` files, or `docs/apogee/design/design-system.md` exists | Phase 2 "Design" |
+| Public docs | the root `CLAUDE.md` Project Rules has a `Public docs:` line | Phase 2 "Public docs" |
+| CI | CI files exist (`forge.py detect`), or Project Rules has a `CI:` line | Phase 2 "CI" |
+| Roadmap | `docs/apogee/roadmap/roadmap*.md` exists | Phase 2 "Roadmap" (`adopt`) |
+| Linear | no roadmap; `trackers.json` exists; or Project Rules has a `Linear:` line | `apogee:roadmap` step 9 of `new` |
+| Beads block | `trackers.json` has `linear.beads_title` | set it in the owner's language, no question |
+
+A setup the owner declines is recorded in Project Rules (`CI: not now`, `Linear: not now`), so
+the next `--migrate` does not ask again; one they want later is run by its own skill. No `.beads/`
+is the installer's, not init's: name it in the report. Nothing unset: say so in one line. Report
+what was set up and what was declined, then stop; the rest of init does not run.
 
 
 ---
@@ -130,14 +153,16 @@ Present, for approval:
 - **Public docs** — whether the project keeps documentation for people, a question for the owner
   in the plan: none yet (Phase 3 runs `apogee:public-docs discover` and lists what deserves a
   doc), docs without `sources:` (the same discover, to map each doc to the code it covers), docs
-  with `sources:` (nothing to set up), or not wanted. The answer goes into the root `CLAUDE.md`
+  with `sources:` (nothing to set up), or not wanted. A `Public docs:` line already in Project
+  Rules is the decision: nothing to ask. The answer goes into the root `CLAUDE.md`
   (Project Rules: "Public docs: kept under `docs/` by `apogee:public-docs`" or "none"), so later
   sessions know the decision; `/apogee:finish` refreshes the docs that declare `sources:`.
 - **CI** — the forge and what Phase 1 found. CI files present: nothing is written; what they run
   goes into `deployment-infrastructure.md`. None: a question for the owner in the plan, with the
   options of `apogee:ci` "setup" (CI on `develop`/`main`/`release`/`hotfix`, recommended; CI plus
   a release job on tags; not now), and for a Swift/Xcode stack the runner question there. No
-  `origin` remote or no forge recognised: not now, and the plan says so.
+  `origin` remote or no forge recognised: not now, and the plan says so. "Not now" goes into
+  Project Rules as `CI: not now`, so a later `--migrate` does not ask again.
 - **Brief** — when given: where it is kept (`docs/apogee/research/<date>-<slug>.md`) and what of
   it goes into `spec.md` and `CLAUDE.md`.
 - **Roadmap** — when `docs/apogee/roadmap/` has none: `apogee:roadmap new` with the brief on a
