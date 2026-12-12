@@ -1,7 +1,7 @@
 ---
 name: release
-description: "Prepare a release: decide the version, bump it in lockstep, refresh the CHANGELOG, run the validate gate, commit the prep, then hand the git-flow finish and the push to the operator."
-argument-hint: "[<version>|major|minor|patch]"
+description: "Prepare a release: decide the version by the project's scheme (plain a.b.c, alpha/beta/rc pre-releases, or a build number for app stores), bump it in lockstep, refresh the CHANGELOG, run the validate gate, commit the prep, then hand the git-flow finish (or a pre-release tag) and the push to the operator."
+argument-hint: "[<version>|major|minor|patch|alpha|beta|rc]"
 disable-model-invocation: true
 ---
 
@@ -45,6 +45,9 @@ tag`): prepare everything, print the commands, stop.
   directly (still confirm with the user before bumping anything).
 - A bump keyword (`/apogee:release major` / `minor` / `patch`) — apply to the last tag instead
   of the commit-scan suggestion.
+- A stage (`/apogee:release alpha` / `beta` / `rc`) — a pre-release, in a project whose scheme is
+  `prerelease` ([references/schemes.md](references/schemes.md)); in another scheme, STOP and say
+  the scheme does not have pre-releases.
 - `hotfix` → not here: a hotfix is a unit of work, opened with `/apogee:start hotfix` and closed with
   `/apogee:finish`, which runs the same preparation from the shared reference.
 
@@ -64,10 +67,16 @@ If `$ARGUMENTS` is empty, run the normal suggestion flow in Step 1.
 2. **Base.** `gitflow.branch.develop` (fallback `develop`). `hotfix` in `$ARGUMENTS` → STOP and
    point at `/apogee:start hotfix`.
 
+2b. **Scheme.** The `Versioning:` line of the root `CLAUDE.md` Project Rules: `plain`,
+   `prerelease` or `build`. No line: infer, ask and write it as
+   [references/schemes.md](references/schemes.md) "No line yet" says.
+
 3. **Resume check.** Run `git branch --show-current`.
    - Already on a `release/<slug>` branch → **resume mid-flow**: skip Step 2 (don't re-`start`),
      pick up at Step 3 with `<version>` = the branch's slug
-     (`release/1.9.0` → `1.9.0`). Every step below is written to be idempotent for exactly
+     (`release/1.9.0` → `1.9.0`). In the `prerelease` scheme the slug is the core: with a stage,
+     `<version>` is that stage's next pre-release of it; without one, the final core
+     ([references/schemes.md](references/schemes.md)). Every step below is written to be idempotent for exactly
      this case — re-running this command on a partially-finished release branch must not
      duplicate a CHANGELOG section or create a redundant commit. Version-source detection
      (below) also re-runs on resume — it's read-only and cheap, and its result is needed by
@@ -90,9 +99,9 @@ Skip the SemVer-suggestion part of this step entirely on resume (version is alre
 branch name) — but still show the Version-source detection summary below, since the user should
 see it even on resume.
 
-1. **Scan commits since the last tag:**
+1. **Scan commits since the last final tag** (pre-release tags do not count):
    ```bash
-   last=$(git describe --tags --abbrev=0 2>/dev/null)
+   last=$(git describe --tags --abbrev=0 --exclude '*-*' 2>/dev/null)
    git log ${last:+$last..}HEAD --no-merges --format='%s'
    ```
    No tag yet → the whole history is scanned (first release).
@@ -107,6 +116,8 @@ see it even on resume.
    - `$ARGUMENTS` has a bump keyword (`major`/`minor`/`patch`) → apply that bump to `last`
      instead of the scanned suggestion.
    - Otherwise → use the scanned suggestion.
+   - A stage (`prerelease` scheme): the result is the core, and `<version>` is
+     `<core>-<stage>.1`; the branch is still `release/<core>`.
    - Apply the tag-prefix style resolved in section A(d). Manifests and the CHANGELOG header
      always get the bare number (`1.9.0`); the reference names the two forms `<number>` and
      `<tag>`.
@@ -114,7 +125,7 @@ see it even on resume.
 4. **Confirm with the user** before proceeding — this is a deliberate decision, not a
    rubber-stamp. Show:
    - The suggested version, the reasoning (which commit types drove it), and the commit subjects
-     considered.
+     considered; the scheme, and in `build` the build number it will get.
    - What section A detected: which file(s) will be bumped (or "CHANGELOG + git tag only, no
      manifest found"), the tag-prefix style, and the README badge nudge if any.
    - When `docs/apogee/roadmap/roadmap.md` exists (in the main checkout of the project root), run
@@ -137,8 +148,11 @@ Skip if resuming (Pre-flight already detected the branch).
 Via the **`apogee:git-flow` skill** (bundled with this plugin; if unavailable, run the `git flow` command
 directly):
 ```
-git flow release start <version>
+git flow release start <core>
 ```
+
+`<core>` is the version without a pre-release suffix: the branch is the same for every
+pre-release of it and for the final.
 
 ---
 
@@ -146,4 +160,6 @@ git flow release start <version>
 
 Follow sections B–G of [references/prepare-and-hand-over.md](references/prepare-and-hand-over.md)
 with `<type>` = `release`: bump, CHANGELOG, CI gate, prep commits, notes file in `$TMPDIR`, the
-three operator commands, then stop. The finish and the push are the operator's (ADR 0007).
+three operator commands, then stop. A pre-release hands over its tag instead of the finish
+([references/schemes.md](references/schemes.md) "prerelease"). The finish, the tags and the push
+are the operator's (ADR 0007).
