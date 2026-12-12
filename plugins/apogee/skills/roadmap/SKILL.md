@@ -1,7 +1,7 @@
 ---
 name: roadmap
 description: "Turn a development task, or the current state of a project, into a roadmap of milestones with a fixed calendar deadline each, and answer whether the current milestone can ship from release criteria written before the work started. Load it to plan a product or a large task into versions, to decide what goes into the MVP, to check whether the current milestone can ship, when an idea arrives while a milestone is in progress, or to publish the roadmap to Linear, pull the owner's changes back, or take issues from YouTrack."
-argument-hint: "[new <task> | adopt | check | add <idea> | publish | pull | intake]"
+argument-hint: "[new <task or brief path> | adopt | check | add <idea> | publish | pull | intake]"
 ---
 
 # Roadmap
@@ -35,8 +35,9 @@ config key themselves: `scope` (the current milestone's items), `link` (an item 
 a branch), `item` (a branch's item), `ready` (which epics `run-plan` may build), `tick` (after
 the work merged) and `audit` (where `br` and the roadmap disagree). The grammar of the link is in
 [format.md](references/format.md), "The link to the work". For the tracker view it writes the
-operations (`sync`), remembers what was published (`record`), compares (`pull`) and attaches
-issues (`yt`, `linear`); the `apogee:tracker` agent runs the MCP calls.
+operations (`sync`), remembers what was published (`record`), compares (`pull`), pairs a Linear
+project filled by hand (`bind`) and attaches issues (`yt`, `linear`); the `apogee:tracker` agent
+runs the MCP calls.
 
 ## Pick the mode
 
@@ -50,8 +51,11 @@ issues (`yt`, `linear`); the `apogee:tracker` agent runs the MCP calls.
 | The owner changed something in Linear | `pull` | [trackers.md](references/trackers.md) |
 | Take issues from the team's YouTrack | `intake` | [trackers.md](references/trackers.md) |
 
-Read a reference when its mode starts, not before. No argument and no roadmap: ask which mode.
-No argument and a roadmap: run `check`.
+Read a reference when its mode starts, not before. **No argument:** ask the mode through
+`AskUserQuestion`, never guess it. Without a roadmap: `adopt` first when the project has code,
+`new` first when it has none (the task, or the path of a brief, goes in "Other" or is asked
+next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in the question for
+"Other". A mode that needs text (the task, the idea) asks for it in the same call.
 
 ## Limits that hold in every mode
 
@@ -72,7 +76,9 @@ No argument and a roadmap: run `check`.
 
 ## new
 
-1. **Intake.** Read the task and the project's files. Ask through `AskUserQuestion` (up to four
+1. **Intake.** Read the task and the project's files. A task that is a path is a brief (a
+   research or planning note written elsewhere, often in Claude Desktop): it is the task, read
+   in full, and `analysis.md` links it as its source. Ask through `AskUserQuestion` (up to four
    questions) only what the task leaves open: who uses it, the one outcome that matters, the
    budget of the first milestone, hard constraints.
 2. **Analysis.** Write `analysis.md` as [analysis.md](references/analysis.md) says. External
@@ -100,10 +106,13 @@ No argument and a roadmap: run `check`.
    For `adopt`, what they held was read by the inventory and is now in the analysis or the
    roadmap; for `new`, anything there the roadmap does not cover is placed with `add` first.
    From here on `/apogee:update-docs` keeps them that way.
+9. **Linear.** Without `trackers.json`, ask through `AskUserQuestion` whether to show the roadmap
+   in Linear now (the first `publish`, which sets up `trackers.json` and pairs a project already
+   filled by hand) or not; with it, run `publish`. Unattended: not now, and say so in the report.
 
 ## adopt
 
-The same eight steps, with the inventory first. Delegate it to `apogee:scout` with the brief in
+The same nine steps, with the inventory first. Delegate it to `apogee:scout` with the brief in
 [adopt.md](references/adopt.md); the inventory classes every feature as-is and the owner triages
 what is half-built. `M1` ships what already works and adds no new feature. A project at 5.5.0
 gets `M1`, not "0.1.0".
@@ -151,10 +160,15 @@ approved.
 ## publish, pull, intake
 
 [trackers.md](references/trackers.md), step by step. The roadmap file stays the source of
-truth: `publish` sends what changed since the last run and writes a body only once, `pull`
+truth: `publish` sends what changed since the last run and writes a body only once (the first
+one pairs a Linear project already filled by hand, so nothing is created twice), `pull`
 brings back moves, cancellations and new issues as questions to the owner, `intake` reads
 YouTrack only when the owner asks. Texts a person reads are written here, in the main session;
 `apogee:tracker` only runs the calls. Nothing goes to YouTrack without the owner's yes.
+
+Once Linear has been published (`links.json` exists), `add`, `check` and `/apogee:finish` end
+with a `publish` of their own, without asking: the owner reads Linear and does not keep it by
+hand.
 
 ## In lead mode
 

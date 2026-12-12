@@ -47,8 +47,10 @@ report it and stop.
 1. `list_milestones` for the project; `list_issues` for the project with `fields` `id`, `title`,
    `projectMilestone`, `statusType`, `parentId`, `limit` 250, following `cursor` while
    `hasNextPage`.
-2. Write `snapshot.json`: `{"issues": [{"id": "<identifier>", "title", "milestone": "<milestone
-   name or null>", "status_type", "parent": "<parent id or null>"}]}`, one entry per issue.
+2. Write `snapshot.json`: `{"milestones": [{"id", "name"}], "issues": [{"id": "<identifier>",
+   "title", "milestone": "<milestone name or null>", "status_type", "parent": "<parent id or
+   null>"}]}`, one entry per milestone and per issue. Several projects in the brief go into the
+   same file.
 
 **search** — the brief gives a YouTrack query and how many issues at most.
 1. `search_issues` with the query, `customFieldsToReturn` `State`, `Type`, `Priority`, paging by

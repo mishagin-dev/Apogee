@@ -42,6 +42,8 @@ ask `br` only when that project has .beads/.
           and names the bodies to write for new issues and milestones (trackers.json configures it)
   record  merges sync/results.json, written by the apogee:tracker agent, into links.json
   pull    compares sync/snapshot.json, Linear as the agent read it, with links.json
+  bind    before the first publish to a filled Linear project: pairs its milestones, issues and
+          sub-issues with the roadmap into sync/bind.json; --apply writes those pairs to links.json
   yt      records a YouTrack issue on an item and labels its epics yt:<id>
   linear  records an issue the owner created in Linear as the item's, after pull
 Exit 2 on bad usage, an unreadable file or a failing tool.
@@ -1459,6 +1461,128 @@ def set_youtrack(project: Project, token: str, issue_id: str) -> Tuple[Dict[str,
     return links, done
 
 
+def same_title(text: Any) -> str:
+    return " ".join(re.sub(r"[^\w.]+", " ", str(text or "")).split()).casefold()
+
+
+def known_state(status_type: Any) -> str:
+    """Linear's status type in the terms sync writes; a backlog issue counts as not started."""
+    return {"completed": "completed", "started": "started", "canceled": "canceled"}.get(str(status_type), "unstarted")
+
+
+def unique_pairs(left: Dict[str, List[str]]) -> Dict[str, str]:
+    """Keys that matched exactly one candidate, where that candidate matched no other key."""
+    taken: Dict[str, int] = {}
+    for candidates in left.values():
+        for c in candidates:
+            taken[c] = taken.get(c, 0) + 1
+    return {key: c[0] for key, c in left.items() if len(c) == 1 and taken[c[0]] == 1}
+
+
+def bind_plan(project: Project, snapshot: Dict[str, Any], epics: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """Pairs an already filled Linear project with the roadmap before the first publish, so
+    nothing is created twice: milestones by target version or name, issues by title, sub-issues
+    by title under a paired issue. Only one-to-one matches are proposed; the rest is listed."""
+    published = {kind: dict(project.links.get(kind, {})) for kind in ("milestones", "items", "steps")}
+    linear_milestones = [m for m in snapshot.get("milestones") or []
+                         if m.get("id") not in {e.get("linear") for e in published["milestones"].values()}]
+    issues = [i for i in snapshot.get("issues") or []
+              if i.get("id") not in {e.get("linear") for k in ("items", "steps") for e in published[k].values()}]
+    top = [i for i in issues if not i.get("parent")]
+
+    wanted_m: Dict[str, List[str]] = {}
+    wanted_i: Dict[str, List[str]] = {}
+    titles: Dict[str, str] = {}
+    for track in project.tracks:
+        for m in project.roadmaps[track].milestones:
+            key = f"{track}:{m.id}"
+            if key in published["milestones"]:
+                continue
+            target = m.value("target")
+            version = re.compile(rf"(?<![\d.]){re.escape(target)}(?![\d.])") if target else None
+            names = {same_title(m.name), same_title(f"{target} {m.name}")}
+            wanted_m[key] = [lm["id"] for lm in linear_milestones
+                             if same_title(lm.get("name")) in names or (version and version.search(str(lm.get("name"))))]
+            for scope in parse_scope(m.entries("Scope"))[0]:
+                token = Item(track, scope.id).token
+                if published["items"].get(token, {}).get("linear"):
+                    continue
+                titles[token] = scope.text
+                wanted_i[token] = [i["id"] for i in top if same_title(i.get("title")) == same_title(scope.text)]
+    items = unique_pairs(wanted_i)
+    issue_of = {**{t: e["linear"] for t, e in published["items"].items() if e.get("linear")}, **items}
+
+    wanted_s: Dict[str, List[str]] = {}
+    for token, parent in issue_of.items():
+        children = [i for i in issues if i.get("parent") == parent]
+        for epic_info in epics.get(token, []):
+            for step in epic_info["steps"]:
+                step_id = str(step.get("id"))
+                if step_id not in published["steps"]:
+                    wanted_s[step_id] = [c["id"] for c in children if same_title(c.get("title")) == same_title(step.get("title"))]
+    milestones, steps = unique_pairs(wanted_m), unique_pairs(wanted_s)
+    paired = set(items.values()) | set(steps.values())
+    return {
+        "milestones": milestones, "items": items, "steps": steps,
+        "left": {
+            "roadmap_milestones": [k for k in wanted_m if k not in milestones],
+            "roadmap_items": [{"item": t, "title": titles[t]} for t in wanted_i if t not in items],
+            "linear_milestones": [{"id": m["id"], "name": m.get("name")} for m in linear_milestones
+                                  if m["id"] not in milestones.values()],
+            "linear_issues": [{"id": i["id"], "title": i.get("title"), "parent": i.get("parent")}
+                              for i in issues if i["id"] not in paired and (not i.get("parent") or i.get("parent") in issue_of.values())],
+        },
+    }
+
+
+def format_bind(plan: Dict[str, Any]) -> str:
+    lines = [f"milestone {k} = {v}" for k, v in plan["milestones"].items()]
+    lines += [f"item {k} = {v}" for k, v in plan["items"].items()]
+    lines += [f"step {k} = {v}" for k, v in plan["steps"].items()]
+    left = plan["left"]
+    lines += [f"unpaired roadmap milestone {k}" for k in left["roadmap_milestones"]]
+    lines += [f"unpaired roadmap item {e['item']} {e['title']}" for e in left["roadmap_items"]]
+    lines += [f"unpaired Linear milestone {e['id']} {e['name']}" for e in left["linear_milestones"]]
+    lines += [f"unpaired Linear issue {e['id']} {e['title']}" + (f" under {e['parent']}" if e["parent"] else "")
+              for e in left["linear_issues"]]
+    return "\n".join(lines) or "Linear holds nothing to pair"
+
+
+def bind_apply(project: Project, snapshot: Dict[str, Any], pairs: Dict[str, Any],
+               epics: Dict[str, List[Dict[str, Any]]]) -> Tuple[Dict[str, Any], List[str]]:
+    """links.json with the pairs of sync/bind.json, as the owner confirmed them. Each entry holds
+    what Linear has now, so the next sync changes only what differs from the roadmap."""
+    links = {**project.links, **{kind: dict(project.links.get(kind, {})) for kind in ("milestones", "items", "steps")}}
+    milestones = {m.get("id"): m for m in snapshot.get("milestones") or []}
+    issues = {i.get("id"): i for i in snapshot.get("issues") or []}
+    keys = {f"{track}:{m.id}" for track in project.tracks for m in project.roadmaps[track].milestones}
+    step_item = {str(s.get("id")): token for token, infos in epics.items() for info in infos for s in info["steps"]}
+    done: List[str] = []
+    for key, linear_id in (pairs.get("milestones") or {}).items():
+        if key not in keys or linear_id not in milestones:
+            raise Refusal(f"milestone pair {key} = {linear_id}: not in the roadmap or not in the snapshot")
+        links["milestones"][key] = {"linear": linear_id, "name": milestones[linear_id].get("name")}
+        done.append(f"milestone {key} is {linear_id}")
+    by_name = {e.get("name"): key for key, e in links["milestones"].items()}
+    for token, linear_id in (pairs.get("items") or {}).items():
+        item = project.parse_item(token)
+        if item is None or project.place(item).where == "missing" or linear_id not in issues:
+            raise Refusal(f"item pair {token} = {linear_id}: not in the roadmap or not in the snapshot")
+        issue = issues[linear_id]
+        links["items"][item.token] = {**links["items"].get(item.token, {}), "linear": linear_id,
+                                      "title": issue.get("title"), "milestone": by_name.get(issue.get("milestone")),
+                                      "state": known_state(issue.get("status_type")), "blocked_by": []}
+        done.append(f"item {item.token} is {linear_id}")
+    for step_id, linear_id in (pairs.get("steps") or {}).items():
+        if step_id not in step_item or linear_id not in issues:
+            raise Refusal(f"step pair {step_id} = {linear_id}: not a step of a linked epic or not in the snapshot")
+        issue = issues[linear_id]
+        links["steps"][step_id] = {"linear": linear_id, "item": step_item[step_id], "title": issue.get("title"),
+                                   "state": known_state(issue.get("status_type"))}
+        done.append(f"step {step_id} is {linear_id}")
+    return links, done
+
+
 def iso_date(value: str) -> date:
     parsed = parse_date(value)
     if parsed is None:
@@ -1485,7 +1609,7 @@ def build_parser() -> Parser:
             sub.add_argument("--today", type=iso_date, default=None)
         if name == "status":
             sub.add_argument("--json", action="store_true")
-    for name in ("scope", "link", "item", "ready", "tick", "audit", "sync", "record", "pull", "yt", "linear"):
+    for name in ("scope", "link", "item", "ready", "tick", "audit", "sync", "record", "pull", "bind", "yt", "linear"):
         sub = commands.add_parser(name)
         if name in ("link", "yt", "linear"):
             sub.add_argument("item")
@@ -1500,8 +1624,10 @@ def build_parser() -> Parser:
             sub.add_argument("--branch", default=None)
         if name == "scope":
             sub.add_argument("--track", default=None)
-        if name in ("scope", "ready", "audit", "sync", "pull"):
+        if name in ("scope", "ready", "audit", "sync", "pull", "bind"):
             sub.add_argument("--json", action="store_true")
+        if name == "bind":
+            sub.add_argument("--apply", action="store_true")
     return parser
 
 
@@ -1636,6 +1762,25 @@ def run_pull(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_bind(args: argparse.Namespace) -> int:
+    project = load_project(args.dir, git_runner(os.getcwd()))
+    snapshot = read_json(sync_path(project, "snapshot.json"), None)
+    if snapshot is None:
+        raise Refusal("there is no sync/snapshot.json: the tracker agent writes it first")
+    if args.apply:
+        pairs = read_json(sync_path(project, "bind.json"), None)
+        if pairs is None:
+            raise Refusal("there is no sync/bind.json: run bind without --apply first")
+        links, done = bind_apply(project, snapshot, pairs, epics_by_item(project))
+        write_json(os.path.join(project.dir, LINKS_FILE), links)
+        print("\n".join(done) or "nothing to pair")
+        return 0
+    plan = bind_plan(project, snapshot, epics_by_item(project))
+    write_json(sync_path(project, "bind.json"), plan)
+    report(plan, args.json, format_bind)
+    return 0
+
+
 def run_yt(args: argparse.Namespace) -> int:
     project = load_project(args.dir, git_runner(os.getcwd()))
     links, done = (set_youtrack if args.command == "yt" else set_linear)(project, args.item, args.issue)
@@ -1647,7 +1792,7 @@ def run_yt(args: argparse.Namespace) -> int:
 COMMANDS: Dict[str, Callable[[argparse.Namespace], int]] = {
     "lint": run_lint, "status": run_status, "start": run_start, "scope": run_scope, "link": run_link,
     "item": run_item, "ready": run_ready, "tick": run_tick, "audit": run_audit, "sync": run_sync,
-    "record": run_record, "pull": run_pull, "yt": run_yt, "linear": run_yt,
+    "record": run_record, "pull": run_pull, "bind": run_bind, "yt": run_yt, "linear": run_yt,
 }
 
 
@@ -2012,6 +2157,37 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("pull agrees", format_pull(pull_diff(links, {"issues": [
         {"id": e["linear"], "milestone": names[e["milestone"]]} for e in links["items"].values()]})),
           "Linear and the roadmap agree")
+
+    filled = {"milestones": [{"id": "ms-a", "name": "1.0.0 First release"}, {"id": "ms-b", "name": "More"},
+                             {"id": "ms-c", "name": "Someday"}],
+              "issues": [{"id": "MIS-1", "title": "one!", "milestone": "1.0.0 First release", "status_type": "backlog"},
+                         {"id": "MIS-2", "title": "Step", "parent": "MIS-1", "status_type": "completed"},
+                         {"id": "MIS-3", "title": "Extra", "parent": "MIS-1"},
+                         {"id": "MIS-4", "title": "Check"}, {"id": "MIS-5", "title": "Check"},
+                         {"id": "MIS-6", "title": "Unrelated"}]}
+    fresh = project(started, {})
+    plan = bind_plan(fresh, filled, epics_by_item(fresh))
+    check("bind pairs", (plan["milestones"], plan["items"], plan["steps"]),
+          ({"main:M1": "ms-a", "main:M2": "ms-b"}, {"F-01": "MIS-1"}, {"e1.1": "MIS-2"}))
+    check("bind leaves ambiguity", ([e["item"] for e in plan["left"]["roadmap_items"]],
+                                    [e["id"] for e in plan["left"]["linear_issues"]],
+                                    [e["id"] for e in plan["left"]["linear_milestones"]]),
+          (["T-01", "F-02"], ["MIS-3", "MIS-4", "MIS-5", "MIS-6"], ["ms-c"]))
+    bound, lines = bind_apply(fresh, filled, {**plan, "items": {**plan["items"], "T-01": "MIS-4"}}, epics_by_item(fresh))
+    check("bind apply", (bound["items"]["F-01"]["milestone"], bound["items"]["F-01"]["state"], len(lines)),
+          ("main:M1", "unstarted", 5))
+    after = sync_plan(project(started, bound), config, epics_by_item(project(started, bound)))["ops"]
+    check("sync after bind creates only the rest", sorted((op["key"], "id" in op["args"]) for op in after), [
+        ("item:F-01", True), ("item:F-02", False), ("item:T-01", True),
+        ("milestone:main:M1", True), ("milestone:main:M2", True)])
+    check("sync after bind keeps bodies", [b["file"] for b in sync_plan(
+        project(started, bound), config, epics_by_item(project(started, bound)))["bodies"]], ["item-F-02.md"])
+    check("bind on a bound project", bind_plan(project(started, bound), filled, {})["items"], {})
+    try:
+        bind_apply(fresh, filled, {"items": {"F-01": "MIS-404"}}, {})
+        check("bind apply of an unknown issue", "applied", "refused")
+    except Refusal:
+        pass
 
 
 def run_self_test() -> int:

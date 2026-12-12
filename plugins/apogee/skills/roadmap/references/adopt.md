@@ -21,6 +21,12 @@ with the file or command behind each line:
 It returns a list of features, each with its sources, not a judgement. A source it could not read
 is named as such.
 
+**A plan kept elsewhere.** When the owner already keeps the plan in Linear (`trackers.json`
+names the project, or the owner says so), read it too: `apogee:tracker`, job `snapshot`
+([trackers.md](trackers.md)). Its milestones and issues are the owner's plan: they feed the
+inventory and the milestones, and an item that is one of those issues keeps its title, so the
+first `publish` pairs them (`roadmap.py bind`) instead of making copies.
+
 ## The five as-is classes
 
 Every feature of `analysis.md` carries `[as-is: <class>]`. Assign it from evidence, not from how

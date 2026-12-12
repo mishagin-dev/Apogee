@@ -7,7 +7,8 @@ tracker: read on request, written only after `finish` and the owner's yes.
 Three kinds of work, three owners:
 
 - **`roadmap.py`** decides *what* changes: `sync` writes the operations, `record` remembers what
-  was published, `pull` compares, `yt` attaches a YouTrack issue.
+  was published, `pull` compares, `bind` pairs a filled Linear project before the first publish,
+  `yt` attaches a YouTrack issue.
 - **The main session** writes every text a person reads (issue and milestone bodies, YouTrack
   comments) and asks the owner every question.
 - **`apogee:tracker`** (Haiku) calls the MCP tools and writes their results to files. It is
@@ -23,7 +24,8 @@ Files, all in `docs/apogee/roadmap/` of the main checkout, local-only:
 | `sync/ops.json` | `roadmap.py sync` | the operations of one run |
 | `sync/*.md` | the main session | bodies of new issues and milestones |
 | `sync/results.json` | `apogee:tracker` | what each operation returned |
-| `sync/snapshot.json` | `apogee:tracker` | Linear as read for `pull` |
+| `sync/snapshot.json` | `apogee:tracker` | Linear as read for `pull` and `bind` |
+| `sync/bind.json` | `roadmap.py bind`, then the main session | the pairs to apply on the first publish |
 
 ## Setup
 
@@ -44,6 +46,19 @@ schema of one issue to offer them).
 
 ## publish
 
+0. **First run** (no `links.json` yet): the Linear project may already hold the plan, filled by
+   hand. Pair it before anything is created, or the run makes a second copy of every milestone,
+   issue and sub-issue:
+   - `apogee:tracker`, job `snapshot`, as in `pull` step 1. An empty project: go on to step 1.
+   - `roadmap.py bind` pairs what matches exactly (a milestone whose name holds its `target` or
+     its name, an issue with an item's title, a sub-issue with a step's title under a paired
+     issue) into `sync/bind.json`, and lists the rest.
+   - For what is left, propose pairs by meaning (the owner's issue "Mac: release in the App
+     Store" is the item "Publish the Mac app") and confirm them all with the owner in one
+     `AskUserQuestion`: the pairs as written, with corrections, or none. Add the confirmed ones to
+     `bind.json`'s `milestones`, `items` and `steps` maps, then `roadmap.py bind --apply`.
+   - A Linear issue left unpaired is the owner's: it is not touched, and `pull` reports it as new.
+     The bodies of paired issues stay as they are; `publish` changes only their structure.
 1. `roadmap.py sync`. It prints the number of operations, the body files to write, and notes.
    "Linear is level with the roadmap": done.
 2. **Write each body file** it names, in the owner's language, before anything runs. A body is
@@ -68,6 +83,12 @@ schema of one issue to offer them).
 
 Sub-issues are the steps of the item's epics in `br`, with their status; a project without beads
 publishes items without sub-issues. Blockers come from the `needs` lines of `analysis.md`.
+
+**Who runs it.** The owner reads Linear and does not keep it by hand, so `publish` also runs
+without being asked once `links.json` exists (the first publish, with its pairing, is the
+owner's): at the end of `/apogee:finish`, and after `add` and `check` change the roadmap. It
+writes the bodies `sync` asks for as step 2 says, and runs unattended too, since Linear is the
+owner's own view and every run can be redone. A failure is reported and never stops the finish.
 
 ## pull
 

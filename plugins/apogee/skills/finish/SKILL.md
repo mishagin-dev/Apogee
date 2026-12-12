@@ -138,6 +138,10 @@ tree, a failing gate, open steps), STOP and surface it.
    comment and ask the owner as `${CLAUDE_PLUGIN_ROOT}/skills/roadmap/references/trackers.md`,
    "After finish", says; nothing is sent without their yes, and unattended the draft goes into
    the report.
+
+   **Linear.** When `docs/apogee/roadmap/links.json` exists in the main checkout, bring Linear
+   level after the tick: the `publish` steps 1–5 of that reference ("Who runs it"), without
+   asking. A failure goes into the report and stops nothing.
 10. **Report:** branch, commit count, one-line summary, docs touched, worktrees removed, pushed or
     not, anything carried forward (low-severity review notes, skipped docs and why). Then run
     `bash "${CLAUDE_PLUGIN_ROOT}/skills/cleanup/scripts/inventory.sh" --no-size`. Remove the

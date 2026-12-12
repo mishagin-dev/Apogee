@@ -189,5 +189,15 @@ issues.append({"id": "MIS-99", "title": "Idea", "milestone": None})
 json.dump({"issues": issues}, open(sys.argv[2], "w"))' "$rm_dir/links.json" "$rm_dir/sync/snapshot.json"
 run in_proj pull
 [ "$out" = "new: MIS-99 Idea" ] && verdict "pull reports a new issue" ok || verdict "pull: $out" bad
+python3 -c 'import json, sys
+snapshot = json.load(open(sys.argv[1]))
+snapshot["milestones"] = [{"id": "ms-x", "name": "Someday"}]
+json.dump(snapshot, open(sys.argv[1], "w"))' "$rm_dir/sync/snapshot.json"
+run in_proj bind
+[ "$out" = "$(printf 'unpaired Linear milestone ms-x Someday\nunpaired Linear issue MIS-99 Idea')" ] \
+  && verdict "bind lists what it cannot pair" ok || verdict "bind: $out" bad
+[ -f "$rm_dir/sync/bind.json" ] && verdict "bind writes sync/bind.json" ok || verdict "bind writes sync/bind.json" bad
+run in_proj bind --apply
+[ "$out" = "nothing to pair" ] && verdict "bind --apply with no pairs" ok || verdict "bind --apply: $out" bad
 
 exit "$fail"
