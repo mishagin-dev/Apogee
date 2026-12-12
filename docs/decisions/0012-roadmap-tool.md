@@ -244,11 +244,15 @@ session, which `init` had no place for.
    roadmap and no one feature named, it now reads `roadmap.py scope` first and asks: the whole
    milestone (recommended) or one item. A milestone plan has one epic per open item, must-haves
    first, an order from the analysis's `needs` lines and the files the epics share, and waves of
-   epics that could run side by side. The plan-approval hook records the epics in that order with
-   their priorities and dependencies, each linked to its item. The epics run one branch at a time
+   epics that could run side by side. The plan-approval hook tells the agent to record the epics in
+   that order with their priorities and dependencies, each linked to its item. The epics run one branch at a time
    (`run-plan`, or the lead taking them in turn); running a wave's epics in parallel needs a
    worktree per branch in an ordinary repository, a separate decision taken after this has been
    used on a real project.
+9. **An item goes to In Progress when its work starts.** Linear was brought level only at the
+   finish, so an issue went from Todo straight to Done. `/apogee:start` now marks the epic
+   `in_progress` and publishes after linking the item, and `sync` counts an item recorded on an
+   open branch as started, which also covers projects without br.
 
 **Rejected.**
 

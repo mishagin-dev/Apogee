@@ -155,7 +155,7 @@ reasoning and a second opinion from `agy`. Code is not changed under a research 
 Skip when there is no `.beads/` at the repo root.
 
 - **Branch types.** Epic found or given: `br update <epicId> --external-ref <branch>
-  --actor "${BR_ACTOR:-assistant}"`. No epic: create one (`br create "<title>" -t epic --slug
+  --status in_progress --actor "${BR_ACTOR:-assistant}"` (the work on it has begun). No epic: create one (`br create "<title>" -t epic --slug
   <slug> --json`, a hotfix's title carrying its version) plus one child step, link it, then claim
   the step: `br update <stepId> --claim --actor "${BR_ACTOR:-assistant}"`.
 - **Research.** Linked by `apogee:research`; skip here.
@@ -169,6 +169,13 @@ When an item was decided above: `roadmap.py link <item> --branch <branch>`, plus
 `--epic <epicId>` in a beads project. It labels the epic and records the item in the branch's git
 config. A refusal (an item of a shipped milestone, in `Later` or `Never`, unknown) is shown to
 the owner; the branch stays open, and the item is decided again rather than written by hand.
+
+**Linear.** After the link, when `docs/apogee/roadmap/links.json` exists in the main checkout,
+bring Linear level the way `/apogee:finish` does, without asking: the `publish` steps 1–5 of
+`${CLAUDE_PLUGIN_ROOT}/skills/roadmap/references/trackers.md` ("Who runs it"). The item's issue
+moves to the team's started state (In Progress) now, not at the finish; an item recorded on an
+open branch counts as started with or without br. A failure goes into the report and stops
+nothing.
 
 ---
 
