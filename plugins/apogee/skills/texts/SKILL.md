@@ -50,11 +50,12 @@ Without a mode, infer it from the task. Read a reference when its mode starts, n
    end, how plurals are wired); store copy; scripts and tests that already check texts (`tests/`,
    `scripts/`, build files, lint configs). The guide lives at the root of the repository that
    holds the front ends (the superproject in a superproject); sources in other repositories are
-   named by path. A guide or glossary still tracked under `docs/texts/` (an earlier Apogee kept
-   them there) moves to `docs/apogee/texts/`: move the files, then remove them from git with
-   `git rm --cached` in a unit of work (`/apogee:start`), committed through `apogee:git-commit`,
-   after the owner agrees through `AskUserQuestion`. Several products under one brand: one guide per product, the brand book linked
-   from each.
+   named by path. Several products under one brand: one guide per product, the brand book
+   linked from each. A guide or glossary still tracked under `docs/texts/` (an earlier Apogee
+   kept them there) moves to `docs/apogee/texts/` once the owner agrees through
+   `AskUserQuestion`: move the files, then remove them from git (`git rm --cached`) in a unit of
+   work (`/apogee:start`), committed through `apogee:git-commit`. Unattended: leave them where
+   they are, read them from there, and name the move in the report.
 2. **Write the guide** from [guide-template.md](references/guide-template.md). Link the brand
    book's voice section instead of copying it; a second copy drifts. What the sources leave open
    goes to the owner through `AskUserQuestion` before the file is written: the register and form
@@ -66,7 +67,9 @@ Without a mode, infer it from the task. Read a reference when its mode starts, n
    forbidden terms, pseudolocales, accessibility audits). Adding a tool or a dev dependency is the
    owner's decision; name it, don't install it.
 5. The two files are local-only: no branch, no commit (RULES.md "Git-ignored deliverables are
-   ceremony-free"). Only a catalog or a check script changed on the way is a unit of work.
+   ceremony-free"). Add their line to the `docs/apogee/README.md` index the first time, so the
+   next session sees them. A unit of work is needed only for what is tracked: a catalog or a
+   check script changed on the way, or the removal of an old `docs/texts/` from git.
 
 ## glossary
 

@@ -99,7 +99,8 @@ into nested submodules.
 
 Find the **front ends with user-facing text**: string catalogs (`*.strings`, `*.xcstrings`,
 `strings.xml`, i18n JSON/YAML/TS locale files), their locales and source language, a brand book,
-store listings, and whether `docs/apogee/texts/guide.md` and `docs/apogee/texts/glossary.md` already exist.
+store listings, and whether `docs/apogee/texts/guide.md` and `docs/apogee/texts/glossary.md`
+already exist (or an older tracked copy under `docs/texts/`, which `apogee:texts setup` moves).
 
 Find the **designs**: `.pen` files (Pencil) and whether `docs/apogee/design/design-system.md`
 already exists.
@@ -126,8 +127,8 @@ Present, for approval:
   in the plan: none yet (Phase 3 runs `apogee:public-docs discover` and lists what deserves a
   doc), docs without `sources:` (the same discover, to map each doc to the code it covers), docs
   with `sources:` (nothing to set up), or not wanted. The answer goes into the root `CLAUDE.md`
-  (Project Rules: "Public docs: kept under `docs/` by `apogee:public-docs`" or "none"), so
-  `/apogee:finish` knows whether to refresh them.
+  (Project Rules: "Public docs: kept under `docs/` by `apogee:public-docs`" or "none"), so later
+  sessions know the decision; `/apogee:finish` refreshes the docs that declare `sources:`.
 - **Brief** — when given: where it is kept (`docs/apogee/research/<date>-<slug>.md`) and what of
   it goes into `spec.md` and `CLAUDE.md`.
 - **Roadmap** — when `docs/apogee/roadmap/` has none: `apogee:roadmap new` with the brief on a

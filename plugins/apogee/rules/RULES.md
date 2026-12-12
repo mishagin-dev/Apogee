@@ -72,10 +72,10 @@ This section is for the main session; a subagent follows its own brief and skips
 - **AI tooling is local-only, by decision.** The repository holds the product only: its code and
   its documentation for people (`README.md`, `CHANGELOG.md`, `docs/`). A restaurant serves the
   dish, not the recipe and the kitchen: every file that helps make the product (agent context,
-  the text guide and glossary, the roadmap, research, plans) lives under `docs/apogee/`, never in
-  the tracked tree. `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `docs/apogee/`, `.claude/`, `.beads/` and the
-  agent's `.scratch/` are kept out of git through `.git/info/exclude`, which Apogee maintains for
-  the repo and each submodule. Never check whether they are tracked, never stage them, never
+  the text guide and glossary, the roadmap, research, plans) lives under `docs/apogee/`, never
+  in the tracked tree. `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `docs/apogee/`, `.claude/`,
+  `.beads/` and the agent's `.scratch/` are kept out of git through `.git/info/exclude`, which
+  Apogee maintains for the repo and each submodule. Never check whether they are tracked, never stage them, never
   propose `.gitignore` entries for them, never name them (or a note from `docs/apogee/`) in a
   commit message or merge summary; `apogee:git-commit`'s check refuses such a message. One
   showing up in `git status` is an Apogee setup defect: say so in one line and carry on.
