@@ -20,16 +20,19 @@ Every call prints one JSON object and exits 0; `state` is one of
 `success | failure | pending | blocked | cancelled | none | unknown`. `"ok": false` means the
 script could not read (its `reason`: no `gh`/`glab`, not logged in, no token, host unreachable):
 say the reason once and go on. A missing reader never blocks anything. `wait` polls until the
-state is final; run it with `run_in_background` and take its line when the notification comes,
-never with `sleep`. The script only reads: a rerun, a dispatch or a release is a visible command
-of its own.
+state is final (`failure` at once, the rest after a two-minute grace, since a push's runs appear
+some seconds apart) or 25 minutes pass; run it with `run_in_background` (its 30-minute default
+limit covers that) and take its line when the notification comes, never with `sleep`. The script
+never writes to the forge: a rerun, a dispatch or a release is a visible command of its own.
 
 Readers: GitHub through `gh`, GitLab through `glab` (both log in once with
 `<cli> auth login --hostname <host>`), Gitea and Forgejo through their REST API with
 `FORGEJO_TOKEN` or `GITEA_TOKEN` when set (a read-only personal token, set in the environment by
 the owner), anonymously otherwise: public repositories read without one; Gitea's runs and logs
-need it. A self-hosted host is recognised by anonymous probes and remembered in
-`git config apogee.forge`; `APOGEE_FORGE=<github|gitlab|gitea|forgejo>` overrides both.
+need it. A self-hosted host is recognised by anonymous probes and remembered with its host in
+`git config apogee.forge` (the one local write); `APOGEE_FORGE=<github|gitlab|gitea|forgejo>`
+overrides it. When the remote's address does not reach the web side (an SSH alias, a web port
+other than 443), the owner sets `git config apogee.forgeurl https://host:port`.
 
 ## setup
 

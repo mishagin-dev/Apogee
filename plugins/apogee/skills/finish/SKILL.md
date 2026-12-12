@@ -128,7 +128,9 @@ tree, a failing gate, open steps), STOP and surface it.
    `python3 "${CLAUDE_PLUGIN_ROOT}/skills/ci/scripts/forge.py" wait develop` with
    `run_in_background` and go on; it returns one JSON line when the run is final (or after its
    timeout). `none` or `unknown`: one line in the report (`unknown` with its `reason`), nothing
-   else. `success`: say so when it lands. `failure`: follow `apogee:ci` "When CI is red" (the log
+   else. `success`: say so when it lands. `pending` after the timeout: say it is still running,
+   with its link. `blocked`: a run waits for a person (a manual job, an approval); report it, do
+   not play it. `cancelled`: usually a newer push superseded it; say so. `failure`: follow `apogee:ci` "When CI is red" (the log
    tail, the first error, a `bugfix` unit offered, never a fix committed on `develop`). Nothing
    here blocks: `develop` is pushed and a human reads the report. Unattended (run-plan,
    `/apogee:unattended`): the result goes into the handoff instead of a question.

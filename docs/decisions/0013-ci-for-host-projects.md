@@ -38,7 +38,8 @@ instances the same day):
    reading fails open everywhere. The latest run per workflow and event counts, so a rerun
    replaces the failure it retried. Gitea/Forgejo tokens come from `FORGEJO_TOKEN` or
    `GITEA_TOKEN`; without one the reads are anonymous. A self-hosted forge found by probing is
-   remembered in `git config apogee.forge`; `APOGEE_FORGE` overrides it.
+   remembered with its host in `git config apogee.forge`; `APOGEE_FORGE` overrides it, and
+   `git config apogee.forgeurl` gives the web address when the remote's does not reach it.
 3. **The CI file is assembled, not copied**: the frame of the forge, the steps of the stack, the
    project's own lint and test commands (its `CLAUDE.md`, a task-runner target, a manifest
    script, a tool default whose config exists; never an invented one). SHA pins, Dependabot for

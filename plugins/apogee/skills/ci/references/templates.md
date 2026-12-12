@@ -210,7 +210,7 @@ Notes step (every forge; `GITHUB_REF_NAME` is `CI_COMMIT_TAG` on GitLab):
       - name: Notes from CHANGELOG
         run: |
           set -euo pipefail
-          v="${GITHUB_REF_NAME#v}"
+          v="${GITHUB_REF_NAME#v}"; v="${v%%+*}"
           awk -v v="$v" '
             /^## / { if (p) exit; s=$2; gsub(/[\[\]]/, "", s); if (s == v) { p=1; next } }
             p' CHANGELOG.md > notes.md
@@ -253,7 +253,7 @@ release:
   image: registry.gitlab.com/gitlab-org/cli:latest
   rules: [{ if: $CI_COMMIT_TAG }]
   script:
-    - v="${CI_COMMIT_TAG#v}"
+    - v="${CI_COMMIT_TAG#v}"; v="${v%%+*}"
     - awk -v v="$v" '/^## /{if(p)exit;s=$2;gsub(/[\[\]]/,"",s);if(s==v){p=1;next}} p' CHANGELOG.md > notes.md
     - test -s notes.md
   release:

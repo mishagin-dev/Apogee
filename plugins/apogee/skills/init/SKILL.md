@@ -109,8 +109,8 @@ Find the **documentation for people**: `README.md`, `CHANGELOG.md`, and the docs
 outside `docs/apogee/`, and whether they declare `sources:` (the contract `apogee:public-docs`
 keeps them current by).
 
-Find the **CI**: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/ci/scripts/forge.py" detect` (read-only;
-the forge of `origin`, the CI files present, whether its CLI or token is there), and the stack's
+Find the **CI**: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/ci/scripts/forge.py" detect` (it reads,
+and caches a probed forge in the local git config: the forge of `origin`, the CI files present, whether its CLI or token is there), and the stack's
 signal files from `${CLAUDE_PLUGIN_ROOT}/skills/ci/references/templates.md` "Which commands".
 
 ## Phase 2 — Plan (in Plan Mode)
