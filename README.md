@@ -149,7 +149,9 @@ read when a session starts, so start a new session (or reload) after updating. E
 `CLAUDE.md` and docs in your projects are never overwritten, and they don't need to be: Apogee's
 rules arrive with the plugin. A project set up before 4.0 runs `/apogee:init --migrate` once to
 move its old toolkit sections out of `CLAUDE.md`. The same command replaces a `GEMINI.md` from
-an earlier version, whose reading list slows every second-opinion call.
+an earlier version, whose reading list slows every second-opinion call, and then asks about what
+later versions added and the project has not set up yet (CI, public docs, the roadmap, Linear,
+text and design guides), without touching the docs it already has.
 
 </details>
 

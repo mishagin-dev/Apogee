@@ -113,7 +113,8 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
    `trackers.json` and pairs a project already filled by hand), "not now" second. A young
    roadmap is no reason to wait: the items of milestones not started get short bodies until
    they start. No Linear server: say in one line that `publish` is there when wanted. Unattended:
-   not now, and say so in the report.
+   not now, and say so in the report. "Not now" goes into the root `CLAUDE.md` Project Rules as
+   `Linear: not now`, so `/apogee:init --migrate` does not ask again.
 
 ## adopt
 
