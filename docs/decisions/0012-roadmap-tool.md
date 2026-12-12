@@ -190,3 +190,47 @@ for the version a milestone is meant to ship as.
 - The second opinion was available this time (Gemini through `agy`). It found that ticking on the
   first epic's finish would close an item that spans several epics, and that the join was spread
   across four skills' prose; both shaped the script commands above.
+
+## Amendment (2026-12-12) — from a brief to Linear, and a Linear project filled by hand
+
+**Context.** Walking through how a project gets a roadmap (an empty folder, a project without
+Apogee, one with it) showed three gaps: a first `publish` to a Linear project the operator had
+filled by hand would create every milestone, issue and sub-issue a second time; Linear went stale
+between the publishes the operator remembered to run, though they read it and do not edit it;
+and work starts at an approved plan far more often than at `/apogee:start`, while only `start`
+decided the item. The operator also starts new projects from a brief written in a Claude Desktop
+session, which `init` had no place for.
+
+**Decision.**
+
+1. **`roadmap.py bind` pairs a filled Linear project before the first publish.** The tracker's
+   snapshot now carries the milestones with their ids; `bind` proposes the one-to-one matches (a
+   milestone whose name holds its target or its name, an issue with an item's title, a sub-issue
+   with a step's title under a paired issue) in `sync/bind.json`, the main session adds the pairs
+   it sees by meaning, the operator confirms them, and `bind --apply` writes them to `links.json`
+   with what Linear holds now. The paired bodies are never rewritten; an unpaired issue stays the
+   operator's and `pull` reports it. `adopt` reads such a project as part of its inventory, so
+   items keep the issues' titles.
+2. **`publish` runs on its own once Linear is published** (`links.json` exists): at the end of
+   `finish`, and after `add` and `check`. The first publish, with its pairing, stays the
+   operator's. It runs unattended too: Linear is the operator's own view and every run can be
+   redone. A failure is reported and stops nothing.
+3. **The plan decides the item.** With a roadmap, an approved plan opens with `item: <id>`
+   (`none`, or `add` for a feature outside the roadmap, placed after approval); the plan-approval
+   hook links the recorded epics to it.
+4. **`init` takes a brief.** A file path among its arguments is a brief: on a project without code
+   it replaces the code research, it is kept unchanged as a closed research note, `spec.md` and
+   `CLAUDE.md` take its facts, and `init` ends with `roadmap new` from it (`adopt` on a project
+   with code). `new` and `adopt` end by offering the first `publish`. The installer stays the
+   first step: it already sets up git, the scaffold, `br` and git-flow.
+5. **A bare `/apogee:roadmap` asks the mode** through `AskUserQuestion`, instead of guessing
+   `check`.
+
+**Rejected.**
+
+- **Running the installer from `init`.** The installer is already the operator's first step and
+  does everything `init` would repeat.
+- **Publishing into a new Linear project and archiving the old one.** No new code, but the
+  operator's texts in the old issues would not come along.
+- **Dropping `pull`.** The operator does not edit Linear now, but its snapshot is what `bind`
+  reads, and the code is written and tested.

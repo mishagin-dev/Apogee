@@ -169,7 +169,10 @@ an earlier version, whose reading list slows every second-opinion call.
    `docs/apogee/ai-context/` and `CLAUDE.md` with what it found, for you to approve. In a project
    with string catalogs it also writes the text guide and glossary (`/apogee:texts setup`),
    asking you what the catalogs leave open, and with Pencil designs it maps them to code
-   (`/apogee:ui setup`).
+   (`/apogee:ui setup`). It ends by planning the roadmap (`/apogee:roadmap adopt`). On an empty
+   project, give it a brief instead, the plan you worked out elsewhere:
+   `/apogee:init docs/brief.md` keeps the brief, fills the docs from it and plans the roadmap
+   from it (`/apogee:roadmap new`).
 2. **Every session:** `/apogee:prime`. A session-start hook reminds the agent to run it, and
    `/apogee:lead`, `/apogee:plan-feature` and `/apogee:run-plan` run it themselves.
 3. **Every piece of work:** `/apogee:start <type> <slug>`, work, `/apogee:finish`.
@@ -267,7 +270,7 @@ refreshes the ones whose sources changed.
 | `/apogee:plan-feature` | Plan in Plan Mode with parallel research and a second opinion; after approval asks how to carry the plan out (as usual or through `/apogee:lead`, with subagents, a team or a workflow); `--lead [--team \| --workflow]` answers in advance |
 | `/apogee:start`, `/apogee:finish` | Open and close every unit of work (feature, bugfix, hotfix, research) |
 | `/apogee:release` | Prepare a release from `develop`; you run the finish |
-| `/apogee:roadmap` | Turn a task (`new`) or a project as it is today (`adopt`) into milestones with a fixed deadline each, release criteria written before the work starts, and deferred items with their target milestone; `check` answers `SHIP` or `NOT YET` with blockers only and, past the deadline, proposes the cut; `add` files a mid-milestone idea in a later one. A script checks structure, caps, dates and that the criteria stay frozen. A milestone is not a release number but carries a target version: `/apogee:release` still derives the number and shows the milestone's status and target beside it; nothing blocks a release. The work loop keeps it current: `/apogee:start` links each branch and `br` epic to an item, `/apogee:finish` ticks it once its epics close, `/apogee:run-plan` builds only the current milestone. `publish` shows it in Linear, `pull` brings your changes there back as questions, `intake` takes issues from YouTrack on request, and a finished one gets a drafted comment you approve before it is sent |
+| `/apogee:roadmap` | Turn a task or a brief (`new`) or a project as it is today (`adopt`) into milestones with a fixed deadline each, release criteria written before the work starts, and deferred items with their target milestone; `check` answers `SHIP` or `NOT YET` with blockers only and, past the deadline, proposes the cut; `add` files a mid-milestone idea in a later one. A script checks structure, caps, dates and that the criteria stay frozen. A milestone is not a release number but carries a target version: `/apogee:release` still derives the number and shows the milestone's status and target beside it; nothing blocks a release. The work loop keeps it current: `/apogee:start` links each branch and `br` epic to an item, `/apogee:finish` ticks it once its epics close, `/apogee:run-plan` builds only the current milestone. `publish` shows it in Linear (pairing a project you filled by hand first, and after that again at every finish), `pull` brings your changes there back as questions, `intake` takes issues from YouTrack on request, and a finished one gets a drafted comment you approve before it is sent |
 | `/apogee:run-plan` | Execute an approved `br` plan unattended, epic by epic |
 | `/apogee:lead` | Lead a task, or `plan` (the last approved plan), on any model: split it, delegate to `worker` agents, verify and commit yourself; `--team` and `--workflow` are the opt-in modes |
 | `/apogee:review-work` | The review loop `finish` runs: tests of the change, `/code-review` for bugs, a rules audit and an intent check, fixes, tests again |
