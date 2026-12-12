@@ -38,6 +38,9 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
   reads runs on GitHub (`gh`), GitLab (`glab`), Gitea/Forgejo (REST, `FORGEJO_TOKEN`/`GITEA_TOKEN`),
   always JSON and exit 0, `unknown` when it cannot read. CI files are assembled from the project's
   own commands, triggers follow git-flow (no feature/bugfix pushes), CD is not generated.
+- **Three versioning schemes** (ADR 0014): `plain`, `prerelease` (alpha/beta/rc tagged on the
+  release branch, only the final merges into `main`), `build` (store build number +1 per
+  release); the host project's scheme is a `Versioning:` line in its Project Rules.
 - **Machinery vs content vs preferences** — respect the boundary (ADR 0002): hooks/skills go in
   `plugins/apogee/`; project templates in `scaffold/`; personal prefs stay in `~/.claude/settings.json`.
 
