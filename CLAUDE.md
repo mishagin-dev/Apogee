@@ -30,6 +30,10 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
   skill: they redesign or are web-only; Pencil MCP stays with the main session.
 - **`apogee:qa` scripts are called by absolute path, not from a plugin `bin/`** (ADR 0011): the
   strict validator refuses `bin/`. Its version bump and CHANGELOG come from `/apogee:release`.
+- **`apogee:roadmap`: deadline fixed, scope variable** (ADR 0012): the roadmap lives in the host
+  project's `docs/apogee/roadmap/` (local-only), its `roadmap.py` is called by absolute path like
+  `apogee:qa`'s scripts, and it only states a verdict: nothing in it blocks a release. Linear is the
+  human view, written through the `apogee:tracker` agent; YouTrack is read on request only.
 - **Machinery vs content vs preferences** — respect the boundary (ADR 0002): hooks/skills go in
   `plugins/apogee/`; project templates in `scaffold/`; personal prefs stay in `~/.claude/settings.json`.
 
