@@ -20,6 +20,10 @@ project's `CLAUDE.md` overrides anything here.
   option concrete, its trade-off in one line, the recommended one first. Never a question in prose
   or a list of questions closing a report; prose only where the client has no such tool. What the
   code or the request already settles is not a question.
+- Name work the way the user sees it: by its Linear issue and title ("MIS-116 Fictional addresses
+  in desktop tests", in the owner's language) when the roadmap is published, else by the roadmap
+  item's or the epic's title. Roadmap ids (`T-02`), br ids and step numbers belong in tool calls,
+  not in what the user reads; `roadmap.py scope` prints each item's Linear issue.
 
 ## Honesty
 

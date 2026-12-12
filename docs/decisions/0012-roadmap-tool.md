@@ -254,6 +254,18 @@ session, which `init` had no place for.
    open branch (`branch.<name>.apogeeRoadmap`, which `link` writes in every project) as started,
    and `/apogee:start` publishes right after linking. The epic's br status is left alone: an
    `in_progress` epic drops out of `br ready`, and `run-plan` could not resume it.
+10. **Sub-issues speak the owner's language; ids live in one block.** Once epics were linked to
+    items, `sync` published each br step as a sub-issue under br's English title, without a
+    description, and reset any title the owner fixed by hand. Now a step gets a body file like an
+    item: its title and description are written for the owner, then never reset from br; a step
+    published the old way is rewritten once (links.json holds what was sent, not Linear's title,
+    so a rename made in Linear before the upgrade goes with it). Item ids, br ids and step numbers appear in no title
+    or body; the script builds a collapsed beads block (titled in the owner's language,
+    `linear.beads_title`) holding them and the tracker rewrites only that block when an item's
+    epics change. `sync --check` refuses a body file missing, in another writing system than the
+    roadmap, or naming an id, before anything runs. `bind` pairs a sub-issue by the step id in
+    its description, since titles no longer match br. In conversation the agent names work by
+    its Linear issue and title (SOUL.md "Voice"); `scope` prints each item's issue.
 
 **Rejected.**
 
