@@ -96,9 +96,9 @@ schema of one issue to offer them).
      owner): the first line `# <title>`, what the step makes true, in the owner's language, with
      no codes (no step numbers, item or `br` ids, file names unless the step is about one file);
      then one to three lines: what changes and how to see it is done. Source: the step's title
-     and description in `br`, the plan. A step published before this format, with `br`'s English
-     title, is named `(rewrite)` once; after that its title and description are the owner's, and
-     no run resets them from `br`.
+     and description in `br`, the plan. A step published before this format is named `(rewrite)`
+     once (a rename made in Linear before that is not seen, and is replaced); after that its title
+     and description are the owner's, and no run resets them from `br`.
 3. **Check**: `roadmap.py sync --check`. It refuses a body file not written, one in another
    writing system than the roadmap, and one naming an id; fix the file and check again. Nothing
    runs before it passes.

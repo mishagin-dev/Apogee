@@ -11,7 +11,7 @@ Usage: roadmap.py lint <dir> [--track NAME]
        roadmap.py ready [--dir DIR] [--json]
        roadmap.py tick [<item>] [--epic ID] [--dir DIR]
        roadmap.py audit [--dir DIR] [--json]
-       roadmap.py sync [--dir DIR] [--json]
+       roadmap.py sync [--dir DIR] [--json | --check]
        roadmap.py record [--dir DIR]
        roadmap.py pull [--dir DIR] [--json]
        roadmap.py bind [--dir DIR] [--json] [--apply]
@@ -43,7 +43,8 @@ ask `br` only when that project has .beads/.
           open epic carries the same label (else "not yet", exit 0)
   audit   where br and the roadmap disagree
   sync    writes sync/ops.json, the Linear operations that publish what changed since links.json,
-          and names the bodies to write for new issues and milestones (trackers.json configures it)
+          and names the bodies to write for new issues and milestones (trackers.json configures it);
+          --check refuses a run whose bodies are missing, in another script or naming an id
   record  merges sync/results.json, written by the apogee:tracker agent, into links.json
   pull    compares sync/snapshot.json, Linear as the agent read it, with links.json
   bind    before the first publish to a filled Linear project: pairs its milestones, issues and
@@ -1403,11 +1404,12 @@ def beads_text(epics: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def with_block(ops: List[Dict[str, Any]], block: Dict[str, str]) -> List[Dict[str, Any]]:
+def with_block(ops: List[Dict[str, Any]], block: Dict[str, str], first: bool = False) -> List[Dict[str, Any]]:
     """The tracker writes `block` as the description's collapsed beads section; nothing else of
-    the description changes unless the operation sends one."""
+    the description changes unless the operation sends one. The first block written into an
+    issue published before blocks existed also replaces its old `Links` section."""
     for op in ops:
-        op["block"] = block
+        op["block"] = {**block, "replaces": "Links"} if first else block
         op["record"]["beads"] = block["text"]
     return ops
 
@@ -1456,7 +1458,7 @@ def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, full:
         record["body"] = "full"
     ops = [{"key": f"item:{item.token}", "tool": "linear.save_issue", "args": args, "record": record}]
     if "description" in args or known.get("beads") != block["text"]:
-        return with_block(ops, block)
+        return with_block(ops, block, first="beads" not in known)
     return [] if len(args) == 1 else ops
 
 
@@ -1467,8 +1469,9 @@ def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, li
 
     Its title and description are written for the owner, in their language, into a body file
     (`# <title>`, then the description); br's English step title never reaches Linear. A step
-    published before that (it has no `body` and still carries br's title) is written once more;
-    one paired by `bind` is the owner's text (`body: owner`) and is left alone. Its beads block
+    published before that (it has no `body`) is written once more: links.json holds what sync
+    sent, not Linear's title, so a rename made in Linear before the upgrade is not seen and goes
+    with it. One paired by `bind` is the owner's text (`body: owner`) and is left alone. Its beads block
     names its br step."""
     step_id = str(step.get("id"))
     state = STEP_STATES.get(str(step.get("status")), "unstarted")
@@ -1489,11 +1492,11 @@ def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, li
         args["milestone"] = ref("milestones", milestone_key)
     if known.get("state") != state:
         args["state"] = state
-    if "body" not in known and known.get("title") == step.get("title"):
+    if "body" not in known:
         bodies.append({**entry, "length": "rewrite"})
         args.update(text)
     else:
-        record["body"] = known.get("body", "owner")
+        record["body"] = known["body"]
     ops = [{"key": f"step:{step_id}", "tool": "linear.save_issue", "args": args, "record": record}]
     if "description" in args or known.get("beads") != block["text"]:
         return with_block(ops, block)
@@ -1501,20 +1504,30 @@ def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, li
 
 
 BODY_REF = re.compile(r"^@(file|title|rest):(.+)$")
-STEP_NUMBER = re.compile(r"\bS\d+\b")
+STEP_NUMBER = re.compile(r"^S\d+\b")
 ITEM_IN_TEXT = re.compile(rf"(?<![\w-]){ITEM_ID}(?![\w-])")
 
 
-def script_of(text: str) -> Optional[str]:
-    """The writing system most letters of `text` belong to (LATIN, CYRILLIC, CJK, ...); code spans
-    are skipped, since commands and names stay in their own script."""
+SCRIPT_GROUPS = {"HIRAGANA": "CJK", "KATAKANA": "CJK"}
+OWNER_SHARE = 0.3
+
+
+def script_shares(text: str) -> Dict[str, float]:
+    """The share of `text`'s letters in each writing system (LATIN, CYRILLIC, CJK, ...). Code spans
+    are skipped, since commands stay in their own script; Japanese kana count with the kanji."""
     counts: Dict[str, int] = {}
     for ch in re.sub(r"`[^`]*`", " ", text):
-        if ch.isalpha():
-            name = unicodedata.name(ch, "")
-            if name:
-                counts[name.split()[0]] = counts.get(name.split()[0], 0) + 1
-    return max(counts, key=lambda k: counts[k]) if counts else None
+        name = unicodedata.name(ch, "") if ch.isalpha() else ""
+        if name:
+            group = SCRIPT_GROUPS.get(name.split()[0], name.split()[0])
+            counts[group] = counts.get(group, 0) + 1
+    total = sum(counts.values())
+    return {k: v / total for k, v in counts.items()}
+
+
+def script_of(text: str) -> Optional[str]:
+    shares = script_shares(text)
+    return max(shares, key=lambda k: shares[k]) if shares else None
 
 
 def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]], owner_script: Optional[str],
@@ -1537,12 +1550,14 @@ def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]]
         if not text:
             problems.append(f"{name}: not written")
             continue
-        script = script_of(text)
-        if owner_script and script != owner_script:
-            problems.append(f"{name}: written in {script}, the roadmap is in {owner_script}")
-        found = sorted(set(ITEM_IN_TEXT.findall(text)) | {i for i in br_ids if i in text})
+        # Product names keep their own script, so a body in the owner's language may still be
+        # mostly Latin; only one with little of the owner's script is refused.
+        if owner_script and script_shares(text).get(owner_script, 0.0) < OWNER_SHARE:
+            problems.append(f"{name}: written in {script_of(text)}, the roadmap is in {owner_script}")
+        found = sorted(set(ITEM_IN_TEXT.findall(text)) |
+                       {i for i in br_ids if re.search(rf"(?<![\w.-]){re.escape(i)}(?![\w-])", text)})
         if name in titled:
-            found += STEP_NUMBER.findall(text.splitlines()[0])
+            found += STEP_NUMBER.findall(text.splitlines()[0].lstrip("# "))
         if found:
             problems.append(f"{name}: names {', '.join(found)}; ids go only into the beads block, which the script adds")
     return problems
@@ -2369,7 +2384,7 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
           ({"id": results["item:F-01"]["id"]}, "e1; e1.1\ne2; e2.1", ["item:F-01", "step:e2.1"]))
     files = {"step-e1-1.md": f"# {ru}\n\n{ru}.", "item-F-01.md": f"**{ru}:** F-01.",
              "item-T-01.md": "", "item-F-02.md": "**Result:** done", "milestone-main-M1.md": f"{ru} e1.",
-             "milestone-main-M2.md": ru, "step-e2-1.md": f"# S2 {ru}\n{ru}."}
+             "milestone-main-M2.md": f"{ru} {ru} iOS App Store TestFlight", "step-e2-1.md": f"# S2 {ru} S3\n{ru} e1x."}
     check("sync check", check_bodies(first["ops"] + [{"args": {"title": "@title:step-e2-1.md"}}], files.get,
                                      "CYRILLIC", ["e1", "e1.1", "e2.1"]),
           ["milestone-main-M1.md: names e1; ids go only into the beads block, which the script adds",
@@ -2377,6 +2392,7 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
            "item-T-01.md: not written",
            "item-F-02.md: written in LATIN, the roadmap is in CYRILLIC",
            "step-e2-1.md: names S2; ids go only into the beads block, which the script adds"])
+    check("script groups Japanese", script_of("\u3072\u3089\u30ab\u30bf\u6f22"), "CJK")
     check("script skips code spans", script_of(f"{ru} `make test` {ru}"), "CYRILLIC")
     old_step = json.loads(json.dumps(links))
     del old_step["steps"]["e1.1"]["body"]
@@ -2384,10 +2400,16 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("a step published with br's title is written once more",
           ([(op["key"], op["args"].get("title")) for op in rewrite["ops"]], [(b["file"], b.get("length")) for b in rewrite["bodies"]]),
           ([("step:e1.1", "@title:step-e1-1.md")], [("step-e1-1.md", "rewrite")]))
-    owners = json.loads(json.dumps(old_step))
-    owners["steps"]["e1.1"]["title"] = ru
-    check("a step whose title the owner changed is left alone",
-          [op["key"] for op in sync_plan(project(started, owners), config, epics_by_item(project(started, owners)))["ops"]], [])
+    moved = json.loads(json.dumps(old_step))
+    moved["steps"]["e1.1"]["title"] = "Older br title"
+    check("an old step is written once more after its br title changed",
+          [b.get("length") for b in sync_plan(project(started, moved), config, epics_by_item(project(started, moved)))["bodies"]],
+          ["rewrite"])
+    pre_blocks = json.loads(json.dumps(links))
+    del pre_blocks["items"]["F-01"]["beads"]
+    check("the first beads block replaces the old Links section",
+          [op.get("block") for op in sync_plan(project(started, pre_blocks), config, epics_by_item(project(started, pre_blocks)))["ops"]],
+          [{"title": ru, "text": "e1; e1.1", "replaces": "Links"}])
     check("record all", (failed, links["items"]["F-01"]["linear"], links["steps"]["e1.1"]["item"]),
           ([], results["item:F-01"]["id"], "F-01"))
     check("sync after record is level", sync_plan(project(started, links), config, epics_by_item(project(started, links)))["ops"], [])

@@ -185,6 +185,7 @@ expect_rc "link an epic without beads" 2 in_proj link F-01 --epic e1
 # tracker agent, record remembers them, and the next sync has nothing left to send.
 rm_dir="$proj/docs/apogee/roadmap"
 expect_rc "sync without trackers.json is refused" 1 in_proj sync
+expect_rc "sync --check before sync is refused" 1 in_proj sync --check
 echo '{"linear": {"team": "T", "projects": {"main": "P"}}}' > "$rm_dir/trackers.json"
 expect_rc "sync without a beads block title is refused" 1 in_proj sync
 echo '{"linear": {"team": "T", "projects": {"main": "P"}, "beads_title": "Links"}}' > "$rm_dir/trackers.json"
