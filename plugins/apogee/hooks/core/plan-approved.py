@@ -64,8 +64,8 @@ BR_RECORD = (
     "without git-flow, claim the first step yourself "
     "(`br update <id> --claim --actor \"${BR_ACTOR:-assistant}\"`), and for several epics take "
     "the next from `br ready -t epic` once one is done; a lead mode runs "
-    "/apogee:lead plan, whose /apogee:start links the epic (for several epics, one after another "
-    "in br's order). Keep br current as you work. "
+    "/apogee:lead plan, whose /apogee:start links the epic (for several epics, wave by wave: "
+    "every epic of a wave at once, each in its own worktree). Keep br current as you work. "
 )
 
 ROADMAP_PY = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),

@@ -248,7 +248,8 @@ session, which `init` had no place for.
    that order with their priorities and dependencies, each linked to its item. The epics run one branch at a time
    (`run-plan`, or the lead taking them in turn); running a wave's epics in parallel needs a
    worktree per branch in an ordinary repository, a separate decision taken after this has been
-   used on a real project.
+   used on a real project. (Superseded for the lead by ADR 0010, amendment 2026-12-12: a wave's
+   epics now run side by side.)
 9. **An item goes to In Progress when its work starts.** Linear was brought level only at the
    finish, so an issue went from Todo straight to Done. `sync` now counts an item recorded on an
    open branch (`branch.<name>.apogeeRoadmap`, which `link` writes in every project) as started,

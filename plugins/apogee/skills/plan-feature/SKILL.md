@@ -65,9 +65,9 @@ One plan for every open item of the milestone, so the order and the parallelism 
   client). An epic that changes files another epic also changes runs after it. Each such order is
   a dependency in the table, so it is recorded in br and not only written down.
 - **Waves**: epics with no dependency between them and disjoint file sets form a wave. A table
-  closes the plan: wave, epic, item, must or nice, depends on, files. Today the epics run one
-  after another in that order (one branch at a time, the units inside an epic in parallel under a
-  lead); the waves show what could run side by side.
+  closes the plan: wave, epic, item, must or nice, depends on, files. Under a lead the epics of a
+  wave run side by side, a worktree each; `run-plan`, unattended, takes them one after another in
+  that order.
 - Research and the second opinion cover the whole plan, not each epic.
 
 ### One item
@@ -92,8 +92,20 @@ For architecture decisions, state the tradeoff, not just the chosen option. For 
 
 Before exiting plan mode, invoke `/apogee:second-opinion` on the draft. You are the authority — the second model's role is to flag blind spots or alternatives worth considering, not to overwrite your judgment. Note what you took vs rejected, then exit plan mode with the synthesized plan.
 
-Write the plan as steps, each with its file list and its test command: a lead, if chosen, splits
-the work by file sets, and a list it does not have to guess keeps parallel units apart.
+Write the plan as steps, each with:
+
+- **Branch**: the work branch it lands on (`feature/<slug>`), or `no branch` for research, a
+  fact-check or the owner's input;
+- **Files**: the files (and repositories) it changes, and its test command;
+- **Depends on**: the steps it needs first, or `none`. A dependency is a real need: an output it
+  uses, a file another step also changes. The owner's order ("reliability, then NextDNS") is a
+  priority, which decides who goes first when two steps compete, never a dependency unless the
+  owner said one step needs the other.
+
+A plan with more than one branch, or with a `no branch` step, ends with **Parallel waves**:
+wave 1 is every step with no dependency, wave 2 what wave 1 unblocks, and so on, each step under
+its branch. A lead starts all of wave 1 at once, so a dependency left out or invented here
+becomes lost time or a conflict there.
 
 **The first call after approval is the mode question** (in a beads project, after recording the
 epic and its steps with the plan-approval hook's commands). One `AskUserQuestion`, four options:
@@ -106,9 +118,10 @@ cases skip it: `--lead` (or the user said how in this conversation), an unattend
 as usual and note it in the report), and `/apogee:init`. Then:
 - **Lead (by flag or answer):** run `/apogee:lead plan` (plus `--team` or `--workflow`). Its
   `/apogee:start` links the recorded epic (`epic: <id>`). The lead takes this plan, opens the
-  branch when the session is on `develop`, and ends with `/apogee:finish`, run by itself. A milestone
-  plan: the lead takes its epics in the plan's order and runs `/apogee:finish` after each, before
-  the next ("A plan of several epics" in `apogee:lead`).
+  branch when the session is on `develop`, and ends with `/apogee:finish`, run by itself. A plan
+  of several branches (a milestone plan among them): the lead runs it wave by wave, every branch
+  of a wave at once, and finishes each branch as it is done ("A plan of several branches" in
+  `apogee:lead`).
 - **As usual:** in a beads + git-flow project hand off to `/apogee:run-plan`, which builds the
   epics of the current milestone in br's order; else open the work with `/apogee:start` (and
   close it with `/apogee:finish`).
