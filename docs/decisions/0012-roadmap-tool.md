@@ -250,9 +250,10 @@ session, which `init` had no place for.
    worktree per branch in an ordinary repository, a separate decision taken after this has been
    used on a real project.
 9. **An item goes to In Progress when its work starts.** Linear was brought level only at the
-   finish, so an issue went from Todo straight to Done. `/apogee:start` now marks the epic
-   `in_progress` and publishes after linking the item, and `sync` counts an item recorded on an
-   open branch as started, which also covers projects without br.
+   finish, so an issue went from Todo straight to Done. `sync` now counts an item recorded on an
+   open branch (`branch.<name>.apogeeRoadmap`, which `link` writes in every project) as started,
+   and `/apogee:start` publishes right after linking. The epic's br status is left alone: an
+   `in_progress` epic drops out of `br ready`, and `run-plan` could not resume it.
 
 **Rejected.**
 

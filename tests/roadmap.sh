@@ -194,6 +194,18 @@ json.dump({op["key"]: {"id": "L-%d" % n} for n, op in enumerate(ops)}, open(sys.
 expect_rc "record the results" 0 in_proj record
 run in_proj sync
 [ "$out" = "Linear is level with the roadmap" ] && verdict "sync after record has nothing to send" ok || verdict "sync after record: $out" bad
+# An item recorded on a branch that exists is in progress; once the branch is gone it is not.
+git -C "$proj" config branch.feature/sign-in.apogeeRoadmap F-02
+git -C "$proj" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m start
+run in_proj sync
+python3 -c 'import json, sys
+ops = json.load(open(sys.argv[1]))["ops"]
+sys.exit(0 if any(o["key"].endswith("F-02") and o["args"].get("state") == "started" for o in ops) else 1)' "$rm_dir/sync/ops.json" \
+  && verdict "sync moves the item of an open branch to started" ok || verdict "sync, open branch: $out" bad
+git -C "$proj" checkout -q -b other
+git -C "$proj" branch -q -D feature/sign-in
+run in_proj sync
+[ "$out" = "Linear is level with the roadmap" ] && verdict "sync forgets a deleted branch" ok || verdict "sync, deleted branch: $out" bad
 expect_rc "yt on an item" 0 in_proj yt F-02 TG-7
 grep -qF '"youtrack": "TG-7"' "$rm_dir/links.json" && verdict "yt writes links.json" ok || verdict "yt writes links.json" bad
 python3 -c 'import json, sys
