@@ -53,19 +53,23 @@ BR_RECORD = (
     "This is a beads project: unless the plan was /apogee:init's, before the question RECORD the "
     "plan in br: an epic "
     "(`br create \"<feature>\" -t epic --slug <id> --json`) and one child step per task "
-    "(`br create \"<step>\" -t task --parent <epicId> -l <repo> [--deps blocks:<id>] --json`), "
-    "then `br dep cycles` (must be empty). The answer decides what runs next: as usual in a "
+    "(`br create \"<step>\" -t task --parent <epicId> -l <repo> [--deps blocks:<id>] --json`). "
+    "A plan of several epics (a milestone plan) records every epic in the plan's order, with "
+    "`-p 1` for a must-have item and `-p 2` for a nice-to-have, and each dependency between "
+    "epics (`br dep add <laterEpic> <earlierEpic>`), so br hands them out in that order. "
+    "Then `br dep cycles` (must be empty). The answer decides what runs next: as usual in a "
     "git-flow repo is /apogee:run-plan, which opens the branch per epic and claims each step; "
     "without git-flow, claim the first step yourself "
     "(`br update <id> --claim --actor \"${BR_ACTOR:-assistant}\"`); a lead mode runs "
-    "/apogee:lead plan, whose /apogee:start links the epic. Keep br current as you work. "
+    "/apogee:lead plan, whose /apogee:start links the epic (for several epics, one after another "
+    "in br's order). Keep br current as you work. "
 )
 
 ROADMAP_PY = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                           "skills", "roadmap", "scripts", "roadmap.py")
 
 ROADMAP_LINK = (
-    "The project has a roadmap: link each epic to the item the plan's `item:` line names (after "
+    "The project has a roadmap: link each epic to the item its `item:` line names (after "
     "`/apogee:roadmap add` when it says `add`) right after creating it, "
     f"`python3 \"{ROADMAP_PY}\" link <item> --epic <epicId>` (`<item>` is the scope id, "
     "`<track>:<id>` for another track, or `none` for technical work and fixes), so run-plan "

@@ -51,6 +51,14 @@ plan and no file there: say so and stop. For a `plan` task on `develop` or the p
 open the unit first with `/apogee:start <slug>` (slug from the plan's title; start infers the
 type, and a research plan has no branch to open); on a work branch, continue on it.
 
+**A plan of several epics** (a milestone plan from `/apogee:plan-feature`, one epic per roadmap
+item) runs one epic at a time, in the plan's order (br's order once recorded: `br ready -t epic`):
+`/apogee:start <slug> epic: <id> item: <item>`, steps 1–6 for that epic's steps, then
+`/apogee:finish`, then the next epic from `develop`. Each epic is its own branch, review and
+merge; the units inside an epic run in parallel as below. Epics of one wave are not run side by
+side yet: a branch each would need a worktree each. Say the order once at the start, and after
+each finish, one line on what is done and what comes next.
+
 ## 1. Plan
 
 Split the task into units. For each unit, write down its goal and its **file set**. Units whose

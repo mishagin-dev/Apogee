@@ -239,6 +239,16 @@ session, which `init` had no place for.
    publish when a Linear server is connected. The one valid point, that bodies written once go
    stale while later milestones move, is met by writing a short body (the Result line) for the
    items of a milestone not started, and asking for the full body when it starts.
+8. **A plan can cover the whole milestone.** In a project set up with a roadmap, `plan-feature`
+   offered to plan one task, while the lead protocol and `run-plan` can carry many. With a
+   roadmap and no one feature named, it now reads `roadmap.py scope` first and asks: the whole
+   milestone (recommended) or one item. A milestone plan has one epic per open item, must-haves
+   first, an order from the analysis's `needs` lines and the files the epics share, and waves of
+   epics that could run side by side. The plan-approval hook records the epics in that order with
+   their priorities and dependencies, each linked to its item. The epics run one branch at a time
+   (`run-plan`, or the lead taking them in turn); running a wave's epics in parallel needs a
+   worktree per branch in an ordinary repository, a separate decision taken after this has been
+   used on a real project.
 
 **Rejected.**
 
