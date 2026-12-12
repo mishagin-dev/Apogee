@@ -106,7 +106,7 @@ cases skip it: `--lead` (or the user said how in this conversation), an unattend
 as usual and note it in the report), and `/apogee:init`. Then:
 - **Lead (by flag or answer):** run `/apogee:lead plan` (plus `--team` or `--workflow`). Its
   `/apogee:start` links the recorded epic (`epic: <id>`). The lead takes this plan, opens the
-  branch when the session is on `develop`, and ends by pointing at `/apogee:finish`. A milestone
+  branch when the session is on `develop`, and ends with `/apogee:finish`, run by itself. A milestone
   plan: the lead takes its epics in the plan's order and runs `/apogee:finish` after each, before
   the next ("A plan of several epics" in `apogee:lead`).
 - **As usual:** in a beads + git-flow project hand off to `/apogee:run-plan`, which builds the

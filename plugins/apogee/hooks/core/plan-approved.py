@@ -27,7 +27,7 @@ QUESTION = (
     "conversation behind every edit, no briefs, nothing verified twice. Costs: the slowest; all "
     "code on the session model; a long plan fills the context.\n"
     "- Lead with subagents (/apogee:lead plan): Sonnet workers build the units, in parallel where "
-    "their files are disjoint; you verify each diff and commit. Gives: the fastest for two or "
+    "their files are disjoint; you verify each diff, commit, and run the finish. Gives: the fastest for two or "
     "more disjoint units; code on a cheaper tier; your context kept for judgement. Costs: a "
     "worker sees only its brief; verification on top; no gain for a single small unit.\n"
     "- Lead as a team (--team): teammates message each other while they build. Gives: the only "
