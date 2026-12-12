@@ -119,4 +119,22 @@ refused "a leading + is refused" "$ROOT" open + feature/eight a
 check "  before any zone opens" \
   '[ ! -e "$ROOT/worktrees/five" ] && [ ! -e "$ROOT/worktrees/seven" ] && ! git -C "$ROOT" rev-parse --verify -q refs/heads/feature/five >/dev/null'
 
+# A repository without submodules: zones are plain linked worktrees, one per branch.
+git init -q -b main plain
+git -C plain commit -q --allow-empty -m init
+PLAIN="$SANDBOX/plain"
+refused "a plain repository without git-flow is refused" "$PLAIN" open feature/p1
+flow_init plain
+refused "a plain repository takes no paths" "$PLAIN" open feature/p1 a
+out=$(cd "$PLAIN" && /bin/bash "$ZONE" open feature/p1 + feature/p2)
+check "plain: one call opens two branches side by side" \
+  '[ "$out" = "$PLAIN/worktrees/p1
+$PLAIN/worktrees/p2" ] && [ "$(git -C "$PLAIN/worktrees/p2" branch --show-current)" = feature/p2 ]'
+git -C "$PLAIN/worktrees/p1" commit -q --allow-empty -m "work in p1"
+rc=0; out=$(cd "$PLAIN/worktrees/p1" && /bin/bash "$ZONE" close 2>&1) || rc=$?
+check "plain: close removes the worktree and prints the finish" \
+  '[ "$rc" -eq 0 ] && [ ! -e "$PLAIN/worktrees/p1" ] && [ "$out" = "next, from $PLAIN: git flow feature finish p1" ]'
+(cd "$PLAIN" && git flow feature finish p1 >/dev/null 2>&1)
+check "plain: the finish merges into develop" 'git -C "$PLAIN" log --format=%s develop | grep -qx "work in p1"'
+
 [ "$fails" -eq 0 ]

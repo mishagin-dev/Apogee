@@ -13,7 +13,8 @@
 # the main checkout's .git, so parallel calls would race for its locks.
 #
 # A <path> is a first-level submodule, or a directory holding several (`platform` = every
-# submodule under platform/).
+# submodule under platform/). In a repository without submodules a zone takes no paths: it is a
+# linked worktree on its own branch, so branches of one plan can be worked on side by side.
 #
 # open creates <root>/worktrees/<slug> on <type>/<slug> off the superproject's develop, and the
 # same branch in each <path> off that submodule's develop; --read paths are checked out detached
@@ -39,12 +40,14 @@ CHECK_MESSAGE="$SKILLS/git-commit/scripts/check-message.sh"
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || die "not in a git repository"
 [ "$(basename "$common")" = ".git" ] || die "run it from the superproject, not from inside a submodule"
 root=$(dirname "$common")
-[ -f "$root/.gitmodules" ] || die "$root has no submodules"
 develop_of() { git -C "$1" config --get gitflow.branch.develop 2>/dev/null || echo develop; }
 
-# All first-level submodules as "name<TAB>path" lines.
-submodules=$(git config --file "$root/.gitmodules" --get-regexp '^submodule\..*\.path$' |
-  sed -E 's/^submodule\.(.*)\.path (.*)$/\1	\2/')
+# All first-level submodules as "name<TAB>path" lines; none in a plain repository.
+submodules=""
+if [ -f "$root/.gitmodules" ]; then
+  submodules=$(git config --file "$root/.gitmodules" --get-regexp '^submodule\..*\.path$' |
+    sed -E 's/^submodule\.(.*)\.path (.*)$/\1	\2/')
+fi
 
 # expand <path>...: the submodule paths each argument names (itself, or every one under it).
 expand() {
@@ -68,9 +71,14 @@ open_zone() {
     if [ "$a" = "--read" ]; then mode=read; continue; fi
     if [ "$mode" = write ]; then write+=("$a"); else read+=("$a"); fi
   done
-  [ "${#write[@]}" -gt 0 ] || die "name at least one path to work in"
-  local wpaths rpaths=""
-  wpaths=$(expand "${write[@]}" | sort -u)
+  if [ -n "$submodules" ]; then
+    [ "${#write[@]}" -gt 0 ] || die "name at least one path to work in"
+  else
+    [ "${#write[@]}" -eq 0 ] && [ "${#read[@]}" -eq 0 ] || die "$root has no submodules: open takes the branch only"
+  fi
+  git config --get gitflow.branch.develop >/dev/null || die "$root has no git-flow; initialise it first"
+  local wpaths="" rpaths=""
+  [ "${#write[@]}" -eq 0 ] || wpaths=$(expand "${write[@]}" | sort -u)
   if [ "${#read[@]}" -gt 0 ]; then
     rpaths=$(expand "${read[@]}" | sort -u)
     rpaths=$(printf '%s\n' "$rpaths" | grep -vxF -f <(printf '%s\n' "$wpaths") || true)
@@ -97,7 +105,7 @@ open_zone() {
   fi
   git -C "$root" config extensions.worktreeConfig true
   local name
-  while IFS='	' read -r name p; do
+  [ -z "$submodules" ] || while IFS='	' read -r name p; do
     if printf '%s\n' $wpaths $rpaths | grep -qxF "$p"; then
       git -C "$wt" config --worktree "submodule.$name.update" none
     else

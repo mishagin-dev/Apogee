@@ -31,7 +31,9 @@ this skill's internals; don't run them directly.
   `none` for technical work. Without it, see "The roadmap item" below.
 - **Zone** (feature/bugfix in a superproject). `in <path>...` names the submodules the work
   changes, `read <path>...` the ones it only builds against; a path may be a directory holding
-  several (`in platform`). Present → open in a zone worktree (below).
+  several (`in platform`). Present → open in a zone worktree (below). In a repository without
+  submodules, `zone` alone asks for one: the branch in its own worktree, for branches that run
+  side by side.
 - **Version** (hotfix only). `version: <x.y.z>`, else the last tag with the patch number bumped
   (`git describe --tags --abbrev=0`, keeping its `v` prefix style). The hotfix branch is named
   after the version, as git-flow expects; the slug goes into the br epic title and the report.
@@ -98,7 +100,7 @@ git flow <type> start <slug>
 git push -u origin <type>/<slug>        # only if a remote exists
 ```
 
-## Open: feature / bugfix in a zone worktree (superproject)
+## Open: feature / bugfix in a zone worktree (superproject, or branches side by side)
 
 A superproject checkout has one `HEAD` and one index. Sessions that work in it in parallel move
 them under each other: a `start` switches everyone's branch, a `git add` picks up another
@@ -110,8 +112,13 @@ cloned, a few MB of sources; build directories start cold).
 Without `in`, in a superproject whose `git worktree list` or recent `git log` shows other work
 in flight, offer the zone with the submodules the task names; a single session needs none.
 
+A repository without submodules has the same problem when one session runs several branches at
+once (a lead's wave): one checkout holds one branch. There a zone is the branch in a linked
+worktree and takes no paths.
+
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/zone-worktree.sh" open <type>/<slug> <path>... [--read <path>...]
+bash "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/zone-worktree.sh" open <type>/<slug>    # no submodules
 ```
 
 Run from the main checkout, which stays on `develop` (pre-flight 2 does not apply to it). It
@@ -120,7 +127,7 @@ not initialised. Several zones open in one call, separated by a lone `+`
 (`open feature/a a + feature/b b --read a`), one after another and one path each: they all
 write to the main checkout's `.git`, so parallel calls would race for its locks. Then, for each
 zone, publish the branch in the superproject worktree and in each `in` submodule
-(`git -C <path> push -u origin <type>/<slug>`).
+(`git -C <path> push -u origin <type>/<slug>`). Without submodules: `open feature/a + feature/b`.
 
 From here on, work only inside that worktree: absolute paths for Read/Edit/Write, `cd` or
 `git -C` into it for commands. Pin a submodule in the superproject branch as you go
