@@ -114,7 +114,7 @@ it registers the marketplace and installs the plugin itself.
 | Where | What | Reversible by |
 |---|---|---|
 | `~/.claude/settings.json` | `enabledPlugins["apogee@apogee"] = true`; with `--per-project`, `<project>/.claude/settings.json` instead | `/plugin disable apogee@apogee` |
-| Your project | `CLAUDE.md`, `GEMINI.md`, `docs/apogee/` (index, four context docs, eight empty working-memory dirs), `.claude/settings.local.json` (permission baseline, `plansDirectory`, `autoMemoryDirectory`) | delete them; none are tracked |
+| Your project | `CLAUDE.md`, `GEMINI.md`, `docs/apogee/` (index, four context docs, nine empty working-memory dirs), `.claude/settings.local.json` (permission baseline, `plansDirectory`, `autoMemoryDirectory`) | delete them; none are tracked |
 | `.git/info/exclude` | Lines keeping the files above, plus `AGENTS.md`, `.claude/`, `.beads/`, the agent's `.scratch/` and the Playwright CLI's `.playwright-cli/`, out of git; never `.gitignore` | delete the lines |
 | Repo setup | `git init -b main`, `br init` (`.beads/`), git-flow with `main` + `develop` (`gitflow.*` config) if missing; `--no-git-init`, `--no-tracker-init` to skip | see Uninstall |
 
