@@ -1,6 +1,6 @@
 ---
 name: init
-description: "Bootstrap a project's Apogee context: research the codebase, fill docs/apogee/ai-context and the root CLAUDE.md, seed a CLAUDE.md per first-level submodule; in a project with string catalogs, set up its text guide and glossary through apogee:texts; with Pencil designs, map them to code through apogee:ui; then plan the roadmap (from a brief on an empty project, from the code otherwise) through apogee:roadmap. Run once per project, in Plan Mode."
+description: "Bootstrap a project's Apogee context: research the codebase, fill docs/apogee/ai-context and the root CLAUDE.md, seed a CLAUDE.md per first-level submodule; in a project with string catalogs, set up its text guide and glossary through apogee:texts; with Pencil designs, map them to code through apogee:ui; ask whether the project keeps documentation for people (apogee:public-docs) and whether it wants CI (apogee:ci); then plan the roadmap (from a brief on an empty project, from the code otherwise) through apogee:roadmap. Run once per project, in Plan Mode."
 argument-hint: "[--migrate] [brief path] [notes]"
 effort: high
 disable-model-invocation: true
@@ -18,9 +18,9 @@ Run this once on a new project (or after adding submodules), after the Apogee in
 up (git, the scaffold, `br`, git-flow). Optional `[notes]` steer focus (e.g. "this is a mobile
 app", "skip the legacy/ dir"). A path among the arguments that names a file is a **brief**: the
 research, decisions and plan the owner worked out elsewhere (often a Claude Desktop session)
-before the code exists. `--migrate` converts an existing project's
-`CLAUDE.md` to the project-only layout and its `GEMINI.md` to the current template (section
-"Migrate" below) and stops.
+before the code exists. `--migrate` brings a project set up by an earlier Apogee up to date: it
+converts `CLAUDE.md` to the project-only layout and `GEMINI.md` to the current template, then
+asks only about what the project has not set up yet (section "Migrate" below), and stops.
 
 **What goes into `CLAUDE.md`.** Only this project's facts, settled decisions and its own rules or
 exceptions, in the scaffold's sections (Project, Operator Model, Key Architecture Decisions,
@@ -68,7 +68,36 @@ cover both files.
    own layout and only gains the lines moved from `GEMINI.md`. A `GEMINI.md` the plan replaces
    becomes a copy of the template, with the reviewer lines under "Project notes"; one that
    matched the template, or that the owner chose to keep, is not touched.
-6. Report what was removed and what was kept. Stop; the rest of init does not run.
+6. Report what was removed and what was kept, then go on to the gaps below.
+
+### Gaps
+
+What later Apogee versions added is missing from a project set up before them. First run the
+Phase 1 finds the signs need: string catalogs, `.pen` files, the documentation for people and its
+`sources:`, and the CI (`forge.py detect`). Then check each line; only an unset one goes into one
+plan (Plan Mode, or inline with a confirmation), worded as its Phase 2 bullet says, and the
+owner's answers run as Phase 3 runs them. The core docs, the submodules' `CLAUDE.md` and the brief
+are not part of it: the project already has them.
+
+| Setup | Set when | Unset |
+|---|---|---|
+| git-flow | `git config --get-regexp '^gitflow\.branch\.'` prints | offer `apogee:git-flow` init |
+| Texts | no string catalogs, or `docs/apogee/texts/` holds the guide and glossary | Phase 2 "Texts" |
+| Design | no `.pen` files, or `docs/apogee/design/design-system.md` exists | Phase 2 "Design" |
+| Public docs | the root `CLAUDE.md` Project Rules has a `Public docs:` line | Phase 2 "Public docs" |
+| CI | CI files exist | Phase 2 "CI" |
+| Roadmap | `docs/apogee/roadmap/roadmap*.md` exists | Phase 2 "Roadmap" (`adopt`) |
+| Linear | no roadmap, or `docs/apogee/roadmap/trackers.json` exists | `apogee:roadmap` step 9 of `new` |
+| Beads block | no `trackers.json`, or it has `linear.beads_title` | set it in the owner's language, no question |
+| Versioning | Project Rules has a `Versioning: plain`, `prerelease` or `build` line | Phase 2 "Versioning" (no "not now") |
+
+A line also counts as set when Project Rules holds `<Setup>: not now` (`CI: not now`): the owner
+declined it before. Each decline is recorded that way, by appending only that line to Project
+Rules; nothing else in `CLAUDE.md` changes here. A setup that cannot run yet (no `origin` remote,
+no forge recognised) records nothing, so it is asked again once it can. One the owner wants later
+is run by its own skill. No `.beads/` is the installer's, not init's: name it in the report.
+Nothing unset: say so in one line. Report what was set up and what was declined, then stop; the
+rest of init does not run.
 
 
 ---
@@ -99,10 +128,19 @@ into nested submodules.
 
 Find the **front ends with user-facing text**: string catalogs (`*.strings`, `*.xcstrings`,
 `strings.xml`, i18n JSON/YAML/TS locale files), their locales and source language, a brand book,
-store listings, and whether `docs/texts/guide.md` and `docs/texts/glossary.md` already exist.
+store listings, and whether `docs/apogee/texts/guide.md` and `docs/apogee/texts/glossary.md`
+already exist (or an older tracked copy under `docs/texts/`, which `apogee:texts setup` moves).
 
 Find the **designs**: `.pen` files (Pencil) and whether `docs/apogee/design/design-system.md`
 already exists.
+
+Find the **documentation for people**: `README.md`, `CHANGELOG.md`, and the docs under `docs/`
+outside `docs/apogee/`, and whether they declare `sources:` (the contract `apogee:public-docs`
+keeps them current by).
+
+Find the **CI**: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/ci/scripts/forge.py" detect` (it reads,
+and caches a probed forge in the local git config: the forge of `origin`, the CI files present, whether its CLI or token is there), and the stack's
+signal files from `${CLAUDE_PLUGIN_ROOT}/skills/ci/references/templates.md` "Which commands".
 
 ## Phase 2 — Plan (in Plan Mode)
 
@@ -114,12 +152,32 @@ Present, for approval:
 - **Submodules** — the list of first-level submodule paths that will receive a flat `CLAUDE.md`. Mark
   any that already have one — those are **skipped** (never overwritten).
 - **Texts** — when Phase 1 found user-facing text: the catalogs and locales found, and which
-  `apogee:texts` mode Phase 3 runs: `setup` when `docs/texts/` has no guide, `glossary` when the
+  `apogee:texts` mode Phase 3 runs: `setup` when `docs/apogee/texts/` has no guide, `glossary` when the
   guide exists but the glossary does not or lags behind the catalogs, none when both are current.
 - **Design** — when Phase 1 found `.pen` files and no `docs/apogee/design/design-system.md`: the
   files found, and that Phase 3 runs `apogee:ui setup` (it needs the Pencil app open on them).
+- **Public docs** — whether the project keeps documentation for people, a question for the owner
+  in the plan: none yet (Phase 3 runs `apogee:public-docs discover` and lists what deserves a
+  doc), docs without `sources:` (the same discover, to map each doc to the code it covers), docs
+  with `sources:` (nothing to set up), or not wanted. A `Public docs:` line already in Project
+  Rules is the decision: nothing to ask. The answer goes into the root `CLAUDE.md`
+  (Project Rules: "Public docs: kept under `docs/` by `apogee:public-docs`" or "none"), so later
+  sessions know the decision; `/apogee:finish` refreshes the docs that declare `sources:`.
+- **CI** — the forge and what Phase 1 found. CI files present: nothing is written; what they run
+  goes into `deployment-infrastructure.md`. None: a question for the owner in the plan, with the
+  options of `apogee:ci` "setup" (CI on `develop`/`main`/`release`/`hotfix`, recommended; CI plus
+  a release job on tags; not now), and for a Swift/Xcode stack the runner question there. No
+  `origin` remote or no forge recognised: not now, and the plan says so. The owner's "not now"
+  goes into Project Rules as `CI: not now`, so a later `--migrate` does not ask again; a missing
+  remote or forge records nothing.
 - **Brief** — when given: where it is kept (`docs/apogee/research/<date>-<slug>.md`) and what of
   it goes into `spec.md` and `CLAUDE.md`.
+- **Versioning** — the scheme `/apogee:release` numbers releases by, a question for the owner
+  with the inferred one first (`apogee:release` references/schemes.md, "No line yet"): `plain`
+  (`a.b.c`), `prerelease` (alpha, beta, rc before the final), `build` (`a.b.c` plus the build
+  number the App Store and Google Play order uploads by). The answer goes into the root
+  `CLAUDE.md` Project Rules as `Versioning: <scheme>`. It has no "not now": every release needs
+  a scheme, so the inferred one is the answer when the owner gives none.
 - **Roadmap** — when `docs/apogee/roadmap/` has none: `apogee:roadmap new` with the brief on a
   project without code, `adopt` on one with code (the brief, if any, as added intent). A project
   with a roadmap: nothing.
@@ -164,8 +222,15 @@ the optional-directories table as guidance.
 
 **Texts.** When the approved plan names a mode, load `apogee:texts` with the Skill tool in that
 mode (`setup` or `glossary`) once the docs above are written. It asks the owner what the catalogs
-cannot settle (register, disputed terms, internal names) and opens its own unit of work, since
-`docs/texts/` is tracked.
+cannot settle (register, disputed terms) and writes `docs/apogee/texts/`, local-only like the
+rest of `docs/apogee/`.
+
+**Public docs.** When the plan says the project keeps them, load `apogee:public-docs` with
+`discover` and show its list; writing the docs (`gen`) is a unit of work the owner starts later.
+
+**CI.** When the approved plan chose CI, load `apogee:ci` with `setup` and the chosen option. The
+CI files are product: they go through a unit of work (`feature/ci`), which that skill opens and
+`/apogee:finish` closes; init does not commit them itself.
 
 **Design.** When the approved plan names it, load `apogee:ui` with `setup` after the texts step.
 It reads the designs through the Pencil MCP server, asks the owner about mismatches and the state

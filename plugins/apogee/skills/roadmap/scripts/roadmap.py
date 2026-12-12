@@ -11,7 +11,7 @@ Usage: roadmap.py lint <dir> [--track NAME]
        roadmap.py ready [--dir DIR] [--json]
        roadmap.py tick [<item>] [--epic ID] [--dir DIR]
        roadmap.py audit [--dir DIR] [--json]
-       roadmap.py sync [--dir DIR] [--json]
+       roadmap.py sync [--dir DIR] [--json | --check]
        roadmap.py record [--dir DIR]
        roadmap.py pull [--dir DIR] [--json]
        roadmap.py bind [--dir DIR] [--json] [--apply]
@@ -43,7 +43,8 @@ ask `br` only when that project has .beads/.
           open epic carries the same label (else "not yet", exit 0)
   audit   where br and the roadmap disagree
   sync    writes sync/ops.json, the Linear operations that publish what changed since links.json,
-          and names the bodies to write for new issues and milestones (trackers.json configures it)
+          and names the bodies to write for new issues and milestones (trackers.json configures it);
+          --check refuses a run whose bodies are missing, in another script or naming an id
   record  merges sync/results.json, written by the apogee:tracker agent, into links.json
   pull    compares sync/snapshot.json, Linear as the agent read it, with links.json
   bind    before the first publish to a filled Linear project: pairs its milestones, issues and
@@ -63,6 +64,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Callable, Dict, List, NamedTuple, NoReturn, Optional, Tuple
@@ -1028,7 +1030,8 @@ def scope_info(project: Project, track: str) -> Dict[str, Any]:
         "target": current.value("target") or None,
         "status": current.value("status"),
         "tag_after_start": project.tag_after(started) if parse_date(started) else None,
-        "items": [{"item": Item(track, s.id).token, "text": s.text, "must": not s.nice, "done": s.done}
+        "items": [{"item": Item(track, s.id).token, "text": s.text, "must": not s.nice, "done": s.done,
+                   "linear": project.links.get("items", {}).get(Item(track, s.id).token, {}).get("linear")}
                   for s in parse_scope(current.entries("Scope"))[0]],
     }
 
@@ -1037,7 +1040,8 @@ def format_scope(info: Dict[str, Any]) -> str:
     lines = [f"{milestone_label(info)}: {info['status']}"]
     for entry in info["items"]:
         box = "x" if entry["done"] else " "
-        lines.append(f"- [{box}] {'' if entry['must'] else '~'}{entry['item']} {entry['text']}")
+        linear = f" ({entry['linear']})" if entry.get("linear") else ""
+        lines.append(f"- [{box}] {'' if entry['must'] else '~'}{entry['item']} {entry['text']}{linear}")
     return "\n".join(lines)
 
 
@@ -1289,6 +1293,27 @@ def epics_by_item(project: Project) -> Dict[str, List[Dict[str, Any]]]:
     return grouped
 
 
+def branch_items(git: Git) -> List[str]:
+    """Items recorded on a work branch that still exists: work on them has begun, with or without br.
+
+    git-flow deletes a branch and its config at the finish, so only open work is listed."""
+    found = []
+    for line in (git(["config", "--get-regexp", rf"^branch\..*\.{CONFIG_KEY.lower()}$"]) or "").splitlines():
+        key, _, token = line.partition(" ")
+        name = key[len("branch."):-len(f".{CONFIG_KEY}")]
+        if token and token != NONE and git(["rev-parse", "--verify", "--quiet", f"refs/heads/{name}"]):
+            found.append(token)
+    return found
+
+
+def with_open_branches(epics: Dict[str, List[Dict[str, Any]]], tokens: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+    """Adds an in-progress entry, with no steps, for each item an open branch delivers."""
+    merged = {token: list(entries) for token, entries in epics.items()}
+    for token in tokens:
+        merged.setdefault(token, []).append({"status": "in_progress", "steps": []})
+    return merged
+
+
 def item_state(done: bool, epics: List[Dict[str, Any]]) -> str:
     if done:
         return "completed"
@@ -1306,6 +1331,10 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
     team, projects = linear.get("team"), linear.get("projects") or {}
     if not team or not projects:
         raise Refusal(f"{TRACKERS_FILE} needs linear.team and linear.projects (track -> Linear project)")
+    beads_title = str(linear.get("beads_title") or "").strip()
+    if not beads_title:
+        raise Refusal(f"{TRACKERS_FILE} needs linear.beads_title: the title of the collapsed block that "
+                      "names the br ids, in the owner's language")
     youtrack_url = str((config.get("youtrack") or {}).get("url") or "").rstrip("/")
     published = {kind: dict(project.links.get(kind, {})) for kind in ("milestones", "items", "steps")}
     needs = dependencies(project.analysis)
@@ -1338,6 +1367,7 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                             "record": {"name": name}})
         for m in project.roadmaps[track].milestones:
             milestone_key = f"{track}:{m.id}"
+            full = m.value("status") != "planned"
             for scope in parse_scope(m.entries("Scope"))[0]:
                 item = Item(track, scope.id)
                 in_scope.add(item.token)
@@ -1345,11 +1375,13 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                 state = item_state(scope.done, item_epics)
                 blocked = sorted(Item(track, other).token for other in needs.get(scope.id, []))
                 youtrack = published["items"].get(item.token, {}).get("youtrack")
-                ops += item_ops(item, scope, state, milestone_key, blocked, youtrack, youtrack_url,
-                                team, linear_project, published, ref, bodies)
+                block = {"title": beads_title, "text": beads_text(item_epics)}
+                ops += item_ops(item, scope, state, milestone_key, full, blocked, youtrack, youtrack_url,
+                                team, linear_project, published, ref, bodies, block)
                 for epic_info in item_epics:
                     for step in epic_info["steps"]:
-                        ops += step_ops(step, item, milestone_key, team, linear_project, published, ref)
+                        ops += step_ops(step, item, milestone_key, team, linear_project, published, ref, bodies,
+                                        {"title": beads_title, "text": str(step.get("id"))})
     for token, known in sorted(published["items"].items()):
         if known.get("linear") and token not in in_scope:
             notes.append(f"{token} ({known['linear']}) is no longer in a milestone's scope; "
@@ -1357,17 +1389,47 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
     return {"ops": ops, "bodies": bodies, "notes": notes}
 
 
-def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, blocked: List[str],
+def beads_text(epics: List[Dict[str, Any]]) -> str:
+    """The br ids an item covers, one line per epic: `<epic>; <epic>.1, .2`, a step's shared prefix
+    shortened after its first mention."""
+    lines = []
+    for epic_info in sorted((e for e in epics if e.get("id")), key=lambda e: str(e["id"])):
+        epic_id = str(epic_info["id"])
+        steps: List[str] = []
+        for step in epic_info["steps"]:
+            step_id = str(step.get("id"))
+            short = steps and step_id.startswith(f"{epic_id}.")
+            steps.append(step_id[len(epic_id):] if short else step_id)
+        lines.append(f"{epic_id}; {', '.join(steps)}" if steps else epic_id)
+    return "\n".join(lines)
+
+
+def with_block(ops: List[Dict[str, Any]], block: Dict[str, str], first: bool = False) -> List[Dict[str, Any]]:
+    """The tracker writes `block` as the description's collapsed beads section; nothing else of
+    the description changes unless the operation sends one. The first block written into an
+    issue published before blocks existed also replaces its old `Links` section."""
+    for op in ops:
+        op["block"] = {**block, "replaces": "Links"} if first else block
+        op["record"]["beads"] = block["text"]
+    return ops
+
+
+def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, full: bool, blocked: List[str],
              youtrack: Optional[str], youtrack_url: str, team: str, linear_project: str,
              published: Dict[str, Dict[str, Any]], ref: Callable[[str, str], str],
-             bodies: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+             bodies: List[Dict[str, Any]], block: Dict[str, str]) -> List[Dict[str, Any]]:
+    """An item of a milestone not started yet gets a short body; its full body is asked for once the
+    milestone starts, since its scope still moves until then. Entries without `body` count as full.
+    The beads block is rewritten whenever the item's epics change, and with any new body."""
     known = published["items"].get(item.token)
     milestone = ref("milestones", milestone_key)
     record = {"title": scope.text, "milestone": milestone_key, "state": state, "blocked_by": blocked}
+    body = f"item-{safe_name(item.token)}.md"
+    length = "full" if full else "short"
     if known is None or not known.get("linear"):
-        body = f"item-{safe_name(item.token)}.md"
         bodies.append({"file": body, "kind": "item", "item": item.token, "title": scope.text,
-                       "milestone": milestone_key, "youtrack": youtrack})
+                       "milestone": milestone_key, "youtrack": youtrack, "length": length})
+        record["body"] = length
         args: Dict[str, Any] = {"team": team, "project": linear_project, "title": scope.text, "milestone": milestone,
                                 "state": state, "description": f"@file:{body}"}
         if blocked:
@@ -1375,7 +1437,7 @@ def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, block
         if youtrack and youtrack_url:
             args["links"] = [{"url": f"{youtrack_url}/issue/{youtrack}", "title": f"YouTrack {youtrack}"}]
             record["youtrack_linked"] = True
-        return [{"key": f"item:{item.token}", "tool": "linear.save_issue", "args": args, "record": record}]
+        return with_block([{"key": f"item:{item.token}", "tool": "linear.save_issue", "args": args, "record": record}], block)
     args = {"id": known["linear"]}
     if known.get("title") != scope.text:
         args["title"] = scope.text
@@ -1389,31 +1451,116 @@ def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, block
     if youtrack and youtrack_url and not known.get("youtrack_linked"):
         args["links"] = [{"url": f"{youtrack_url}/issue/{youtrack}", "title": f"YouTrack {youtrack}"}]
         record["youtrack_linked"] = True
-    if len(args) == 1:
-        return []
-    return [{"key": f"item:{item.token}", "tool": "linear.save_issue", "args": args, "record": record}]
+    if full and known.get("body") == "short":
+        bodies.append({"file": body, "kind": "item", "item": item.token, "title": scope.text,
+                       "milestone": milestone_key, "youtrack": youtrack, "length": "full", "replaces": "short"})
+        args["description"] = f"@file:{body}"
+        record["body"] = "full"
+    ops = [{"key": f"item:{item.token}", "tool": "linear.save_issue", "args": args, "record": record}]
+    if "description" in args or known.get("beads") != block["text"]:
+        return with_block(ops, block, first="beads" not in known)
+    return [] if len(args) == 1 else ops
 
 
 def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, linear_project: str,
-             published: Dict[str, Dict[str, Any]], ref: Callable[[str, str], str]) -> List[Dict[str, Any]]:
-    """A sub-issue carries its item's milestone: Linear does not take it from the parent."""
+             published: Dict[str, Dict[str, Any]], ref: Callable[[str, str], str],
+             bodies: List[Dict[str, Any]], block: Dict[str, str]) -> List[Dict[str, Any]]:
+    """A sub-issue carries its item's milestone: Linear does not take it from the parent.
+
+    Its title and description are written for the owner, in their language, into a body file
+    (`# <title>`, then the description); br's English step title never reaches Linear. A step
+    published before that (it has no `body`) is written once more: links.json holds what sync
+    sent, not Linear's title, so a rename made in Linear before the upgrade is not seen and goes
+    with it. One paired by `bind` is the owner's text (`body: owner`) and is left alone. Its beads block
+    names its br step."""
     step_id = str(step.get("id"))
     state = STEP_STATES.get(str(step.get("status")), "unstarted")
-    record = {"item": item.token, "title": step.get("title"), "state": state, "milestone": milestone_key}
+    record = {"item": item.token, "title": step.get("title"), "state": state, "milestone": milestone_key,
+              "body": "written"}
+    body = f"step-{safe_name(step_id)}.md"
+    text = {"title": f"@title:{body}", "description": f"@rest:{body}"}
+    entry = {"file": body, "kind": "step", "item": item.token, "title": step.get("title")}
     known = published["steps"].get(step_id)
     if known is None:
-        return [{"key": f"step:{step_id}", "tool": "linear.save_issue", "record": record,
-                 "args": {"team": team, "project": linear_project, "title": step.get("title"),
-                          "parentId": ref("items", item.token), "milestone": ref("milestones", milestone_key),
-                          "state": state}}]
-    args = {"id": known["linear"]}
+        bodies.append(entry)
+        return with_block([{"key": f"step:{step_id}", "tool": "linear.save_issue", "record": record,
+                            "args": {"team": team, "project": linear_project, **text,
+                                     "parentId": ref("items", item.token),
+                                     "milestone": ref("milestones", milestone_key), "state": state}}], block)
+    args: Dict[str, Any] = {"id": known["linear"]}
     if known.get("milestone") != milestone_key:
         args["milestone"] = ref("milestones", milestone_key)
     if known.get("state") != state:
         args["state"] = state
-    if known.get("title") != step.get("title"):
-        args["title"] = step.get("title")
-    return [] if len(args) == 1 else [{"key": f"step:{step_id}", "tool": "linear.save_issue", "args": args, "record": record}]
+    if "body" not in known:
+        bodies.append({**entry, "length": "rewrite"})
+        args.update(text)
+    else:
+        record["body"] = known["body"]
+    ops = [{"key": f"step:{step_id}", "tool": "linear.save_issue", "args": args, "record": record}]
+    if "description" in args or known.get("beads") != block["text"]:
+        return with_block(ops, block)
+    return [] if len(args) == 1 else ops
+
+
+BODY_REF = re.compile(r"^@(file|title|rest):(.+)$")
+STEP_NUMBER = re.compile(r"^S\d+\b")
+ITEM_IN_TEXT = re.compile(rf"(?<![\w-]){ITEM_ID}(?![\w-])")
+
+
+SCRIPT_GROUPS = {"HIRAGANA": "CJK", "KATAKANA": "CJK"}
+OWNER_SHARE = 0.3
+
+
+def script_shares(text: str) -> Dict[str, float]:
+    """The share of `text`'s letters in each writing system (LATIN, CYRILLIC, CJK, ...). Code spans
+    are skipped, since commands stay in their own script; Japanese kana count with the kanji."""
+    counts: Dict[str, int] = {}
+    for ch in re.sub(r"`[^`]*`", " ", text):
+        name = unicodedata.name(ch, "") if ch.isalpha() else ""
+        if name:
+            group = SCRIPT_GROUPS.get(name.split()[0], name.split()[0])
+            counts[group] = counts.get(group, 0) + 1
+    total = sum(counts.values())
+    return {k: v / total for k, v in counts.items()}
+
+
+def script_of(text: str) -> Optional[str]:
+    shares = script_shares(text)
+    return max(shares, key=lambda k: shares[k]) if shares else None
+
+
+def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]], owner_script: Optional[str],
+                 br_ids: List[str]) -> List[str]:
+    """What stops a run: a body file missing or empty, written in another script than the roadmap,
+    or naming an internal id (an item id, a br id, a step number in a title) the owner never reads."""
+    titled: set = set()
+    files: List[str] = []
+    for op in ops:
+        for value in op.get("args", {}).values():
+            match = BODY_REF.match(value) if isinstance(value, str) else None
+            if match:
+                if match.group(2) not in files:
+                    files.append(match.group(2))
+                if match.group(1) == "title":
+                    titled.add(match.group(2))
+    problems = []
+    for name in files:
+        text = (read(name) or "").strip()
+        if not text:
+            problems.append(f"{name}: not written")
+            continue
+        # Product names keep their own script, so a body in the owner's language may still be
+        # mostly Latin; only one with little of the owner's script is refused.
+        if owner_script and script_shares(text).get(owner_script, 0.0) < OWNER_SHARE:
+            problems.append(f"{name}: written in {script_of(text)}, the roadmap is in {owner_script}")
+        found = sorted(set(ITEM_IN_TEXT.findall(text)) |
+                       {i for i in br_ids if re.search(rf"(?<![\w.-]){re.escape(i)}(?![\w-])", text)})
+        if name in titled:
+            found += STEP_NUMBER.findall(text.splitlines()[0].lstrip("# "))
+        if found:
+            problems.append(f"{name}: names {', '.join(found)}; ids go only into the beads block, which the script adds")
+    return problems
 
 
 def record_results(links: Dict[str, Any], ops: List[Dict[str, Any]], results: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
@@ -1553,7 +1700,9 @@ def bind_plan(project: Project, snapshot: Dict[str, Any], epics: Dict[str, List[
             for step in epic_info["steps"]:
                 step_id = str(step.get("id"))
                 if step_id not in published["steps"]:
-                    wanted_s[step_id] = [c["id"] for c in children if same_title(c.get("title")) == same_title(step.get("title"))]
+                    names_it = re.compile(rf"(?<![\w.-]){re.escape(step_id)}(?![\w-])")
+                    wanted_s[step_id] = [c["id"] for c in children if names_it.search(str(c.get("description") or ""))
+                                         or same_title(c.get("title")) == same_title(step.get("title"))]
     milestones, steps = unique_pairs(wanted_m), unique_pairs(wanted_s)
     paired = set(items.values()) | set(steps.values())
     return {
@@ -1612,7 +1761,7 @@ def bind_apply(project: Project, snapshot: Dict[str, Any], pairs: Dict[str, Any]
             raise Refusal(f"step pair {step_id} = {linear_id}: not a step of a linked epic or not in the snapshot")
         issue = issues[linear_id]
         links["steps"][step_id] = {"linear": linear_id, "item": step_item[step_id], "title": issue.get("title"),
-                                   "state": known_state(issue.get("status_type")),
+                                   "body": "owner", "state": known_state(issue.get("status_type")),
                                    "milestone": by_name.get(issue.get("milestone"))}
         done.append(f"step {step_id} is {linear_id}")
     return links, done
@@ -1663,6 +1812,8 @@ def build_parser() -> Parser:
             sub.add_argument("--json", action="store_true")
         if name == "bind":
             sub.add_argument("--apply", action="store_true")
+        if name == "sync":
+            sub.add_argument("--check", action="store_true")
     return parser
 
 
@@ -1764,14 +1915,46 @@ def run_sync(args: argparse.Namespace) -> int:
     config = read_json(os.path.join(project.dir, TRACKERS_FILE), None)
     if config is None:
         raise Refusal(f"there is no {TRACKERS_FILE} in {project.dir}; /apogee:roadmap publish sets it up")
+    if args.check:
+        return run_sync_check(project)
     if os.path.isfile(sync_path(project, "results.json")):
         raise Refusal("sync/results.json holds a run not recorded yet; roadmap.py record first, "
                       "or the issues it created would be created again")
-    plan = sync_plan(project, config, epics_by_item(project))
+    epics = with_open_branches(epics_by_item(project), branch_items(git_runner(os.getcwd())))
+    plan = sync_plan(project, config, epics)
     write_json(sync_path(project, "ops.json"), {"ops": plan["ops"]})
     plan["ops_file"] = sync_path(project, "ops.json")
     plan["bodies"] = [{**b, "file": sync_path(project, b["file"])} for b in plan["bodies"]]
     report(plan, args.json, format_sync)
+    return 0
+
+
+def roadmap_script(project: Project) -> Optional[str]:
+    """The owner's script, read from what the roadmap says to a person: milestone names and items."""
+    texts = [m.name for track in project.tracks for m in project.roadmaps[track].milestones]
+    texts += [scope.text for track in project.tracks for m in project.roadmaps[track].milestones
+              for scope in parse_scope(m.entries("Scope"))[0]]
+    return script_of(" ".join(texts))
+
+
+def run_sync_check(project: Project) -> int:
+    ops = read_json(sync_path(project, "ops.json"), None)
+    if ops is None:
+        raise Refusal("there is no sync/ops.json: run roadmap.py sync first")
+
+    def read(name: str) -> Optional[str]:
+        try:
+            with open(sync_path(project, name), encoding="utf-8") as handle:
+                return handle.read()
+        except OSError:
+            return None
+
+    br_ids = [str(i) for infos in epics_by_item(project).values() for e in infos
+              for i in [e.get("id")] + [s.get("id") for s in e["steps"]] if i]
+    problems = check_bodies(ops["ops"], read, roadmap_script(project), br_ids)
+    if problems:
+        raise Refusal("\n".join(problems + ["fix the files, then run roadmap.py sync --check again"]))
+    print("the bodies are ready to run")
     return 0
 
 
@@ -1780,7 +1963,7 @@ def format_sync(plan: Dict[str, Any]) -> str:
         return "\n".join(plan["notes"] + ["Linear is level with the roadmap"])
     lines = [f"{len(plan['ops'])} operations in {plan['ops_file']}"]
     lines += [f"write {b['file']}: {b['kind']} {b.get('item') or b.get('milestone')} {b.get('title') or b.get('name')}"
-              for b in plan["bodies"]]
+              + (f" ({b['length']})" if b.get("length") else "") for b in plan["bodies"]]
     return "\n".join(lines + plan["notes"])
 
 
@@ -2055,10 +2238,14 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
     main_only = project({"main": started}, [])
     info = scope_info(main_only, "main")
     check("scope", (info["current"], info["target"], info["status"], info["items"]), ("M1", "1.0.0", "active", [
-        {"item": "F-01", "text": "One", "must": True, "done": False},
-        {"item": "T-01", "text": "Check", "must": False, "done": False},
+        {"item": "F-01", "text": "One", "must": True, "done": False, "linear": None},
+        {"item": "T-01", "text": "Check", "must": False, "done": False, "linear": None},
     ]))
     check("scope human", format_scope(info), "M1 1.0.0 Core: active\n- [ ] F-01 One\n- [ ] ~T-01 Check")
+    linked = Project("dir", {"main": started}, fake_br([]), lambda since: None,
+                     {"items": {Item("main", "F-01").token: {"linear": "MIS-7"}}})
+    check("scope names the Linear issue", format_scope(scope_info(linked, "main")).splitlines()[1],
+          "- [ ] F-01 One (MIS-7)")
     check("item of main", main_only.parse_item("F-01"), Item("main", "F-01"))
     check("item none", main_only.parse_item("none"), None)
     refused("item of a missing track", lambda: main_only.parse_item("ios:F-01"))
@@ -2082,6 +2269,16 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
     check("item of an unlinked branch", item_of_branch(fake_git("feature/two", config), None), "")
     link(linked, fake_git("feature/one", config), "none", "e1", "feature/one")
     check("link none", (epics[0]["labels"], config["branch.feature/one.apogeeRoadmap"]), (["area", "roadmap:none"], "none"))
+    def listing_git(args: List[str]) -> Optional[str]:
+        if args[:2] == ["config", "--get-regexp"]:
+            return ("branch.feature/live.apogeeroadmap F-01\nbranch.feature/gone.apogeeroadmap F-02\n"
+                    "branch.bugfix/x.apogeeroadmap none")
+        return "sha" if args[-1] in ("refs/heads/feature/live", "refs/heads/bugfix/x") else None
+
+    check("items of open branches", branch_items(listing_git), ["F-01"])
+    check("an open branch starts its item",
+          item_state(False, with_open_branches({}, ["F-01"]).get("F-01", [])), "started")
+    check("no branch, no epic: not started", item_state(False, with_open_branches({}, []).get("F-01", [])), "unstarted")
     check("item of an epic", (item_of_epic(linked, "e1"), item_of_epic(project({"main": started}, [epic("e2")]), "e2")), ("none", ""))
     refused("link an item in Never", lambda: link(linked, fake_git("feature/one", {}), "F-03", None, None))
     refused("link an item of a shipped milestone", lambda: link(project({"main": shipped}, []), fake_git("feature/one", {}), "F-01", None, None))
@@ -2140,7 +2337,9 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
 
 
 def self_test_tracker(started: str, check: Callable[[str, object, object], None]) -> None:
-    config = {"linear": {"team": "T", "projects": {"main": "P"}}, "youtrack": {"url": "https://yt.example/"}}
+    ru = "\u0428\u0430\u0433 \u0433\u043e\u0442\u043e\u0432"  # Cyrillic text, kept out of the file by the language policy
+    config = {"linear": {"team": "T", "projects": {"main": "P"}, "beads_title": ru},
+              "youtrack": {"url": "https://yt.example/"}}
     analysis = ANALYSIS.replace("## Dependencies\n- none", "## Dependencies\n- F-02 needs F-01")
     e1 = {**epic("e1", "in_progress", ["roadmap:F-01"]),
           "dependents": [{"id": "e1.1", "title": "Step", "status": "closed", "dependency_type": "parent-child"},
@@ -2161,12 +2360,69 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("sync step", tuple(by_key["step:e1.1"]["args"][k] for k in ("parentId", "milestone", "state")),
           ("@item:F-01", "@milestone:main:M1", "completed"))
     check("sync bodies", sorted(b["file"] for b in first["bodies"]),
-          ["item-F-01.md", "item-F-02.md", "item-T-01.md", "milestone-main-M1.md", "milestone-main-M2.md"])
+          ["item-F-01.md", "item-F-02.md", "item-T-01.md", "milestone-main-M1.md", "milestone-main-M2.md", "step-e1-1.md"])
+    check("sync step text comes from its body file",
+          (by_key["step:e1.1"]["args"]["title"], by_key["step:e1.1"]["args"]["description"]),
+          ("@title:step-e1-1.md", "@rest:step-e1-1.md"))
+    check("sync beads blocks", {k: op.get("block", {}).get("text") for k, op in by_key.items() if k.startswith(("item", "step"))},
+          {"item:F-01": "e1; e1.1", "item:T-01": "", "item:F-02": "", "step:e1.1": "e1.1"})
+    check("beads block shortens step ids", beads_text([{"id": "p-pjv", "steps": [{"id": "p-pjv.2"}, {"id": "p-pjv.3"}]},
+                                                       {"status": "in_progress", "steps": []}]), "p-pjv; p-pjv.2, .3")
+    try:
+        sync_plan(project(started, {}), {"linear": {"team": "T", "projects": {"main": "P"}}}, {})
+        check("sync without a beads title", "planned", "refused")
+    except Refusal:
+        pass
     results = {op["key"]: {"id": f"L-{n}"} for n, op in enumerate(first["ops"])}
     links, failed = record_results({}, first["ops"], results)
+    e2 = {**epic("e2", "open", ["roadmap:F-01"]),
+          "dependents": [{"id": "e2.1", "title": "More", "status": "open", "dependency_type": "parent-child"}]}
+    later = Project("dir", {"main": started}, fake_br([e1, e2]), lambda since: None, links, analysis)
+    relinked = {op["key"]: op for op in sync_plan(later, config, epics_by_item(later))["ops"]}
+    check("an epic linked later rewrites only the item's beads block",
+          (relinked["item:F-01"]["args"], relinked["item:F-01"]["block"]["text"], sorted(relinked)),
+          ({"id": results["item:F-01"]["id"]}, "e1; e1.1\ne2; e2.1", ["item:F-01", "step:e2.1"]))
+    files = {"step-e1-1.md": f"# {ru}\n\n{ru}.", "item-F-01.md": f"**{ru}:** F-01.",
+             "item-T-01.md": "", "item-F-02.md": "**Result:** done", "milestone-main-M1.md": f"{ru} e1.",
+             "milestone-main-M2.md": f"{ru} {ru} iOS App Store TestFlight", "step-e2-1.md": f"# S2 {ru} S3\n{ru} e1x."}
+    check("sync check", check_bodies(first["ops"] + [{"args": {"title": "@title:step-e2-1.md"}}], files.get,
+                                     "CYRILLIC", ["e1", "e1.1", "e2.1"]),
+          ["milestone-main-M1.md: names e1; ids go only into the beads block, which the script adds",
+           "item-F-01.md: names F-01; ids go only into the beads block, which the script adds",
+           "item-T-01.md: not written",
+           "item-F-02.md: written in LATIN, the roadmap is in CYRILLIC",
+           "step-e2-1.md: names S2; ids go only into the beads block, which the script adds"])
+    check("script groups Japanese", script_of("\u3072\u3089\u30ab\u30bf\u6f22"), "CJK")
+    check("script skips code spans", script_of(f"{ru} `make test` {ru}"), "CYRILLIC")
+    old_step = json.loads(json.dumps(links))
+    del old_step["steps"]["e1.1"]["body"]
+    rewrite = sync_plan(project(started, old_step), config, epics_by_item(project(started, old_step)))
+    check("a step published with br's title is written once more",
+          ([(op["key"], op["args"].get("title")) for op in rewrite["ops"]], [(b["file"], b.get("length")) for b in rewrite["bodies"]]),
+          ([("step:e1.1", "@title:step-e1-1.md")], [("step-e1-1.md", "rewrite")]))
+    moved = json.loads(json.dumps(old_step))
+    moved["steps"]["e1.1"]["title"] = "Older br title"
+    check("an old step is written once more after its br title changed",
+          [b.get("length") for b in sync_plan(project(started, moved), config, epics_by_item(project(started, moved)))["bodies"]],
+          ["rewrite"])
+    pre_blocks = json.loads(json.dumps(links))
+    del pre_blocks["items"]["F-01"]["beads"]
+    check("the first beads block replaces the old Links section",
+          [op.get("block") for op in sync_plan(project(started, pre_blocks), config, epics_by_item(project(started, pre_blocks)))["ops"]],
+          [{"title": ru, "text": "e1; e1.1", "replaces": "Links"}])
     check("record all", (failed, links["items"]["F-01"]["linear"], links["steps"]["e1.1"]["item"]),
           ([], results["item:F-01"]["id"], "F-01"))
     check("sync after record is level", sync_plan(project(started, links), config, epics_by_item(project(started, links)))["ops"], [])
+    check("sync bodies are short for a milestone not started", {b["item"]: b["length"] for b in first["bodies"] if b["kind"] == "item"},
+          {"F-01": "full", "T-01": "full", "F-02": "short"})
+    m2_started = started.replace("- status: planned", "- status: active", 1)
+    upgrade = sync_plan(project(m2_started, links), config, epics_by_item(project(m2_started, links)))
+    check("sync asks for the full body once the milestone starts",
+          ([(op["key"], op["args"].get("description")) for op in upgrade["ops"]],
+           [(b["item"], b["length"], b.get("replaces")) for b in upgrade["bodies"]]),
+          ([("item:F-02", "@file:item-F-02.md")], [("F-02", "full", "short")]))
+    upgraded, _ = record_results(links, upgrade["ops"], {op["key"]: {"id": links["items"]["F-02"]["linear"]} for op in upgrade["ops"]})
+    check("sync after the full body is level", sync_plan(project(m2_started, upgraded), config, epics_by_item(project(m2_started, upgraded)))["ops"], [])
     done = started.replace("- [ ] F-01 One", "- [x] F-01 One")
     again = sync_plan(project(done, links), config, epics_by_item(project(done, links)))["ops"]
     check("sync sends only the change", [(op["key"], op["args"]) for op in again],
@@ -2208,7 +2464,8 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     filled = {"milestones": [{"id": "ms-a", "name": "1.0.0 First release"}, {"id": "ms-b", "name": "More"},
                              {"id": "ms-c", "name": "Someday"}],
               "issues": [{"id": "MIS-1", "title": "one!", "milestone": "1.0.0 First release", "status_type": "backlog"},
-                         {"id": "MIS-2", "title": "Step", "parent": "MIS-1", "status_type": "completed"},
+                         {"id": "MIS-2", "title": ru, "parent": "MIS-1", "status_type": "completed",
+                          "description": f"{ru}.\n\n>>> {ru}\ne1.1\n>>>"},
                          {"id": "MIS-3", "title": "Extra", "parent": "MIS-1"},
                          {"id": "MIS-4", "title": "Check"}, {"id": "MIS-5", "title": "Check"},
                          {"id": "MIS-6", "title": "Unrelated"}]}

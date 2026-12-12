@@ -210,3 +210,26 @@ the rules at `SubagentStart` without the main-session sections, as the other ski
 do: the Secrets rule (placeholders toward external services) is the one it most needs. Its cost
 is one more description in every session, the price this ADR weighs for each agent; the size of
 the MCP replies it keeps out of the main context is the reason it is paid.
+
+## Amendment (2026-12-12) — a plan's branches run in waves, side by side
+
+A lead given a plan of several branches ran them one after another for hours, although some
+depended on nothing else; it started the independent ones only when the owner asked. The skills
+steered it there: a plan was a list without dependencies, the `plan` route opened one branch,
+nothing asked what could start after a unit closed, and the milestone plan said its waves would
+run one after another until worktrees existed for ordinary repositories (ADR 0012, amendment
+point 8, which this supersedes for the lead).
+
+- **The plan states what the lead needs.** Each step names its branch (or `no branch` for
+  research, a fact-check, the owner's input), its files and what it depends on; a plan of
+  several branches ends with its waves. The owner's order is a priority, not a dependency.
+- **The lead opens and dispatches a whole wave at once.** Every branch of wave 1 opens in one
+  `zone-worktree.sh` call, and its units and `no branch` steps go out in one message. Units wait
+  only for the same files or the same worktree.
+- **After every unit and finish, the lead asks what can start now**, and starts it in that turn.
+  Git jobs on the main checkout stay one at a time; agents and worktree edits do not wait.
+- **A zone works without submodules**: in an ordinary repository it is the branch in a linked
+  worktree, opened and closed by the same script, so the waves run there too.
+- **The report says what ran in parallel**, and why each serial unit waited.
+
+`run-plan` is unchanged: unattended, it builds one branch at a time.

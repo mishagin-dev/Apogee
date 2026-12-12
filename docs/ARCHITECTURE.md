@@ -38,9 +38,10 @@ Apogee/
 │   │              #   test-runner, fact-checker, researcher, tester, tracker called by skills
 │   ├── skills/    # update-docs, review-work, second-opinion, public-docs, readme, symfony-cli-workflow,
 │   │              #   ide-tools, ai-clean-room, research, cleanup, lead, handoff, unattended, texts,
-│   │              #   ui, qa, roadmap, br, git-commit, git-flow
-│   │              #   (qa and roadmap carry scripts/, called by absolute path; roadmap.py: lint, status, start,
-│   │              #   and scope, link, item, ready, tick, audit for start/finish/run-plan)
+│   │              #   ui, qa, roadmap, ci, br, git-commit, git-flow
+│   │              #   (qa, roadmap and ci carry scripts/, called by absolute path; roadmap.py: lint, status, start,
+│   │              #   and scope, link, item, ready, tick, audit for start/finish/run-plan; forge.py: detect,
+│   │              #   status, wait, logs on GitHub, GitLab, Gitea, Forgejo, read-only, fails open)
 │   │              #   + the entry points init, prime, plan-feature, start, finish, release, run-plan → /apogee:<name>
 │   │              #   (skills, not commands/: Claude Code merged the two formats; user-only ones set
 │   │              #   disable-model-invocation)

@@ -146,7 +146,8 @@ for the version a milestone is meant to ship as.
    writes a milestone per version (`<target> — <name>`) and an issue per item, with the steps of
    its `br` epics as sub-issues and the analysis's `needs` lines as blockers, in the format the
    operator chose on a trial project. `links.json` remembers what was sent, so a publish sends
-   only the difference, and an issue's body is written once: later runs change the structure
+   only the difference, and an issue's body is written once (a short body is replaced once, when
+   its milestone starts: amendment point 7): later runs change the structure
    (title, milestone, state, blockers, sub-issues) and leave the operator's edits alone. `pull`
    reports what the operator changed in the structure (a move to another version, a cancel, a
    deleted or a new issue), each a question; statuses are not pulled, since an item is ticked
@@ -231,6 +232,41 @@ session, which `init` had no place for.
    and changed criteria only once `roadmap.py except` records them (it re-hashes them when a line
    dated that day exists). A second silent change trips the rule again. No field was added to the
    format.
+7. **The first publish is recommended, and bodies follow the milestones.** A session in another
+   project advised against publishing a fresh roadmap (an outward write, a plan that will move,
+   one owner), because the question carried no default and the operator's choice of Linear lives
+   in this repository's memory, not in the skill. `new` and `adopt` now recommend the first
+   publish when a Linear server is connected. The one valid point, that bodies written once go
+   stale while later milestones move, is met by writing a short body (the Result line) for the
+   items of a milestone not started, and asking for the full body when it starts.
+8. **A plan can cover the whole milestone.** In a project set up with a roadmap, `plan-feature`
+   offered to plan one task, while the lead protocol and `run-plan` can carry many. With a
+   roadmap and no one feature named, it now reads `roadmap.py scope` first and asks: the whole
+   milestone (recommended) or one item. A milestone plan has one epic per open item, must-haves
+   first, an order from the analysis's `needs` lines and the files the epics share, and waves of
+   epics that could run side by side. The plan-approval hook tells the agent to record the epics in
+   that order with their priorities and dependencies, each linked to its item. The epics run one branch at a time
+   (`run-plan`, or the lead taking them in turn); running a wave's epics in parallel needs a
+   worktree per branch in an ordinary repository, a separate decision taken after this has been
+   used on a real project. (Superseded for the lead by ADR 0010, amendment 2026-12-12: a wave's
+   epics now run side by side.)
+9. **An item goes to In Progress when its work starts.** Linear was brought level only at the
+   finish, so an issue went from Todo straight to Done. `sync` now counts an item recorded on an
+   open branch (`branch.<name>.apogeeRoadmap`, which `link` writes in every project) as started,
+   and `/apogee:start` publishes right after linking. The epic's br status is left alone: an
+   `in_progress` epic drops out of `br ready`, and `run-plan` could not resume it.
+10. **Sub-issues speak the owner's language; ids live in one block.** Once epics were linked to
+    items, `sync` published each br step as a sub-issue under br's English title, without a
+    description, and reset any title the owner fixed by hand. Now a step gets a body file like an
+    item: its title and description are written for the owner, then never reset from br; a step
+    published the old way is rewritten once (links.json holds what was sent, not Linear's title,
+    so a rename made in Linear before the upgrade goes with it). Item ids, br ids and step numbers appear in no title
+    or body; the script builds a collapsed beads block (titled in the owner's language,
+    `linear.beads_title`) holding them and the tracker rewrites only that block when an item's
+    epics change. `sync --check` refuses a body file missing, in another writing system than the
+    roadmap, or naming an id, before anything runs. `bind` pairs a sub-issue by the step id in
+    its description, since titles no longer match br. In conversation the agent names work by
+    its Linear issue and title (SOUL.md "Voice"); `scope` prints each item's issue.
 
 **Rejected.**
 

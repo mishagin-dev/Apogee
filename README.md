@@ -114,7 +114,7 @@ it registers the marketplace and installs the plugin itself.
 | Where | What | Reversible by |
 |---|---|---|
 | `~/.claude/settings.json` | `enabledPlugins["apogee@apogee"] = true`; with `--per-project`, `<project>/.claude/settings.json` instead | `/plugin disable apogee@apogee` |
-| Your project | `CLAUDE.md`, `GEMINI.md`, `docs/apogee/` (index, four context docs, eight empty working-memory dirs), `.claude/settings.local.json` (permission baseline, `plansDirectory`, `autoMemoryDirectory`) | delete them; none are tracked |
+| Your project | `CLAUDE.md`, `GEMINI.md`, `docs/apogee/` (index, four context docs, nine empty working-memory dirs), `.claude/settings.local.json` (permission baseline, `plansDirectory`, `autoMemoryDirectory`) | delete them; none are tracked |
 | `.git/info/exclude` | Lines keeping the files above, plus `AGENTS.md`, `.claude/`, `.beads/`, the agent's `.scratch/` and the Playwright CLI's `.playwright-cli/`, out of git; never `.gitignore` | delete the lines |
 | Repo setup | `git init -b main`, `br init` (`.beads/`), git-flow with `main` + `develop` (`gitflow.*` config) if missing; `--no-git-init`, `--no-tracker-init` to skip | see Uninstall |
 
@@ -149,7 +149,9 @@ read when a session starts, so start a new session (or reload) after updating. E
 `CLAUDE.md` and docs in your projects are never overwritten, and they don't need to be: Apogee's
 rules arrive with the plugin. A project set up before 4.0 runs `/apogee:init --migrate` once to
 move its old toolkit sections out of `CLAUDE.md`. The same command replaces a `GEMINI.md` from
-an earlier version, whose reading list slows every second-opinion call.
+an earlier version, whose reading list slows every second-opinion call, and then asks about what
+later versions added and the project has not set up yet (CI, public docs, the roadmap, Linear,
+text and design guides), without touching the docs it already has.
 
 </details>
 
@@ -188,8 +190,11 @@ an earlier version, whose reading list slows every second-opinion call.
    of its own repository, so nothing is cloned). Sessions stop moving each other's branch and
    submodule pins; `/apogee:finish` merges the submodules, pins them and removes the worktree.
 
-4. **Releases:** `/apogee:release [major|minor|patch]` prepares the release branch, CHANGELOG
-   and release notes, then prints three commands for you to run:
+4. **Releases:** `/apogee:release [major|minor|patch|alpha|beta|rc]` prepares the release
+   branch, CHANGELOG and release notes by the project's versioning scheme (plain `a.b.c`;
+   alpha/beta/rc pre-releases tagged on the release branch before the final; or `a.b.c` plus a
+   build number for app stores, which `/apogee:init` asks once), then prints three commands for
+   you to run:
 
    ```bash
    GIT_MERGE_AUTOEDIT=no git flow release finish -m "4.0.0" 4.0.0
@@ -254,6 +259,7 @@ Catalog: [docs/HOOKS.md](docs/HOOKS.md).
 | `diagrams/`, `research/`, `prompts/`, `reports/` | Schemas, dated research notes, reusable prompts, generated reports |
 | `qa/` | `/apogee:qa`: how the app starts and signs in (`config.md`), test cases, and one directory per run with findings and the report |
 | `roadmap/` | `/apogee:roadmap`: `analysis.md` and `roadmap.md`, the milestones with their deadlines and release criteria; `trackers.json` and `links.json` when it publishes to Linear or reads YouTrack; local to the machine |
+| `handoffs/` | `/apogee:handoff`: a task handed to the next session, which receives it at start |
 
 `/apogee:update-docs` keeps it current and pruned. Human-facing docs under `docs/` are a separate
 job: `/apogee:public-docs`, where each doc declares the source paths it covers and `/apogee:finish`
@@ -267,10 +273,11 @@ refreshes the ones whose sources changed.
 | Skill | Purpose |
 |---|---|
 | `/apogee:init`, `/apogee:prime` | Onboard a project once; load its context every session |
-| `/apogee:plan-feature` | Plan in Plan Mode with parallel research and a second opinion; after approval asks how to carry the plan out (as usual or through `/apogee:lead`, with subagents, a team or a workflow); `--lead [--team \| --workflow]` answers in advance |
+| `/apogee:plan-feature` | Plan in Plan Mode with parallel research and a second opinion; with a roadmap it reads the current milestone and asks whether to plan all of it (one epic per item, in priority and dependency order, with the waves that could run side by side) or one item; after approval asks how to carry the plan out (as usual or through `/apogee:lead`, with subagents, a team or a workflow); `--lead [--team \| --workflow]` answers in advance |
 | `/apogee:start`, `/apogee:finish` | Open and close every unit of work (feature, bugfix, hotfix, research) |
-| `/apogee:release` | Prepare a release from `develop`; you run the finish |
+| `/apogee:release` | Prepare a release from `develop` by the project's scheme: plain `a.b.c`, alpha/beta/rc pre-releases, or a build number for app stores; you run the finish and the tags |
 | `/apogee:roadmap` | Turn a task or a brief (`new`) or a project as it is today (`adopt`) into milestones with a fixed deadline each, release criteria written before the work starts, and deferred items with their target milestone; `check` answers `SHIP` or `NOT YET` with blockers only and, past the deadline, proposes the cut; `add` files a mid-milestone idea in a later one. A script checks structure, caps, dates and that the criteria stay frozen. A milestone is not a release number but carries a target version: `/apogee:release` still derives the number and shows the milestone's status and target beside it; nothing blocks a release. The work loop keeps it current: `/apogee:start` links each branch and `br` epic to an item, `/apogee:finish` ticks it once its epics close, `/apogee:run-plan` builds only the current milestone. `publish` shows it in Linear (pairing a project you filled by hand first, and after that again at every finish), `pull` brings your changes there back as questions, `intake` takes issues from YouTrack on request, and a finished one gets a drafted comment you approve before it is sent |
+| `/apogee:ci` | CI for a project on GitHub, GitLab, Gitea or Forgejo: `setup` writes a minimal CI (and, if you want, a release job on tags with notes from `CHANGELOG.md`) from the project's own commands; one read-only script reads what CI says about a commit on any of the four forges. `/apogee:finish` watches the CI of `develop` after its push, `/apogee:release` checks the base before the hand-over and the tag's run after your push; a red run gets its first error and a `bugfix` offered, nothing blocks |
 | `/apogee:run-plan` | Execute an approved `br` plan unattended, epic by epic |
 | `/apogee:lead` | Lead a task, or `plan` (the last approved plan), on any model: split it, delegate to `worker` agents, verify and commit yourself; `--team` and `--workflow` are the opt-in modes |
 | `/apogee:review-work` | The review loop `finish` runs: tests of the change, `/code-review` for bugs, a rules audit and an intent check, fixes, tests again |
@@ -280,7 +287,7 @@ refreshes the ones whose sources changed.
 | `/apogee:second-opinion` | An independent model via `agy` for contested decisions |
 | `apogee:research` | The research procedure `start` and `finish` hand over to: a dated note, deep reasoning, a required second opinion from `agy` |
 | `/apogee:cleanup` | Find agent worktrees, their stale records and build directories across the repo and its submodules; delete what you pick |
-| `/apogee:texts` | Text a user sees: UI strings, accessible labels, translations with the project's glossary, store listings, catalog checks; `setup` writes the project's text guide and glossary under `docs/texts/`, `glossary` builds or refreshes the glossary from the catalogs. Loaded on its own before any user-facing string is written |
+| `/apogee:texts` | Text a user sees: UI strings, accessible labels, translations with the project's glossary, store listings, catalog checks; `setup` writes the project's text guide and glossary under `docs/apogee/texts/`, `glossary` builds or refreshes the glossary from the catalogs. Loaded on its own before any user-facing string is written |
 | `/apogee:ui` | Screens built from the project's design: `build` implements a Pencil frame in the project's own components and tokens without adding what the design lacks, `verify` compares the result with the frame, `audit` removes AI-look additions without redesigning, `setup` writes the local design-to-code map. Loaded on its own before any screen, component or style change |
 | `/apogee:qa` | Exploratory QA of the app running locally, started only by you: `setup` records how the app starts and signs in, `cases` writes test cases, `sweep` crawls a site mechanically for typical bugs, `explore` sends `tester` agents through the app under a profile and a tour and replays every finding before reporting it, `codify` turns confirmed bugs into tests in the project's own suite. Web through the Playwright CLI, command-line programs in a throwaway home, native apps (iOS, tvOS, Android, Android TV, macOS) through `idb`, `simctl`, `adb` and Peekaboo; the web and the native drivers are written from documentation and not yet run against a browser or a device. Installs nothing and refuses to open or navigate to a non-local host |
 | `/apogee:readme` | Write or validate a README like this one |

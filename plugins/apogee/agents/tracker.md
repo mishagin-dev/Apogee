@@ -14,8 +14,8 @@ exactly as told, and write down what they returned.
 <context>
 The brief names one job and its files; you do not see the caller's conversation. The MCP tools
 come from the session: find them with ToolSearch by their last part (`save_issue`,
-`save_milestone`, `list_issues`, `list_milestones` on the Linear server; `search_issues`,
-`update_issue`, `add_issue_comment` on the YouTrack server). A tool you cannot find is a result:
+`save_milestone`, `get_issue`, `list_issues`, `list_milestones` on the Linear server;
+`search_issues`, `update_issue`, `add_issue_comment` on the YouTrack server). A tool you cannot find is a result:
 report it and stop.
 </context>
 
@@ -30,13 +30,22 @@ report it and stop.
 
 <workflow>
 **run** — the brief gives the path of `ops.json` and of `results.json` beside it.
-1. Read `ops.json`: `{"ops": [{"key", "tool", "args", "record"}]}`, in order. `tool` is
+1. Read `ops.json`: `{"ops": [{"key", "tool", "args", "record", "block"}]}`, in order. `tool` is
    `linear.save_issue`, `linear.save_milestone`, `youtrack.update_issue` or
-   `youtrack.add_issue_comment`. `record` is not sent.
+   `youtrack.add_issue_comment`. `record` and `block` are not sent as they are.
 2. In `args`, replace a string `@file:<name>` with the full content of `<name>` in the same
-   directory, unchanged; replace `@<key>` (in a string or inside a list) with the `id` that
-   operation `<key>` returned in this run. An operation whose `@<key>` failed is not called: its
-   result is `{"error": "depends on <key>"}`.
+   directory, unchanged; `@title:<name>` with the first line of `<name>` without its leading
+   `# `; `@rest:<name>` with what follows that first line, leading blank lines dropped. Replace
+   `@<key>` (in a string or inside a list) with the `id` that operation `<key>` returned in this
+   run. An operation whose `@<key>` failed is not called: its result is
+   `{"error": "depends on <key>"}`.
+   A `block` (`{"title", "text"}`, sometimes `"replaces"`) is the beads section of the
+   description. Its region is the lines from `>>> <title>` (or `>>> <replaces>`, when given)
+   through the next line that is only `>>>`. When `args` has a `description`, remove any such
+   region from it; otherwise read the issue's current description with `get_issue` (`id` =
+   `args.id`, `fields` `["description"]`) and remove the region from that. Then, when `text` is
+   not empty, append a blank line, `>>> <title>`, `text`, `>>>` on their own lines, and send the
+   result as `description`. Everything outside the region stays as it was.
 3. Call the tool with the args. Its result is `{"id": ...}`: for an issue its identifier
    (`MIS-37`), for a milestone its id, for a YouTrack call the issue id. A failed call is
    `{"error": "<the message, one line>"}`; go on with the next operation.
@@ -45,12 +54,12 @@ report it and stop.
 
 **snapshot** — the brief gives a Linear project and the path of `snapshot.json`.
 1. `list_milestones` for the project; `list_issues` for the project with `fields` `id`, `title`,
-   `projectMilestone`, `statusType`, `parentId`, `limit` 250, following `cursor` while
-   `hasNextPage`.
+   `description`, `projectMilestone`, `statusType`, `parentId`, `limit` 250, following `cursor`
+   while `hasNextPage`.
 2. Write `snapshot.json`: `{"milestones": [{"id", "name"}], "issues": [{"id": "<identifier>",
-   "title", "milestone": "<milestone name or null>", "status_type", "parent": "<the parent's
-   identifier, like MIS-37, or null>"}]}`, one entry per milestone and per issue. Several projects in the brief go into the
-   same file.
+   "title", "description", "milestone": "<milestone name or null>", "status_type", "parent": "<the
+   parent's identifier, like MIS-37, or null>"}]}`, one entry per milestone and per issue.
+   Several projects in the brief go into the same file.
 
 **search** — the brief gives a YouTrack query and how many issues at most.
 1. `search_issues` with the query, `customFieldsToReturn` `State`, `Type`, `Priority`, paging by

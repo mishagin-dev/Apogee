@@ -27,7 +27,7 @@ QUESTION = (
     "conversation behind every edit, no briefs, nothing verified twice. Costs: the slowest; all "
     "code on the session model; a long plan fills the context.\n"
     "- Lead with subagents (/apogee:lead plan): Sonnet workers build the units, in parallel where "
-    "their files are disjoint; you verify each diff and commit. Gives: the fastest for two or "
+    "their files are disjoint; you verify each diff, commit, and run the finish. Gives: the fastest for two or "
     "more disjoint units; code on a cheaper tier; your context kept for judgement. Costs: a "
     "worker sees only its brief; verification on top; no gain for a single small unit.\n"
     "- Lead as a team (--team): teammates message each other while they build. Gives: the only "
@@ -53,19 +53,26 @@ BR_RECORD = (
     "This is a beads project: unless the plan was /apogee:init's, before the question RECORD the "
     "plan in br: an epic "
     "(`br create \"<feature>\" -t epic --slug <id> --json`) and one child step per task "
-    "(`br create \"<step>\" -t task --parent <epicId> -l <repo> [--deps blocks:<id>] --json`), "
-    "then `br dep cycles` (must be empty). The answer decides what runs next: as usual in a "
+    "(`br create \"<step>\" -t task --parent <epicId> -l <repo> [--deps blocks:<id>] --json`). "
+    "A plan of several epics (a milestone plan) records every epic in the plan's order, with "
+    "`-p 1` for a must-have item, `-p 2` for a nice-to-have, and for an `item: none` epic the "
+    "priority of the first epic that needs it; and every order the plan's table names (a "
+    "dependency or shared files) as `br dep add <laterEpic> <earlierEpic>`, so br hands them out "
+    "in that order. "
+    "Then `br dep cycles` (must be empty). The answer decides what runs next: as usual in a "
     "git-flow repo is /apogee:run-plan, which opens the branch per epic and claims each step; "
     "without git-flow, claim the first step yourself "
-    "(`br update <id> --claim --actor \"${BR_ACTOR:-assistant}\"`); a lead mode runs "
-    "/apogee:lead plan, whose /apogee:start links the epic. Keep br current as you work. "
+    "(`br update <id> --claim --actor \"${BR_ACTOR:-assistant}\"`), and for several epics take "
+    "the next from `br ready -t epic` once one is done; a lead mode runs "
+    "/apogee:lead plan, whose /apogee:start links the epic (for several epics, wave by wave: "
+    "every epic of a wave at once, each in its own worktree). Keep br current as you work. "
 )
 
 ROADMAP_PY = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                           "skills", "roadmap", "scripts", "roadmap.py")
 
 ROADMAP_LINK = (
-    "The project has a roadmap: link each epic to the item the plan's `item:` line names (after "
+    "The project has a roadmap: link each epic to the item its `item:` line names (after "
     "`/apogee:roadmap add` when it says `add`) right after creating it, "
     f"`python3 \"{ROADMAP_PY}\" link <item> --epic <epicId>` (`<item>` is the scope id, "
     "`<track>:<id>` for another track, or `none` for technical work and fixes), so run-plan "

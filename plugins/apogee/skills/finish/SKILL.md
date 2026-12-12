@@ -77,11 +77,13 @@ tree, a failing gate, open steps), STOP and surface it.
 6. **Still current.** If code (not docs) was committed after the commit `review-work` ended on —
    typically by step 3 or 5 — re-run its step 4 (tests of the change) on the new head. Red → STOP
    on the branch. The full suite is not run here; it belongs to the release preparation and CI.
-7. **Finish.** A zone worktree (`git config --worktree --get apogee.zone` prints its
-   submodules) closes itself: inside it, run
+7. **Finish.** A zone worktree (`git config --worktree --get apogee.zone` succeeds: it prints
+   the zone's submodules, or an empty line for a zone in a repository without submodules) closes
+   itself: inside it, run
    `bash "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/zone-worktree.sh" close`. It merges each
    zone submodule's branch into that submodule's develop with git flow from the main checkout,
-   pins the superproject branch to them, and removes the worktrees; then run the
+   pins the superproject branch to them, and removes the worktrees (without submodules it only
+   removes the worktree); then run the
    `git flow <type> finish <slug>` it prints, from the main checkout, and go on to step 8. It
    stops on uncommitted changes, on a main checkout off `develop`, or on a merge conflict:
    report where, and resolve there before re-running. Any other linked worktree
@@ -123,6 +125,17 @@ tree, a failing gate, open steps), STOP and surface it.
    `git fetch origin` and `git merge origin/develop` on `develop` (the one hand merge allowed: it
    only joins develop with its own remote), re-run the tests of the change, push again; a
    conflict → STOP and report.
+
+   **CI of `develop`.** After the push, start
+   `python3 "${CLAUDE_PLUGIN_ROOT}/skills/ci/scripts/forge.py" wait develop` with
+   `run_in_background` and go on; it returns one JSON line when the run is final (or after its
+   timeout). `none` or `unknown`: one line in the report (`unknown` with its `reason`), nothing
+   else. `success`: say so when it lands. `pending` after the timeout: say it is still running,
+   with its link. `blocked`: a run waits for a person (a manual job, an approval); report it, do
+   not play it. `cancelled`: usually a newer push superseded it; say so. `failure`: follow `apogee:ci` "When CI is red" (the log
+   tail, the first error, a `bugfix` unit offered, never a fix committed on `develop`). Nothing
+   here blocks: `develop` is pushed and a human reads the report. Unattended (run-plan,
+   `/apogee:unattended`): the result goes into the handoff instead of a question.
 9. **Close the epic** (beads): `br epic close-eligible`; log
    `br comments add <epicId> --message "finish: merged <branch> into develop"`.
 
@@ -141,7 +154,7 @@ tree, a failing gate, open steps), STOP and surface it.
    the report.
 
    **Linear.** When `docs/apogee/roadmap/links.json` exists in the main checkout, bring Linear
-   level after the tick: the `publish` steps 1–5 of that reference ("Who runs it"), without
+   level after the tick: the `publish` steps 1–6 of that reference ("Who runs it"), without
    asking. A failure goes into the report and stops nothing.
 10. **Report:** branch, commit count, one-line summary, docs touched, worktrees removed, pushed or
     not, anything carried forward (low-severity review notes, skipped docs and why). Then run

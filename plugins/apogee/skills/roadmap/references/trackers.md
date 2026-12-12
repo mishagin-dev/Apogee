@@ -34,13 +34,17 @@ what it needs and writes the file:
 
 ```json
 {
-  "linear": {"team": "<team name or key>", "projects": {"main": "<Linear project>"}},
+  "linear": {"team": "<team name or key>", "projects": {"main": "<Linear project>"},
+             "beads_title": "<the beads block's title in the owner's language>"},
   "youtrack": {"url": "https://<instance>", "project": "<key>",
                "query": "project: <key> #Unresolved", "done_state": "<state after finish>"}
 }
 ```
 
-`projects` maps each track to one Linear project. The YouTrack part is needed only for `intake`
+`projects` maps each track to one Linear project. `beads_title` names the collapsed block at the
+end of every issue that lists its `br` ids (the owner's words for "Linked in beads"); a file without it
+gets it from the session, in the owner's language, without a question, since `sync` refuses to run
+without it. The YouTrack part is needed only for `intake`
 and the after-finish update; `done_state` is one of the project's states (read the issue fields
 schema of one issue to offer them).
 
@@ -51,8 +55,9 @@ schema of one issue to offer them).
    issue and sub-issue:
    - `apogee:tracker`, job `snapshot`, as in `pull` step 1. An empty project: go on to step 1.
    - `roadmap.py bind` pairs what matches exactly (a milestone whose name holds its `target` or
-     its name, an issue with an item's title, a sub-issue with a step's title under a paired
-     issue) into `sync/bind.json`, and lists the rest.
+     its name, an issue with an item's title, a sub-issue under a paired issue whose description
+     names the step's `br` id or whose title is the step's) into `sync/bind.json`, and lists the
+     rest.
    - For what is left, propose pairs by meaning (the owner's issue "Mac: release in the App
      Store" is the item "Publish the Mac app") and confirm them all with the owner in one
      `AskUserQuestion`: the pairs as written, with corrections, or none. Add the confirmed ones to
@@ -66,22 +71,41 @@ schema of one issue to offer them).
    "Linear is level with the roadmap": done.
 2. **Write each body file** it names, in the owner's language, before anything runs. A body is
    written once, when the issue or milestone is created; later runs change only the structure
-   (title, milestone, state, blockers, sub-issues, the YouTrack link), so the owner's edits in
-   Linear stay.
+   (title, milestone, state, blockers, sub-issues, the YouTrack link, the beads block), so the
+   owner's edits in Linear stay. The one exception is the item of a milestone not started yet:
+   `sync` marks its body `(short)`, and it is the **Result** line only, since its scope still
+   moves. When that milestone starts, `sync` names the same file again `(full)` and the full body
+   below replaces the short one.
+
+   No body names an internal id: no item ids (`T-01`), no `br` ids, no step numbers. The ids go
+   into the **beads block**, which the script builds and the tracker writes at the end of the
+   description: a collapsed section titled `beads_title`, holding the item's epics with their
+   steps (`<epic>; <epic>.2, .3`) or the sub-issue's step. When an epic is linked to an item
+   already published, the next run rewrites that block only; the old `>>> Links` block of an
+   earlier publish is replaced by it.
    - **Item** (the owner's format): a **Result** line, what a person gets; a table of
      properties (version, platform where the project has several, what it waits for, what is
      needed from the owner); **Done when**: outcome bullets, never a list of the steps, which
      are sub-issues; **How to check**: numbered steps a person can follow; **Not included**.
      Sources: the item line, its feature in `analysis.md`, the epic's description in `br`, the
-     milestone's criteria. Tracker ids (`br`, the item id) go only into a collapsed block at the
-     end (`>>> Links`, closed by `>>>`). A YouTrack item gets its own wording: never the YouTrack
-     text, which stays in YouTrack.
+     milestone's criteria. A YouTrack item gets its own wording: never the YouTrack text, which
+     stays in YouTrack.
    - **Milestone**: what the user gets in this version, done when (the release criteria in plain
      words), what is not included (its Deferred lines).
-3. **Run**: `apogee:tracker`, job `run`, with the paths of `sync/ops.json` and
+   - **Sub-issue** (a step of the item's epic; `br` keeps it in English, Linear shows it to the
+     owner): the first line `# <title>`, what the step makes true, in the owner's language, with
+     no codes (no step numbers, item or `br` ids, file names unless the step is about one file);
+     then one to three lines: what changes and how to see it is done. Source: the step's title
+     and description in `br`, the plan. A step published before this format is named `(rewrite)`
+     once (a rename made in Linear before that is not seen, and is replaced); after that its title
+     and description are the owner's, and no run resets them from `br`.
+3. **Check**: `roadmap.py sync --check`. It refuses a body file not written, one in another
+   writing system than the roadmap, and one naming an id; fix the file and check again. Nothing
+   runs before it passes.
+4. **Run**: `apogee:tracker`, job `run`, with the paths of `sync/ops.json` and
    `sync/results.json`.
-4. `roadmap.py record`. Failed operations are reported; the next `publish` retries them.
-5. Report: created, updated, failed, and the notes (an item that left the scope is not moved in
+5. `roadmap.py record`. Failed operations are reported; the next `publish` retries them.
+6. Report: created, updated, failed, and the notes (an item that left the scope is not moved in
    Linear by the script: the owner moves or cancels it there, or `pull` brings it back).
 
 Sub-issues are the steps of the item's epics in `br`, with their status and the item's milestone
@@ -90,7 +114,8 @@ publishes items without sub-issues. Blockers come from the `needs` lines of `ana
 
 **Who runs it.** The owner reads Linear and does not keep it by hand, so `publish` also runs
 without being asked once `links.json` exists (the first publish, with its pairing, is the
-owner's): at the end of `/apogee:finish`, and after `add` and `check` change the roadmap. It
+owner's): at the end of `/apogee:start` (the item's issue goes to In Progress) and of
+`/apogee:finish`, and after `add` and `check` change the roadmap. It
 writes the bodies `sync` asks for as step 2 says, and runs unattended too, since Linear is the
 owner's own view and every run can be redone. A failure is reported and never stops the finish.
 

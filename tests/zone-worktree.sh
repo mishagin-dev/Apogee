@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Sandbox test for skills/start/scripts/zone-worktree.sh: a superproject with submodules a, b,
 # x/c1 and x/c2, a zone opened on a and x, b read-only; the guard against a bare
-# `git submodule update`; a concurrent pin on develop; close; the main checkout left clean.
+# `git submodule update`; a concurrent pin on develop; close; the main checkout left clean. Then a
+# repository without submodules, and one whose .gitmodules is empty: branch-only zones.
 # Needs git-flow (AVH). Runs under /bin/bash (3.2 on macOS).
 set -euo pipefail
 
@@ -118,5 +119,29 @@ refused "a trailing + is refused" "$ROOT" open feature/seven a +
 refused "a leading + is refused" "$ROOT" open + feature/eight a
 check "  before any zone opens" \
   '[ ! -e "$ROOT/worktrees/five" ] && [ ! -e "$ROOT/worktrees/seven" ] && ! git -C "$ROOT" rev-parse --verify -q refs/heads/feature/five >/dev/null'
+
+# A repository without submodules: zones are plain linked worktrees, one per branch.
+git init -q -b main plain
+git -C plain commit -q --allow-empty -m init
+PLAIN="$SANDBOX/plain"
+refused "a plain repository without git-flow is refused" "$PLAIN" open feature/p1
+flow_init plain
+refused "a plain repository takes no paths" "$PLAIN" open feature/p1 a
+out=$(cd "$PLAIN" && /bin/bash "$ZONE" open feature/p1 + feature/p2)
+check "plain: one call opens two branches side by side" \
+  '[ "$out" = "$PLAIN/worktrees/p1
+$PLAIN/worktrees/p2" ] && [ "$(git -C "$PLAIN/worktrees/p2" branch --show-current)" = feature/p2 ]'
+git -C "$PLAIN/worktrees/p1" commit -q --allow-empty -m "work in p1"
+rc=0; out=$(cd "$PLAIN/worktrees/p1" && /bin/bash "$ZONE" close 2>&1) || rc=$?
+check "plain: close removes the worktree and prints the finish" \
+  '[ "$rc" -eq 0 ] && [ ! -e "$PLAIN/worktrees/p1" ] && [ "$out" = "next, from $PLAIN: git flow feature finish p1" ]'
+(cd "$PLAIN" && git flow feature finish p1 >/dev/null 2>&1)
+check "plain: the finish merges into develop" 'git -C "$PLAIN" log --format=%s develop | grep -qx "work in p1"'
+check "plain: a zone without submodules is still a zone" \
+  'git -C "$PLAIN/worktrees/p2" config --worktree --get apogee.zone >/dev/null'
+refused "plain: --read is refused" "$PLAIN" open feature/p3 --read x
+: > "$PLAIN/.gitmodules"
+out=$(cd "$PLAIN" && /bin/bash "$ZONE" open feature/p4 2>&1) || true
+check "an empty .gitmodules counts as no submodules" '[ "$out" = "$PLAIN/worktrees/p4" ]'
 
 [ "$fails" -eq 0 ]

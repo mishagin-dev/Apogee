@@ -19,9 +19,9 @@ A model translating UI strings fails in known ways. Every rule below answers one
 
 ## 1. Inputs and order of work
 
-1. Read `docs/texts/guide.md`: the source language of this front end, the target locale and its
+1. Read `docs/apogee/texts/guide.md`: the source language of this front end, the target locale and its
    register, the catalog path and format, the length limits, the checks to run.
-2. Read `docs/texts/glossary.md`: the approved form of each term in the target locale, forbidden
+2. Read `docs/apogee/texts/glossary.md`: the approved form of each term in the target locale, forbidden
    variants, do-not-translate names, internal names that must never reach a user. A row anchors a
    term in every source language, so look up the term by the front end's own source wording.
 3. Take the strings from the front end's own source catalog, in the source language the guide
@@ -145,8 +145,8 @@ Files (the only files you may change):
 - <target catalog path, one per locale>
 
 Read before writing, in this order:
-1. docs/texts/guide.md
-2. docs/texts/glossary.md
+1. docs/apogee/texts/guide.md
+2. docs/apogee/texts/glossary.md
 3. ${CLAUDE_PLUGIN_ROOT}/skills/texts/references/translation.md
 4. ${CLAUDE_PLUGIN_ROOT}/skills/texts/references/formats.md
 5. <source catalog path>: the source strings

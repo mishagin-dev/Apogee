@@ -34,11 +34,21 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
   project's `docs/apogee/roadmap/` (local-only), its `roadmap.py` is called by absolute path like
   `apogee:qa`'s scripts, and it only states a verdict: nothing in it blocks a release. Linear is the
   human view, written through the `apogee:tracker` agent; YouTrack is read on request only.
+- **`apogee:ci` reads CI, it never gates** (ADR 0013): one read-only `forge.py` (absolute path)
+  reads runs on GitHub (`gh`), GitLab (`glab`), Gitea/Forgejo (REST, `FORGEJO_TOKEN`/`GITEA_TOKEN`),
+  always JSON and exit 0, `unknown` when it cannot read. CI files are assembled from the project's
+  own commands, triggers follow git-flow (no feature/bugfix pushes), CD is not generated.
+- **Three versioning schemes** (ADR 0014): `plain`, `prerelease` (alpha/beta/rc tagged on the
+  release branch, only the final merges into `main`), `build` (store build number +1 per
+  release); the host project's scheme is a `Versioning:` line in its Project Rules.
 - **Machinery vs content vs preferences** — respect the boundary (ADR 0002): hooks/skills go in
   `plugins/apogee/`; project templates in `scaffold/`; personal prefs stay in `~/.claude/settings.json`.
 
 ## 4. Project Rules
 
+- Versioning: plain
+- **A host project's git holds only the product**: RULES.md "Files". A skill that would write a
+  tool file (the text guide and glossary included) into a project's tracked tree is a defect.
 - **Beads stays inert; git-flow is enabled.** This repo has no `.beads/`, so the `br` machinery is a
   no-op here. git-flow IS configured. A release (`git flow release`, tags `<version>`) spans
   `main` + `develop` + the tag — all three must be pushed together

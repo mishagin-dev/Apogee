@@ -33,7 +33,8 @@ for as long as the task lasts.
 - **One git job at a time on the main checkout.** Opens, finishes, merges and pushes all write
   to the same `.git`; parallel ones race for its locks, and two finishes into `develop` race
   for the merge. Start the next when the previous one's notification is in; while one runs,
-  commit and switch nothing in the main checkout. Edits inside worktrees go on meanwhile.
+  commit and switch nothing in the main checkout. Agents, and edits inside worktrees, do not
+  wait for it.
 - **Judgement stays in the foreground and stays short**: a diff read, a verdict on a finding,
   an `AskUserQuestion`.
 
@@ -47,23 +48,44 @@ replace it.
 **The task `plan`.** The word `plan` instead of a task means the plan approved last in this
 session (`/apogee:plan-feature`), else the newest file in `.claude/plans/`; its title is the task
 and its steps are the first draft of the units. Say which plan you took, in one line; no approved
-plan and no file there: say so and stop. For a `plan` task on `develop` or the production branch,
-open the unit first with `/apogee:start <slug>` (slug from the plan's title; start infers the
-type, and a research plan has no branch to open); on a work branch, continue on it.
+plan and no file there: say so and stop. A plan whose steps all land on one branch, on `develop`
+or the production branch: open it first with `/apogee:start <slug>` (slug from the plan's title;
+start infers the type, and a research plan has no branch to open); on a work branch, continue on
+it. Several branches: the next paragraph.
+
+**A plan of several branches** (its Parallel waves, or a milestone plan's table: one epic per
+branch, br's order once recorded) runs wave by wave, never branch by branch. Say the waves
+before dispatching.
+
+- **Open all of wave 1 at once**: one background call,
+  `zone-worktree.sh open <type>/<a> [<path>...] + <type>/<b> [<path>...]` (`/apogee:start` "zone
+  worktree"; without submodules a zone takes no paths). Then publish each branch and link its
+  epic and item as `/apogee:start` does after it opens a branch.
+- **Dispatch all of wave 1 in one message**: the units of every branch, each worker briefed with
+  its worktree's absolute path, and every `no branch` step (a fact-check to `apogee:researcher`,
+  a code question to `apogee:scout`). One after another only for units that change the same
+  files or build in the same worktree; one crate or one module is a reason inside a worktree,
+  never across two.
+- **Finish each branch when its units are committed**: `/apogee:finish` inside its worktree
+  (step 5), one finish at a time; the other branches go on meanwhile. A file two branches of a
+  wave both change is a dependency the plan missed: the branch merged second resolves it.
+- **What can start now?** After every verified unit and every finish, before anything else,
+  check the plan's dependencies and start what they no longer hold back, the next wave's
+  branches included, in the same turn. Nothing waits for a whole wave to end.
+
+Step 6's report comes once, after the last branch, with a line per branch.
 
 ## 1. Plan
 
 Split the task into units. For each unit, write down its goal and its **file set**. Units whose
-file sets overlap run one after another; disjoint ones may run in parallel. Say the split and
+file sets overlap run one after another; disjoint ones run in parallel. Say the split and
 the order before dispatching. A unit smaller than its own brief (a one-line change, a rename in
 one file) you do yourself.
 
 The units of one task share one branch and one tree. Only units that are separate tasks get a
-branch each (RULES.md "Decompose"), and each branch costs its own review and merge. In a
-superproject those branches are zone worktrees: open them all in one background call
-(`zone-worktree.sh open <type>/<a> <path>... + <type>/<b> <path>...`, `/apogee:start` "zone
-worktree"), and close each with `/apogee:finish` run inside it, one at a time, as each is
-verified.
+branch each (RULES.md "Decompose"), and each branch costs its own review and merge. Branches
+that run at the same time are zone worktrees, opened and closed as "A plan of several branches"
+says.
 
 ## 2. Scout
 
@@ -115,12 +137,17 @@ buys nothing.
 Commit each verified unit through `apogee:git-commit`, staging only its files. Commits, branch
 moves and pushes stay with you; workers never touch git state.
 
+When the last unit is committed, run `/apogee:finish` yourself: the review, the docs and the merge
+into `develop` are part of the work, not a step handed back (`main` and tags stay the operator's
+anyway). Stop before it only when the user asked to look before the merge, or the finish needs
+an answer only they can give (a dirty tree you cannot explain, open steps of unclear state).
+
 ## 6. Report
 
 At the end, a short tally for the user: each unit, which agent did it, whether it passed on the
-first try, what you redid by hand. This is the data the user compares lead and solo modes by;
-keep it factual. Close with the next step: `/apogee:finish` runs the review, the docs and the
-merge.
+first try, what you redid by hand, and what the finish did (review findings, merged or not); then
+which units and branches ran in parallel, which ran one after another, and what each of those
+waited for. This is the data the user compares lead and solo modes by; keep it factual.
 
 ## Team mode (`--team`)
 

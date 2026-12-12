@@ -1,4 +1,4 @@
-# Template: docs/texts/guide.md
+# Template: docs/apogee/texts/guide.md
 
 `setup` writes the project's guide from this template. Fill each section from what the project
 already has; leave a section out rather than inventing it, and mark open questions with
