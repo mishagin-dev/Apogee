@@ -114,7 +114,9 @@ in flight, offer the zone with the submodules the task names; a single session n
 
 A repository without submodules has the same problem when one session runs several branches at
 once (a lead's wave): one checkout holds one branch. There a zone is the branch in a linked
-worktree and takes no paths.
+worktree and takes no paths. It is a full copy under `worktrees/`: run tests and builds inside
+the worktree, since a recursive tool run from the main checkout (pytest, jest, grep) walks the
+copies too.
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/zone-worktree.sh" open <type>/<slug> <path>... [--read <path>...]

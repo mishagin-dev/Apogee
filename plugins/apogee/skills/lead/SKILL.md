@@ -83,11 +83,9 @@ the order before dispatching. A unit smaller than its own brief (a one-line chan
 one file) you do yourself.
 
 The units of one task share one branch and one tree. Only units that are separate tasks get a
-branch each (RULES.md "Decompose"), and each branch costs its own review and merge. In a
-superproject those branches are zone worktrees: open them all in one background call
-(`zone-worktree.sh open <type>/<a> <path>... + <type>/<b> <path>...`, `/apogee:start` "zone
-worktree"), and close each with `/apogee:finish` run inside it, one at a time, as each is
-verified.
+branch each (RULES.md "Decompose"), and each branch costs its own review and merge. Branches
+that run at the same time are zone worktrees, opened and closed as "A plan of several branches"
+says.
 
 ## 2. Scout
 

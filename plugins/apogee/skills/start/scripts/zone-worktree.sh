@@ -7,6 +7,7 @@
 # Usage:
 #   zone-worktree.sh open <type>/<slug> <path>... [--read <path>...] [+ <type>/<slug> ...]
 #                                                                       # from the main checkout
+#   zone-worktree.sh open <type>/<slug> [+ <type>/<slug> ...]           # no submodules
 #   zone-worktree.sh close                                              # inside the zone worktree
 #
 # Several zones, separated by a lone `+`, open one after another in one call: they all write to
@@ -45,7 +46,8 @@ develop_of() { git -C "$1" config --get gitflow.branch.develop 2>/dev/null || ec
 # All first-level submodules as "name<TAB>path" lines; none in a plain repository.
 submodules=""
 if [ -f "$root/.gitmodules" ]; then
-  submodules=$(git config --file "$root/.gitmodules" --get-regexp '^submodule\..*\.path$' |
+  # An empty .gitmodules (its last submodule removed) matches nothing, which is not an error.
+  submodules=$( { git config --file "$root/.gitmodules" --get-regexp '^submodule\..*\.path$' || true; } |
     sed -E 's/^submodule\.(.*)\.path (.*)$/\1	\2/')
 fi
 
@@ -75,8 +77,8 @@ open_zone() {
     [ "${#write[@]}" -gt 0 ] || die "name at least one path to work in"
   else
     [ "${#write[@]}" -eq 0 ] && [ "${#read[@]}" -eq 0 ] || die "$root has no submodules: open takes the branch only"
+    git -C "$root" config --get gitflow.branch.develop >/dev/null || die "$root has no git-flow; initialise it first"
   fi
-  git config --get gitflow.branch.develop >/dev/null || die "$root has no git-flow; initialise it first"
   local wpaths="" rpaths=""
   [ "${#write[@]}" -eq 0 ] || wpaths=$(expand "${write[@]}" | sort -u)
   if [ "${#read[@]}" -gt 0 ]; then
@@ -226,5 +228,5 @@ open_zones() {
 case "${1:-}" in
   open) shift; open_zones "$@" ;;
   close) close_zone ;;
-  *) die "usage: zone-worktree.sh open <type>/<slug> <path>... [--read <path>...] [+ ...] | close" ;;
+  *) die "usage: zone-worktree.sh open <type>/<slug> [<path>... [--read <path>...]] [+ ...] | close" ;;
 esac

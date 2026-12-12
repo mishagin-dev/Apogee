@@ -77,11 +77,13 @@ tree, a failing gate, open steps), STOP and surface it.
 6. **Still current.** If code (not docs) was committed after the commit `review-work` ended on —
    typically by step 3 or 5 — re-run its step 4 (tests of the change) on the new head. Red → STOP
    on the branch. The full suite is not run here; it belongs to the release preparation and CI.
-7. **Finish.** A zone worktree (`git config --worktree --get apogee.zone` prints its
-   submodules) closes itself: inside it, run
+7. **Finish.** A zone worktree (`git config --worktree --get apogee.zone` succeeds: it prints
+   the zone's submodules, or an empty line for a zone in a repository without submodules) closes
+   itself: inside it, run
    `bash "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/zone-worktree.sh" close`. It merges each
    zone submodule's branch into that submodule's develop with git flow from the main checkout,
-   pins the superproject branch to them, and removes the worktrees; then run the
+   pins the superproject branch to them, and removes the worktrees (without submodules it only
+   removes the worktree); then run the
    `git flow <type> finish <slug>` it prints, from the main checkout, and go on to step 8. It
    stops on uncommitted changes, on a main checkout off `develop`, or on a merge conflict:
    report where, and resolve there before re-running. Any other linked worktree
