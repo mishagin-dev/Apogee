@@ -454,17 +454,31 @@ def cmd_status(ref: str) -> Dict[str, Any]:
     return {**base_fields(info), "ref": ref, "sha": sha, "state": combined(runs), "runs": runs}
 
 
+# A read that fails for a reason a retry cannot change ends a wait at once; any other (a timeout,
+# a TLS or connection error, a 5xx) is retried a few polls before the wait gives up.
+LASTING_FAILURE = re.compile(r"not installed|not authenticated|token|not recognised|no origin|"
+                             r"not understood|not a URL|does not name|internal error")
+WAIT_RETRIES = 3
+
+
 def cmd_wait(ref: str, timeout: int, interval: int, grace: int,
              status: Callable[[str], Dict[str, Any]] = cmd_status,
              sleep: Callable[[float], None] = time.sleep,
              clock: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
-    start = clock()
+    start, failures = clock(), 0
     while True:
         result = status(ref)
         elapsed = clock() - start
         state = result.get("state")
         settled = elapsed >= grace
-        if not result.get("ok") or state == "failure" or (settled and (state in FINAL_STATES or state == "none")):
+        if not result.get("ok"):
+            failures += 1
+            if failures >= WAIT_RETRIES or LASTING_FAILURE.search(result.get("reason") or "") or elapsed >= timeout:
+                return result
+            sleep(interval)
+            continue
+        failures = 0
+        if state == "failure" or (settled and (state in FINAL_STATES or state == "none")):
             return result
         if elapsed >= timeout:
             result["reason"] = f"still {state} after {timeout}s"
@@ -655,6 +669,12 @@ def selftest() -> int:
     eq((got["state"], bool(got["reason"])), ("pending", True), "wait timeout")
     got = cmd_wait("develop", 40, 1, 10, lambda r: failed("gh not installed"), lambda s: None, iter([0, 0]).__next__)
     eq((got["ok"], got["state"]), (False, "unknown"), "fail open")
+    answers = iter([failed("gh: TLS handshake timeout"), {"ok": True, "state": "success"}])
+    got = cmd_wait("develop", 1500, 1, 0, lambda r: next(answers), lambda s: None, iter([0, 1, 2]).__next__)
+    eq(got["state"], "success", "a passing network error is retried")
+    got = cmd_wait("develop", 1500, 1, 0, lambda r: failed("gitea: host unreachable"), lambda s: None,
+                   iter(range(10)).__next__)
+    eq(got["ok"], False, "a lasting network error ends the wait after its retries")
 
     # The contract: one JSON line and exit 0, even when something unexpected breaks.
     import contextlib
