@@ -176,6 +176,7 @@ HOOK_SELFTESTS=(
     "python3 ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/replay.py"
     "python3 ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/tree.py"
     "python3 ${REPO_ROOT}/plugins/apogee/skills/roadmap/scripts/roadmap.py"
+    "python3 ${REPO_ROOT}/plugins/apogee/skills/ci/scripts/forge.py"
     "bash ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/cli-sandbox.sh"
     "bash ${REPO_ROOT}/plugins/apogee/skills/qa/scripts/pw.sh"
 )
