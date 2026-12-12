@@ -254,6 +254,7 @@ Catalog: [docs/HOOKS.md](docs/HOOKS.md).
 | `diagrams/`, `research/`, `prompts/`, `reports/` | Schemas, dated research notes, reusable prompts, generated reports |
 | `qa/` | `/apogee:qa`: how the app starts and signs in (`config.md`), test cases, and one directory per run with findings and the report |
 | `roadmap/` | `/apogee:roadmap`: `analysis.md` and `roadmap.md`, the milestones with their deadlines and release criteria; `trackers.json` and `links.json` when it publishes to Linear or reads YouTrack; local to the machine |
+| `handoffs/` | `/apogee:handoff`: a task handed to the next session, which receives it at start |
 
 `/apogee:update-docs` keeps it current and pruned. Human-facing docs under `docs/` are a separate
 job: `/apogee:public-docs`, where each doc declares the source paths it covers and `/apogee:finish`
