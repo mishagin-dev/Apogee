@@ -1,7 +1,7 @@
 ---
 name: init
-description: "Bootstrap a project's Apogee context: research the codebase, fill docs/apogee/ai-context and the root CLAUDE.md, seed a CLAUDE.md per first-level submodule; in a project with string catalogs, set up its text guide and glossary through apogee:texts; with Pencil designs, map them to code through apogee:ui. Run once per project, in Plan Mode."
-argument-hint: "[--migrate] [notes]"
+description: "Bootstrap a project's Apogee context: research the codebase, fill docs/apogee/ai-context and the root CLAUDE.md, seed a CLAUDE.md per first-level submodule; in a project with string catalogs, set up its text guide and glossary through apogee:texts; with Pencil designs, map them to code through apogee:ui; then plan the roadmap (from a brief on an empty project, from the code otherwise) through apogee:roadmap. Run once per project, in Plan Mode."
+argument-hint: "[--migrate] [brief path] [notes]"
 effort: high
 disable-model-invocation: true
 ---
@@ -12,10 +12,13 @@ Bootstrap a project's Apogee context: research the codebase, plan, then fill the
 (`docs/apogee/ai-context/*` + root `CLAUDE.md`) and seed a flat `CLAUDE.md` in each first-level
 submodule. Designed to run inside Plan Mode (toggle with Shift+Tab).
 
-**Usage:** `/apogee:init [--migrate] [notes]`
+**Usage:** `/apogee:init [--migrate] [brief path] [notes]`
 
-Run this once on a new project (or after adding submodules). Optional `[notes]` steer focus
-(e.g. "this is a mobile app", "skip the legacy/ dir"). `--migrate` converts an existing project's
+Run this once on a new project (or after adding submodules), after the Apogee installer has set it
+up (git, the scaffold, `br`, git-flow). Optional `[notes]` steer focus (e.g. "this is a mobile
+app", "skip the legacy/ dir"). A path among the arguments that names a file is a **brief**: the
+research, decisions and plan the owner worked out elsewhere (often a Claude Desktop session)
+before the code exists. `--migrate` converts an existing project's
 `CLAUDE.md` to the project-only layout and its `GEMINI.md` to the current template (section
 "Migrate" below) and stops.
 
@@ -72,6 +75,13 @@ cover both files.
 
 ## Phase 1 — Research (parallel)
 
+**A brief**, when given, is read first and in full: it is the owner's account of what the project
+is for, for whom, the stack chosen and what was decided against. On a project with no code yet
+(nothing tracked beyond the scaffold), the brief is the research: skip the code sub-agents below
+and check only what the brief leaves to verify (a library or platform it names, through Context7).
+With code, the brief adds intent the code cannot show; where they disagree, the code is what is,
+and the difference goes into the plan.
+
 Build an accurate picture of the project before writing anything. Dispatch sub-agents in parallel to
 map: what the project is and does, the tech stack, the directory structure and entry points, and the
 current status (read `git log` / open work). For unfamiliar libraries, frameworks, or platform
@@ -108,6 +118,11 @@ Present, for approval:
   guide exists but the glossary does not or lags behind the catalogs, none when both are current.
 - **Design** — when Phase 1 found `.pen` files and no `docs/apogee/design/design-system.md`: the
   files found, and that Phase 3 runs `apogee:ui setup` (it needs the Pencil app open on them).
+- **Brief** — when given: where it is kept (`docs/apogee/research/<date>-<slug>.md`) and what of
+  it goes into `spec.md` and `CLAUDE.md`.
+- **Roadmap** — when `docs/apogee/roadmap/` has none: `apogee:roadmap new` with the brief on a
+  project without code, `adopt` on one with code (the brief, if any, as added intent). A project
+  with a roadmap: nothing.
 
 For a large or unfamiliar codebase, optionally run `/apogee:second-opinion` on this plan to catch blind
 spots. Then exit Plan Mode with the synthesized plan.
@@ -155,6 +170,17 @@ cannot settle (register, disputed terms, internal names) and opens its own unit 
 **Design.** When the approved plan names it, load `apogee:ui` with `setup` after the texts step.
 It reads the designs through the Pencil MCP server, asks the owner about mismatches and the state
 policy, and writes the local map; Pencil not running: skip it and say so in the summary.
+
+**Brief.** When given, it is kept before the docs are written, so nothing it says is lost to a
+summary: copy it unchanged into `docs/apogee/research/<YYYY-MM-DD>-<slug>.md` under a frontmatter
+of `status: done`, `started` and `finished` (today), `question: "Brief: <what the project is>"`,
+and add its line to the index. `spec.md` and the root `CLAUDE.md` take its facts and decisions
+(the product, users, stack, constraints) and name the note as their source; from then on they and
+the roadmap are kept current, the note is not.
+
+**Roadmap.** When the approved plan names it, load `apogee:roadmap` with the Skill tool after the
+steps above: `new <path of the kept brief>` or `adopt`. Its questions (the MVP line, the target
+versions, and the Linear project on a first `publish`) are the owner's, asked there.
 
 **Finish.** Load the freshly written core docs (as `/apogee:prime` would) so the session continues
 primed, then summarize what was created vs skipped (and any submodules left untouched).

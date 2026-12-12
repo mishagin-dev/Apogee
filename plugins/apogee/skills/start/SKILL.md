@@ -1,7 +1,7 @@
 ---
 name: start
 description: "Open a unit of work the right way, and the only way work is opened in an Apogee project: feature or bugfix branch off an up-to-date develop, hotfix branch off main with its version, or a research note with no branch at all. Carries uncommitted changes along, links the br epic in beads projects, publishes the branch. Closed by /apogee:finish."
-argument-hint: "[feature|bugfix|hotfix|research] <slug or description> [in <path>...] [read <path>...] [epic: <br id>] [version: <x.y.z>]"
+argument-hint: "[feature|bugfix|hotfix|research] <slug or description> [in <path>...] [read <path>...] [epic: <br id>] [item: <roadmap item | none>] [version: <x.y.z>]"
 ---
 
 # Start
@@ -27,6 +27,8 @@ this skill's internals; don't run them directly.
   don't ask for approval.
 - **Epic.** `epic: <id>` names the br epic to link. Without it, in a beads project, look for an
   open epic whose slug or title matches (`br list --json`, `issue_type == "epic"`).
+- **Item.** `item: <token>` names the roadmap item the work delivers: `F-03`, `ios:T-01`, or
+  `none` for technical work. Without it, see "The roadmap item" below.
 - **Zone** (feature/bugfix in a superproject). `in <path>...` names the submodules the work
   changes, `read <path>...` the ones it only builds against; a path may be a directory holding
   several (`in platform`). Present → open in a zone worktree (below).
@@ -66,6 +68,26 @@ Skip for `research`.
 
    A diverged base (the fetch or merge refuses) is left alone and reported; never rebase or
    reset here.
+
+## The roadmap item (branch types)
+
+Every branch of a project with a roadmap records which item it delivers, so `/apogee:finish`
+ticks it and `/apogee:run-plan` knows what belongs to the current milestone. `roadmap.py` is
+`python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py"`, run from the repository the
+branch lives in; it finds the roadmap of the main checkout itself.
+
+Decide the item before opening the branch, first match wins:
+
+1. `item:` given → that.
+2. The epic (given or matched) carries one: `roadmap.py item --epic <epicId>` prints it.
+3. `bugfix` or `hotfix` → `none`.
+4. `feature` → `roadmap.py scope --json`. It refuses with "there is no roadmap": skip this
+   section and the link below. Otherwise ask one `AskUserQuestion`, four options: the two open
+   items of the current milestone closest to the slug (must-haves first), "Add to the roadmap"
+   (run `/apogee:roadmap add <description>`, then use the id it placed), "Technical, no item"
+   (`none`). The question text lists the other open items as `<item> <text>`, so the owner can
+   type one under "Other". Unattended: the open item the slug plainly names, else `none`, and
+   say so in the report.
 
 ---
 
@@ -141,15 +163,23 @@ Skip when there is no `.beads/` at the repo root.
 
 `br` never runs git and `.beads/` is local-only; nothing to commit here.
 
+## Link the roadmap item
+
+When an item was decided above: `roadmap.py link <item> --branch <branch>`, plus
+`--epic <epicId>` in a beads project. It labels the epic and records the item in the branch's git
+config. A refusal (an item of a shipped milestone, in `Later` or `Never`, unknown) is shown to
+the owner; the branch stays open, and the item is decided again rather than written by hand.
+
 ---
 
 ## Report
 
-Branch types only; a research item is reported by `apogee:research`. Four lines, no more:
+Branch types only; a research item is reported by `apogee:research`. Five lines, no more:
 
 - What was opened: `<type>/<slug>` off `<base>` at `<short sha>` (published or not).
 - Uncommitted changes carried along, if any.
 - Epic / issue linked, created, or none (not a beads project).
+- Roadmap item linked (`<item>` or `none`), or no roadmap.
 - Other open work, if any.
 
 Then continue with the work. Commits go through `apogee:git-commit`; the unit is closed with

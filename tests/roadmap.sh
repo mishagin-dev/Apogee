@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# Tests of skills/roadmap/scripts/roadmap.py over tests/fixtures/roadmap: the clean pair lints
+# clean, each other fixture breaks the rule its directory is named after (the part before a dot),
+# and start/status/freeze work on a copy of the clean pair. Runs under /bin/bash (3.2 on macOS).
+set -euo pipefail
+
+repo_root=$(cd "$(dirname "$0")/.." && pwd)
+script="$repo_root/plugins/apogee/skills/roadmap/scripts/roadmap.py"
+fixtures="$repo_root/tests/fixtures/roadmap"
+sb=$(mktemp -d)
+trap 'rm -rf "$sb"' EXIT
+
+fail=0
+out=""
+rc=0
+
+run() {  # run <command...>: sets out and rc without tripping set -e
+  rc=0
+  out=$("$@" 2>&1) || rc=$?
+}
+
+verdict() {  # verdict <label> <ok|bad>
+  if [ "$2" = ok ]; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1"
+    fail=1
+  fi
+}
+
+expect_rc() {  # expect_rc <label> <exit code> <command...>
+  local label=$1 want=$2
+  shift 2
+  run "$@"
+  if [ "$rc" -eq "$want" ]; then verdict "$label" ok; else verdict "$label (exit $rc, wanted $want): $out" bad; fi
+}
+
+expect_line() {  # expect_line <label> <file> <exact line>
+  if grep -qxF -- "$3" "$2"; then verdict "$1" ok; else verdict "$1 (no line '$3' in $(basename "$2"))" bad; fi
+}
+
+expect_rc "clean pair lints clean" 0 python3 "$script" lint "$fixtures/clean"
+[ -z "$out" ] && verdict "clean pair prints nothing" ok || verdict "clean pair prints nothing: $out" bad
+
+for dir in "$fixtures"/*/; do
+  name=$(basename "$dir")
+  case "$name" in clean|clean-*) continue ;; esac
+  rule=${name%%.*}
+  run python3 "$script" lint "$dir"
+  if [ "$rc" -eq 1 ] && grep -q ": $rule: " <<<"$out"; then verdict "$name reports $rule" ok; else verdict "$name reports $rule (exit $rc): $out" bad; fi
+done
+
+work="$sb/work"
+mkdir "$work"
+cp "$fixtures/clean/analysis.md" "$fixtures/clean/roadmap.md" "$work/"
+expect_rc "start M2 is refused while M1 is planned" 1 python3 "$script" start "$work" M2 --today 2026-12-14
+cmp -s "$fixtures/clean/roadmap.md" "$work/roadmap.md" && verdict "a refused start writes nothing" ok || verdict "a refused start writes nothing" bad
+
+expect_rc "start M1" 0 python3 "$script" start "$work" M1 --today 2026-12-14
+expect_line "start sets status" "$work/roadmap.md" "- status: active"
+expect_line "start sets started" "$work/roadmap.md" "- started: 2026-12-14"
+expect_line "start sets deadline" "$work/roadmap.md" "- deadline: 2026-12-28"
+expect_line "start sets the frontmatter deadline" "$work/roadmap.md" "deadline: 2026-12-28"
+expect_line "start keeps the frontmatter current" "$work/roadmap.md" "current: M1"
+grep -Eq '^- criteria-hash: [0-9a-f]{8}$' "$work/roadmap.md" && verdict "start sets criteria-hash" ok || verdict "start sets criteria-hash" bad
+changed=$(diff "$fixtures/clean/roadmap.md" "$work/roadmap.md" | grep -c '^[<>]' || true)
+[ "$changed" -eq 10 ] && verdict "start rewrites five lines only" ok || verdict "start rewrites five lines only ($changed diff lines)" bad
+expect_rc "a started roadmap lints clean" 0 python3 "$script" lint "$work"
+expect_rc "start M1 twice is refused" 1 python3 "$script" start "$work" M1 --today 2026-12-15
+shipped="$sb/shipped"
+mkdir "$shipped"
+cp "$work/analysis.md" "$shipped/"
+python3 -c 'import sys
+text = open(sys.argv[1]).read()
+m1, rest = text.split("## M2", 1)
+m1 = m1.replace("- status: active", "- status: shipped").replace("- released-as:", "- released-as: 1.0.0")
+open(sys.argv[2], "w").write(m1 + "## M2" + rest)' "$work/roadmap.md" "$shipped/roadmap.md"
+expect_rc "start the next milestone after one shipped" 0 python3 "$script" start "$shipped" M2 --today 2027-01-05
+expect_line "start moves the frontmatter to the next milestone" "$shipped/roadmap.md" "current: M2"
+expect_rc "the next milestone lints clean" 0 python3 "$script" lint "$shipped"
+
+run python3 "$script" status "$work" --json --today 2026-12-17
+summary=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(d["days_left"], d["frozen"])' <<<"$out")
+[ "$summary" = "11 True" ] && verdict "status --json days_left and frozen" ok || verdict "status --json days_left and frozen ($summary)" bad
+run python3 "$script" status "$work" --today 2026-12-17
+[ "$out" = "M1 1.0.0 MVP: active, 11 days left, 5 must-haves and 3 criteria open" ] && verdict "status human line" ok || verdict "status human line: $out" bad
+
+sed 's/returns 403/returns 404/' "$work/roadmap.md" > "$sb/edited.md"
+mv "$sb/edited.md" "$work/roadmap.md"
+run python3 "$script" lint "$work"
+if [ "$rc" -eq 1 ] && grep -q ': criteria-frozen: ' <<<"$out"; then verdict "an edited criterion trips the freeze" ok; else verdict "an edited criterion trips the freeze (exit $rc): $out" bad; fi
+awk '{ print } /^### Exceptions$/ && !done { print "- 2026-12-15 criterion reworded: the status code was wrong"; done = 1 }' "$work/roadmap.md" > "$sb/excused.md"
+mv "$sb/excused.md" "$work/roadmap.md"
+expect_rc "a dated Exceptions line alone does not clear the freeze" 1 python3 "$script" lint "$work"
+expect_rc "except without a line of that day is refused" 1 python3 "$script" except "$work" M1 --today 2026-12-16
+expect_rc "except records the reworded criteria" 0 python3 "$script" except "$work" M1 --today 2026-12-15
+expect_rc "a recorded exception clears the freeze" 0 python3 "$script" lint "$work"
+
+russian="$sb/russian"
+mkdir "$russian"
+cp "$fixtures/clean-ru/analysis.md" "$fixtures/clean-ru/roadmap.md" "$russian/"
+expect_rc "a roadmap with Russian text lints clean" 0 python3 "$script" lint "$russian"
+expect_rc "start M1 with Russian text" 0 python3 "$script" start "$russian" M1 --today 2026-12-14
+expect_rc "a started Russian roadmap lints clean" 0 python3 "$script" lint "$russian"
+run python3 "$script" status "$russian" --today 2026-12-17
+[ "$out" = "M1 1.0.0 Основа: active, 11 days left, 5 must-haves and 3 criteria open" ] && verdict "status prints a Cyrillic name" ok || verdict "status prints a Cyrillic name: $out" bad
+run python3 "$script" status "$russian" --json --today 2026-12-17
+grep -qF '"name": "Основа"' <<<"$out" && verdict "status --json keeps Cyrillic readable" ok || verdict "status --json keeps Cyrillic readable: $out" bad
+
+blocked="$sb/blocked"
+mkdir "$blocked"
+cp "$fixtures/scope-size/analysis.md" "$fixtures/scope-size/roadmap.md" "$blocked/"
+expect_rc "start is refused on a roadmap that does not lint" 1 python3 "$script" start "$blocked" M1 --today 2026-12-14
+grep -q '^- status: planned$' "$blocked/roadmap.md" && verdict "a refused lint writes nothing" ok || verdict "a refused lint writes nothing" bad
+
+track="$sb/track"
+mkdir "$track"
+cp "$fixtures/clean/analysis.md" "$track/analysis.md"
+cp "$fixtures/clean/roadmap.md" "$track/roadmap-ios.md"
+expect_rc "lint --track reads roadmap-<track>.md" 0 python3 "$script" lint "$track" --track ios
+expect_rc "lint without the track has no roadmap.md" 2 python3 "$script" lint "$track"
+expect_rc "lint of a missing directory" 2 python3 "$script" lint "$sb/nowhere"
+
+# The join commands in a throwaway project: a git repository on a work branch, the started clean
+# roadmap in docs/apogee/roadmap, and a stub br that keeps its epics in .beads/state.json.
+proj="$sb/proj"
+mkdir -p "$proj/docs/apogee/roadmap" "$proj/.beads" "$sb/bin"
+git -C "$proj" init -q -b feature/sign-in
+cp "$work/analysis.md" "$work/roadmap.md" "$proj/docs/apogee/roadmap/"
+cat > "$sb/bin/br" <<'STUB'
+#!/usr/bin/env python3
+import json, sys
+path = ".beads/state.json"
+epics = json.load(open(path))
+args = sys.argv[1:]
+by_id = {e["id"]: e for e in epics}
+if args[0] == "ready":
+    print(json.dumps([e for e in epics if e["status"] != "closed"]))
+elif args[0] == "list":
+    print(json.dumps({"issues": epics, "has_more": False}))
+elif args[0] == "show":
+    print(json.dumps([by_id[args[1]]] if args[1] in by_id else []))
+elif args[:2] == ["label", "add"]:
+    by_id[args[2]]["labels"].append(args[4])
+elif args[:2] == ["label", "remove"]:
+    by_id[args[2]]["labels"].remove(args[4])
+json.dump(epics, open(path, "w"))
+STUB
+chmod +x "$sb/bin/br"
+echo '[{"id": "e1", "title": "Sign in", "status": "open", "labels": []},
+       {"id": "e2", "title": "Roles", "status": "open", "labels": ["roadmap:F-05"]},
+       {"id": "e3", "title": "Loose", "status": "open", "labels": []}]' > "$proj/.beads/state.json"
+
+in_proj() { (cd "$proj" && PATH="$sb/bin:$PATH" python3 "$script" "$@"); }
+
+run in_proj scope
+[ "$(head -n 1 <<<"$out")" = "M1 1.0.0 MVP: active" ] && verdict "scope names the milestone and its target" ok || verdict "scope: $out" bad
+grep -qxF -- "- [ ] F-01 Sign in for one seeded admin" <<<"$out" && verdict "scope lists the items" ok || verdict "scope lists the items: $out" bad
+expect_rc "link the current branch" 0 in_proj link F-01
+[ "$(git -C "$proj" config --get branch.feature/sign-in.apogeeRoadmap)" = F-01 ] && verdict "link writes the branch config" ok || verdict "link writes the branch config" bad
+run in_proj item
+[ "$out" = F-01 ] && verdict "item reads the branch config" ok || verdict "item reads the branch config: $out" bad
+expect_rc "link an epic" 0 in_proj link F-01 --epic e1
+grep -qF '"roadmap:F-01"' "$proj/.beads/state.json" && verdict "link labels the epic through br" ok || verdict "link labels the epic through br" bad
+expect_rc "link develop is refused" 1 in_proj link F-01 --branch develop
+expect_rc "link an item in Never is refused" 1 in_proj link F-10
+expect_rc "link an item in Later" 0 in_proj link F-09 --branch feature/dashboard
+run in_proj ready --json
+groups=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(*[",".join(e["id"] for e in d[k]) for k in ("run", "deferred", "unlinked")], d["halt"])' <<<"$out")
+[ "$groups" = "e1 e2 e3 []" ] && verdict "ready splits run, deferred and unlinked" ok || verdict "ready: $groups" bad
+run in_proj tick --epic e1
+[ "$out" = "not yet: epic e1 is open" ] && verdict "tick waits for the epic to close" ok || verdict "tick waits: $out" bad
+sed 's/"id": "e1", "title": "Sign in", "status": "open"/"id": "e1", "title": "Sign in", "status": "closed"/' "$proj/.beads/state.json" > "$sb/state.json"
+mv "$sb/state.json" "$proj/.beads/state.json"
+run in_proj tick --epic e1
+[ "$out" = "ticked F-01 in M1" ] && verdict "tick a closed epic" ok || verdict "tick a closed epic: $out" bad
+expect_line "tick writes the box" "$proj/docs/apogee/roadmap/roadmap.md" "- [x] F-01 Sign in for one seeded admin"
+expect_rc "a ticked roadmap lints clean" 0 python3 "$script" lint "$proj/docs/apogee/roadmap"
+run in_proj audit
+[ "$out" = "epic e3 is not linked: Loose" ] && verdict "audit names the unlinked epic" ok || verdict "audit: $out" bad
+rm -r "$proj/.beads"
+expect_rc "link an epic without beads" 2 in_proj link F-01 --epic e1
+
+# The tracker view, without beads: sync writes the operations, a results file stands in for the
+# tracker agent, record remembers them, and the next sync has nothing left to send.
+rm_dir="$proj/docs/apogee/roadmap"
+expect_rc "sync without trackers.json is refused" 1 in_proj sync
+echo '{"linear": {"team": "T", "projects": {"main": "P"}}}' > "$rm_dir/trackers.json"
+run in_proj sync
+grep -q '^write .*item-F-01.md: item F-01 ' <<<"$out" && verdict "sync names the bodies to write" ok || verdict "sync names the bodies: $out" bad
+python3 -c 'import json, sys
+ops = json.load(open(sys.argv[1]))["ops"]
+json.dump({op["key"]: {"id": "L-%d" % n} for n, op in enumerate(ops)}, open(sys.argv[2], "w"))' "$rm_dir/sync/ops.json" "$rm_dir/sync/results.json"
+expect_rc "record the results" 0 in_proj record
+run in_proj sync
+[ "$out" = "Linear is level with the roadmap" ] && verdict "sync after record has nothing to send" ok || verdict "sync after record: $out" bad
+expect_rc "yt on an item" 0 in_proj yt F-02 TG-7
+grep -qF '"youtrack": "TG-7"' "$rm_dir/links.json" && verdict "yt writes links.json" ok || verdict "yt writes links.json" bad
+python3 -c 'import json, sys
+links = json.load(open(sys.argv[1]))
+names = {k: m["name"] for k, m in links["milestones"].items()}
+issues = [{"id": e["linear"], "milestone": names[e["milestone"]]} for e in links["items"].values()]
+issues.append({"id": "MIS-99", "title": "Idea", "milestone": None})
+json.dump({"issues": issues}, open(sys.argv[2], "w"))' "$rm_dir/links.json" "$rm_dir/sync/snapshot.json"
+run in_proj pull
+[ "$out" = "new: MIS-99 Idea" ] && verdict "pull reports a new issue" ok || verdict "pull: $out" bad
+python3 -c 'import json, sys
+snapshot = json.load(open(sys.argv[1]))
+snapshot["milestones"] = [{"id": "ms-x", "name": "Someday"}]
+json.dump(snapshot, open(sys.argv[1], "w"))' "$rm_dir/sync/snapshot.json"
+run in_proj bind
+[ "$out" = "$(printf 'unpaired Linear milestone ms-x Someday\nunpaired Linear issue MIS-99 Idea')" ] \
+  && verdict "bind lists what it cannot pair" ok || verdict "bind: $out" bad
+[ -f "$rm_dir/sync/bind.json" ] && verdict "bind writes sync/bind.json" ok || verdict "bind writes sync/bind.json" bad
+run in_proj bind --apply
+[ "$out" = "nothing to pair" ] && verdict "bind --apply with no pairs" ok || verdict "bind --apply: $out" bad
+
+exit "$fail"

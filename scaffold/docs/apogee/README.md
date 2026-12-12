@@ -28,6 +28,7 @@ the Index below; a file without an index line is invisible to the next session.
 | `prompts/` | Reusable prompts and request templates (a finance-report prompt, a release-notes prompt). |
 | `reports/` | Generated reports and other ceremony-free deliverables (Apogee RULES.md, "Files"). |
 | `qa/` | Exploratory QA of the running app: `config.md` (how the app starts and signs in), `cases/`, `runs/<date-time>/` with findings and `report.md`; written by `/apogee:qa`. `.state/` there holds sign-in state: a secret. |
+| `roadmap/` | Milestones with a fixed deadline each: `analysis.md` and `roadmap.md` (scope, deferred items, release criteria written before the work, risks); written by `/apogee:roadmap`. |
 
 ## Index
 

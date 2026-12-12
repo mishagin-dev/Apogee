@@ -2,10 +2,12 @@
 """
 PostToolUse hook (matcher: ExitPlanMode): after an approved plan, the agent's next step is the
 user's choice of how to carry it out, asked through AskUserQuestion; in a beads project the plan
-is recorded in br first.
+is recorded in br first, and with a roadmap each epic is linked to its item through roadmap.py.
 
 The directive must name the question as the next call and list the only cases that skip it; a
-softer wording loses to any other instruction in context. Context, not enforcement (ADR 0005).
+softer wording loses to any other instruction in context. It is also the one definition of what
+each option gives and costs and of the recommendation rule (ADR 0010, amendment 2026-12-10): it
+reaches every approved plan, with or without plan-feature. Context, not enforcement (ADR 0005).
 
 Scope: GLOBAL hook, self-gates to Apogee projects (`docs/apogee/` or `.beads/` in cwd or above).
 Fail-open: any error -> no output.
@@ -17,9 +19,31 @@ import sys
 
 QUESTION = (
     "A plan was just approved. Your NEXT tool call is AskUserQuestion: one question, how to carry "
-    "the plan out, with four options: as usual; lead with subagents (/apogee:lead plan); lead as a "
-    "team (--team); lead through a workflow (--workflow). Recommend lead with subagents on a Fable "
-    "session, as usual on any other. Whether to ask is not your call: a one-step plan, a research "
+    "the plan out, four options, the recommended one first. Each description has three parts: the "
+    "tags that hold for this plan, what the option gives and what it costs (the facts below, "
+    "shortened, not replaced by a cost remark), and one clause on this plan: its units and "
+    "whether their file sets overlap. The label says who writes the code, not \"as usual\".\n"
+    "- Solo (as usual): you write every step yourself, one after another. Gives: the whole "
+    "conversation behind every edit, no briefs, nothing verified twice. Costs: the slowest; all "
+    "code on the session model; a long plan fills the context.\n"
+    "- Lead with subagents (/apogee:lead plan): Sonnet workers build the units, in parallel where "
+    "their files are disjoint; you verify each diff and commit. Gives: the fastest for two or "
+    "more disjoint units; code on a cheaper tier; your context kept for judgement. Costs: a "
+    "worker sees only its brief; verification on top; no gain for a single small unit.\n"
+    "- Lead as a team (--team): teammates message each other while they build. Gives: the only "
+    "mode where parts are agreed during the build (a contract between layers, competing "
+    "hypotheses on a bug). Costs: every teammate is a full session; experimental, needs "
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1; for cleanly split units it only costs more.\n"
+    "- Lead through a workflow (--workflow): a script fans the units out. Gives: wide uniform "
+    "work (about six or more units of one kind) done the same way each. Costs: the largest burst "
+    "of agents and tokens; nothing for a few distinct units.\n"
+    "Tags, each on the one option it is true of for this plan: fastest; cheapest (solo for a "
+    "plan of one unit or up to two files, else lead with subagents); fullest context (solo); "
+    "most expensive.\n"
+    "Recommend by the plan's shape, never by the session model or by token cost alone: one unit "
+    "or up to two files: solo; more than that: lead with subagents; parts that cannot be "
+    "specified up front: team; about six or more uniform units: workflow. The answer starts "
+    "that mode on any model. Whether to ask is not your call: a one-step plan, a research "
     "plan or a plan with nothing to split yet is asked too. Only three cases skip the question: "
     "the user already chose (/apogee:plan-feature --lead, or said how in this conversation); the "
     "session is unattended (take as usual, note it in the report); the plan was /apogee:init's. "
@@ -36,6 +60,25 @@ BR_RECORD = (
     "(`br update <id> --claim --actor \"${BR_ACTOR:-assistant}\"`); a lead mode runs "
     "/apogee:lead plan, whose /apogee:start links the epic. Keep br current as you work. "
 )
+
+ROADMAP_PY = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                          "skills", "roadmap", "scripts", "roadmap.py")
+
+ROADMAP_LINK = (
+    "The project has a roadmap: link each epic to the item the plan's `item:` line names (after "
+    "`/apogee:roadmap add` when it says `add`) right after creating it, "
+    f"`python3 \"{ROADMAP_PY}\" link <item> --epic <epicId>` (`<item>` is the scope id, "
+    "`<track>:<id>` for another track, or `none` for technical work and fixes), so run-plan "
+    "builds it in its milestone. "
+)
+
+
+def _has_roadmap(root: str) -> bool:
+    directory = os.path.join(root, "docs", "apogee", "roadmap")
+    try:
+        return any(n.startswith("roadmap") and n.endswith(".md") for n in os.listdir(directory))
+    except OSError:
+        return False
 
 
 def _find_up(start: str, name: str) -> "str | None":
@@ -74,10 +117,10 @@ def _plan_approved(tool_response: object) -> bool:
 
 def directive(cwd: str) -> str:
     """The context to inject for an approved plan in `cwd`, or "" outside an Apogee project."""
-    beads = _find_up(cwd, ".beads") is not None
-    if not beads and _find_up(cwd, os.path.join("docs", "apogee")) is None:
-        return ""
-    return QUESTION + (BR_RECORD if beads else "")
+    beads_root = _find_up(cwd, ".beads")
+    if beads_root is None:
+        return QUESTION if _find_up(cwd, os.path.join("docs", "apogee")) else ""
+    return QUESTION + BR_RECORD + (ROADMAP_LINK if _has_roadmap(beads_root) else "")
 
 
 def main() -> None:

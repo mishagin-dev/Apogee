@@ -4,6 +4,39 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.6.0] - 2026-12-12
+
+### Added
+- `apogee:roadmap`: a roadmap of milestones with a fixed calendar deadline each and a target
+  version, built from a task or a brief (`new`) or from a project as it is (`adopt`). Release
+  criteria are written before the work and frozen; `check` answers `SHIP` or `NOT YET` with
+  blockers only and, past the deadline, proposes the cut; `add` files a mid-milestone idea in a
+  later milestone. `roadmap.py` checks structure, caps, dates and the freeze, and `except`
+  records a changed criterion once its Exceptions line says why. A session-start line reminds
+  when a milestone is ready or past its deadline. Nothing in it blocks a release (ADR 0012).
+- The work loop keeps the roadmap: an approved plan names its item, `start` links the branch
+  and the `br` epic to it, `finish` ticks it once its epics close, `run-plan` builds only the
+  current milestone, `check` audits where `br` and the roadmap disagree, `prime` shows its
+  status, `update-docs` keeps one plan instead of two, and `release` shows the target version
+  beside the derived one.
+- The roadmap in Linear: `publish` writes a milestone per version and an issue per item, the
+  epic's steps as sub-issues and the analysis's dependencies as blockers; bodies are written once
+  and later runs change only the structure. The first publish pairs a Linear project filled by
+  hand (`bind`) instead of copying it, and later ones run on their own at `finish`, `add` and
+  `check`. `pull` brings the owner's changes in Linear back as questions.
+- YouTrack, on request: `intake` takes the team's issues into the roadmap, and when such an item
+  is finished a comment and state change are drafted and sent only on the owner's yes.
+- `apogee:tracker`, the ninth agent (Haiku): runs prepared Linear and YouTrack operations and
+  reads them back compactly, so their large replies stay out of the main session.
+- `/apogee:init <brief>`: on a project without code, the brief written elsewhere replaces the
+  code research, is kept as a research note, fills the spec and ends with a roadmap planned from
+  it; on a project with code, `init` ends by offering `/apogee:roadmap adopt`.
+
+### Changed
+- The question asked after an approved plan says what each of the four ways to carry it out
+  gives and costs, and recommends one by the plan's shape rather than the session model.
+- A bare `/apogee:roadmap` asks which mode to run instead of guessing.
+
 ## [5.5.0] - 2026-12-09
 
 ### Added
