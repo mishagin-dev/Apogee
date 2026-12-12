@@ -46,6 +46,7 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
 
 ## 4. Project Rules
 
+- Versioning: plain
 - **A host project's git holds only the product**: RULES.md "Files". A skill that would write a
   tool file (the text guide and glossary included) into a project's tracked tree is a defect.
 - **Beads stays inert; git-flow is enabled.** This repo has no `.beads/`, so the `br` machinery is a
