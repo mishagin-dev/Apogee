@@ -32,6 +32,15 @@ scope instead. A feature the user asks for that is not in the current milestone'
 the plan as outside it, with where `/apogee:roadmap add` would place it (Plan Mode only reads;
 `add` runs after approval).
 
+With a roadmap, the plan opens with one line, `item: <id>` (`<track>:<id>` for another track,
+`none` for technical work and fixes): the item it delivers, from `roadmap.py scope`
+(`python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py" scope`). The epics recorded
+after approval are linked to it, and `run-plan` builds them in its milestone; work usually starts
+here, not at `/apogee:start`, so this line is where the item is decided. Unsure which item, or
+whether the work is one: ask through `AskUserQuestion` before exiting Plan Mode. A feature
+outside the roadmap gets `item: add` and the placement line above; after approval, `add` runs
+first and its new id is the one linked.
+
 ---
 
 ## Approach

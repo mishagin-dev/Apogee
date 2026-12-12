@@ -65,7 +65,8 @@ ROADMAP_PY = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.pat
                           "skills", "roadmap", "scripts", "roadmap.py")
 
 ROADMAP_LINK = (
-    "The project has a roadmap: link each epic to the item it delivers right after creating it, "
+    "The project has a roadmap: link each epic to the item the plan's `item:` line names (after "
+    "`/apogee:roadmap add` when it says `add`) right after creating it, "
     f"`python3 \"{ROADMAP_PY}\" link <item> --epic <epicId>` (`<item>` is the scope id, "
     "`<track>:<id>` for another track, or `none` for technical work and fixes), so run-plan "
     "builds it in its milestone. "
