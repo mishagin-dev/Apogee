@@ -4,6 +4,50 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.7.0] - 2026-12-12
+
+### Added
+- `apogee:ci`: CI for host projects on GitHub, GitLab, Gitea and Forgejo. `setup` writes a
+  minimal CI from the project's own commands (lint and tests on `develop`, `main`,
+  `release/*`, `hotfix/*`, optionally a release job on tags with notes from the CHANGELOG), and
+  one read-only `forge.py` reads what CI says about a commit on any of the four forges, always
+  as JSON. `init` finds or offers CI, `finish` watches the CI of `develop` after its push,
+  `release` checks the base before the hand-over and the tag's run after it; a red run gets its
+  first error and a `bugfix` offered, nothing blocks (ADR 0013).
+- Three versioning schemes in `/apogee:release`: `plain` `a.b.c`; `prerelease`, with
+  `alpha`, `beta` and `rc` tagged on the release branch and only the final merged into
+  `main`; `build`, with the App Store or Google Play build number raised past every open
+  branch at each release. The scheme is a `Versioning:` line in the project's rules, asked by
+  `init`. Releases now also find and bump Xcode, Android and Flutter versions (ADR 0014).
+- `/apogee:plan-feature` with a roadmap plans the whole current milestone (one epic per item,
+  must-haves first, ordered by dependencies, in waves) or asks which item to plan.
+- A lead runs a plan of several branches in waves: every step names its branch, files and
+  dependencies, all branches of a wave open in one call and their units go out in one message,
+  and after every unit the lead starts what is no longer held back. Zone worktrees now work in
+  repositories without submodules too.
+- `/apogee:init --migrate` also asks about what later versions added and the project has not
+  set up (CI, public docs, the roadmap, Linear, text and design guides, versioning), and records
+  each decline so it is not asked again.
+- `roadmap.py sync --check` refuses a Linear body that is missing, written in another script
+  than the roadmap, or names an internal id, before anything is sent.
+
+### Changed
+- Linear sub-issues are written for the owner, in their language, with a short description,
+  and a title fixed in Linear is never reset from `br`; ids live in one collapsed beads block
+  the script keeps current. Sub-issues published the old way are rewritten once.
+- The agent names work by its Linear issue and title in conversation, never by roadmap or `br`
+  ids; `roadmap.py scope` prints each item's issue.
+- A lead runs `/apogee:finish` itself when the last unit is committed, and after each epic of a
+  milestone plan.
+- A roadmap item moves to In Progress in Linear as soon as its branch opens.
+- The first Linear publish is recommended right after a roadmap is made; items of milestones not
+  started get short bodies until they start.
+- The text guide and glossary stay local to the project, out of its git.
+
+### Fixed
+- `forge.py wait` retries a passing network error instead of reporting `unknown`.
+- The installer creates the handoffs directory.
+
 ## [5.6.0] - 2026-12-12
 
 ### Added
