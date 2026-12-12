@@ -1,6 +1,6 @@
 ---
 name: init
-description: "Bootstrap a project's Apogee context: research the codebase, fill docs/apogee/ai-context and the root CLAUDE.md, seed a CLAUDE.md per first-level submodule; in a project with string catalogs, set up its text guide and glossary through apogee:texts; with Pencil designs, map them to code through apogee:ui; ask whether the project keeps documentation for people (apogee:public-docs); then plan the roadmap (from a brief on an empty project, from the code otherwise) through apogee:roadmap. Run once per project, in Plan Mode."
+description: "Bootstrap a project's Apogee context: research the codebase, fill docs/apogee/ai-context and the root CLAUDE.md, seed a CLAUDE.md per first-level submodule; in a project with string catalogs, set up its text guide and glossary through apogee:texts; with Pencil designs, map them to code through apogee:ui; ask whether the project keeps documentation for people (apogee:public-docs) and whether it wants CI (apogee:ci); then plan the roadmap (from a brief on an empty project, from the code otherwise) through apogee:roadmap. Run once per project, in Plan Mode."
 argument-hint: "[--migrate] [brief path] [notes]"
 effort: high
 disable-model-invocation: true
@@ -109,6 +109,10 @@ Find the **documentation for people**: `README.md`, `CHANGELOG.md`, and the docs
 outside `docs/apogee/`, and whether they declare `sources:` (the contract `apogee:public-docs`
 keeps them current by).
 
+Find the **CI**: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/ci/scripts/forge.py" detect` (it reads,
+and caches a probed forge in the local git config: the forge of `origin`, the CI files present, whether its CLI or token is there), and the stack's
+signal files from `${CLAUDE_PLUGIN_ROOT}/skills/ci/references/templates.md` "Which commands".
+
 ## Phase 2 — Plan (in Plan Mode)
 
 Present, for approval:
@@ -129,6 +133,11 @@ Present, for approval:
   with `sources:` (nothing to set up), or not wanted. The answer goes into the root `CLAUDE.md`
   (Project Rules: "Public docs: kept under `docs/` by `apogee:public-docs`" or "none"), so later
   sessions know the decision; `/apogee:finish` refreshes the docs that declare `sources:`.
+- **CI** — the forge and what Phase 1 found. CI files present: nothing is written; what they run
+  goes into `deployment-infrastructure.md`. None: a question for the owner in the plan, with the
+  options of `apogee:ci` "setup" (CI on `develop`/`main`/`release`/`hotfix`, recommended; CI plus
+  a release job on tags; not now), and for a Swift/Xcode stack the runner question there. No
+  `origin` remote or no forge recognised: not now, and the plan says so.
 - **Brief** — when given: where it is kept (`docs/apogee/research/<date>-<slug>.md`) and what of
   it goes into `spec.md` and `CLAUDE.md`.
 - **Roadmap** — when `docs/apogee/roadmap/` has none: `apogee:roadmap new` with the brief on a
@@ -180,6 +189,10 @@ rest of `docs/apogee/`.
 
 **Public docs.** When the plan says the project keeps them, load `apogee:public-docs` with
 `discover` and show its list; writing the docs (`gen`) is a unit of work the owner starts later.
+
+**CI.** When the approved plan chose CI, load `apogee:ci` with `setup` and the chosen option. The
+CI files are product: they go through a unit of work (`feature/ci`), which that skill opens and
+`/apogee:finish` closes; init does not commit them itself.
 
 **Design.** When the approved plan names it, load `apogee:ui` with `setup` after the texts step.
 It reads the designs through the Pencil MCP server, asks the owner about mismatches and the state

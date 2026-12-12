@@ -34,6 +34,10 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
   project's `docs/apogee/roadmap/` (local-only), its `roadmap.py` is called by absolute path like
   `apogee:qa`'s scripts, and it only states a verdict: nothing in it blocks a release. Linear is the
   human view, written through the `apogee:tracker` agent; YouTrack is read on request only.
+- **`apogee:ci` reads CI, it never gates** (ADR 0013): one read-only `forge.py` (absolute path)
+  reads runs on GitHub (`gh`), GitLab (`glab`), Gitea/Forgejo (REST, `FORGEJO_TOKEN`/`GITEA_TOKEN`),
+  always JSON and exit 0, `unknown` when it cannot read. CI files are assembled from the project's
+  own commands, triggers follow git-flow (no feature/bugfix pushes), CD is not generated.
 - **Machinery vs content vs preferences** — respect the boundary (ADR 0002): hooks/skills go in
   `plugins/apogee/`; project templates in `scaffold/`; personal prefs stay in `~/.claude/settings.json`.
 

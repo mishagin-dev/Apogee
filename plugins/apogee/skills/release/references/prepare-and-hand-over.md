@@ -135,6 +135,28 @@ Run the project's own test/validate command, resolved via this fallback chain:
 
 Do not commit anything before this gate passes.
 
+**The forge's CI on the base.** Then read what the remote CI said about the commit this branch
+started from: `git merge-base HEAD <base>` (base = `develop` for a release, the production branch
+for a hotfix), then
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/ci/scripts/forge.py" status <that sha>
+```
+
+(`CLAUDE_PLUGIN_ROOT` is the plugin root this file sits under: replace it with the absolute
+path, as for every script here). The `state` field decides:
+
+- `success`: say so in the F report.
+- `none` (no CI, or no run for that commit) or `unknown` (`reason` says why: no CLI, no token,
+  host unreachable): one line in the F report, go on. This check never blocks for want of access.
+- `pending`: run `forge.py wait <sha>` with `run_in_background` and go on with E; read its line
+  before F.
+- `failure`, `blocked` or `cancelled`: `forge.py logs <run id>` for the red run, name the first
+  error, and ask the owner through `AskUserQuestion`: fix it first through `/apogee:start bugfix`
+  (recommended; the release branch stays as it is and this command resumes later), or release
+  with the known red CI (the F report says so). It is the owner's call, not a gate: the operator
+  is present and tags by hand.
+
 ---
 
 ## E. Commit release prep
@@ -163,7 +185,8 @@ Report to the user first, reflecting what actually happened in this run (not a f
   repo), or the specific standalone file(s) bumped, or "no version manifest — CHANGELOG + git tag
   only" if A(c) applied.
 - CHANGELOG confirmed at `<number>`.
-- Which CI-gate command was run (tier 1/2/3 from D) and that it passed.
+- Which CI-gate command was run (tier 1/2/3 from D) and that it passed, and what the forge's CI
+  said about the base (or why it could not be read).
 - The README badge nudge, if A(e) found one.
 
 **Write the release notes file.** Draft the release announcement from the CHANGELOG section
@@ -200,7 +223,9 @@ the release with the notes file as its description: `gh` when `remote.origin.url
 publishes on tag push when a `.github/workflows/*.yml` triggered on tags creates a release
 (`softprops/action-gh-release`, `gh release create`, goreleaser) or `.gitlab-ci.yml` has a
 `release:` job; then print `gh release edit <tag> --notes-file "<notes path>"` instead, so
-the polished notes replace the generated ones rather than colliding with them.
+the polished notes replace the generated ones rather than colliding with them. That edit only
+works once the release job has made the release: say so under the commands, and add that, told
+the push is done, you will wait for the tag's run (G).
 
 Do not run any of them, even if asked in the same breath: the hook denies the finish and the push
 to an agent ([ADR 0007](../../../../../docs/decisions/0007-production-branch-wall.md)), and the point
@@ -219,10 +244,15 @@ branch), which resume idempotently.
 If the operator comes back in this session after running the finish and the push, the remaining
 steps are:
 
-1. **Publish the release.** The third command printed in F (`gh release create ...
+1. **The tag's run.** When the project has CI (`forge.py detect` lists CI files), run
+   `forge.py wait <tag>` with `run_in_background` and report its result when it lands. Red:
+   `forge.py logs <run id>`, the first error, and what fixing it takes. A fix that needs a new
+   tag is the operator's (a hotfix or the next release); never move or recreate a tag.
+2. **Publish the release.** The third command printed in F (`gh release create ...
    --notes-file`, or `glab`) does it; the notes file from F is the release description, no
-   second draft. Verify with `gh release view <tag>`.
-2. **Only when A(a) matched (releasing Apogee itself):** propagate to running Claude Code
+   second draft. With a release job, `gh release edit` runs after that job is green. Verify with
+   `gh release view <tag>`.
+3. **Only when A(a) matched (releasing Apogee itself):** propagate to running Claude Code
    sessions:
    ```
    /plugin marketplace update apogee
