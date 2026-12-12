@@ -13,6 +13,7 @@ Usage: roadmap.py lint <dir> [--track NAME]
        roadmap.py sync [--dir DIR] [--json]
        roadmap.py record [--dir DIR]
        roadmap.py pull [--dir DIR] [--json]
+       roadmap.py bind [--dir DIR] [--json] [--apply]
        roadmap.py yt <item> <issue-id> [--dir DIR]
        roadmap.py linear <item> <issue-id> [--dir DIR]
        roadmap.py --test
@@ -653,6 +654,10 @@ def lint_texts(analysis_text: str, roadmap_text: str, analysis_name: str, roadma
     return sorted(findings, key=lambda f: (order[f.file], f.line))
 
 
+# The frontmatter lines start rewrites: after a milestone ships they still name it, and lint says so.
+START_REWRITES = {"frontmatter-current", "frontmatter-deadline", "frontmatter-ready-since"}
+
+
 def start_text(text: str, milestone_id: str, today: date) -> str:
     rm = parse_roadmap(text)
     target = next((m for m in rm.milestones if m.id == milestone_id), None)
@@ -675,6 +680,8 @@ def start_text(text: str, milestone_id: str, today: date) -> str:
         raise Refusal("the frontmatter needs current and deadline lines")
     changes[rm.front["current"][0].no] = f"current: {milestone_id}"
     changes[rm.front["deadline"][0].no] = f"deadline: {deadline}"
+    if "ready-since" in rm.front:
+        changes[rm.front["ready-since"][0].no] = "ready-since:"
     return replace_lines(text, changes)
 
 
@@ -1016,8 +1023,9 @@ def link(project: Project, git: Git, token: str, epic_id: Optional[str], branch:
     item = project.parse_item(token)
     if item is not None:
         place = project.place(item)
-        if not place.open:
-            raise Refusal(f"{item.token} is in {place.describe()}; link an item of a milestone not shipped yet, or none")
+        if not place.open and place.where != "Later":
+            raise Refusal(f"{item.token} is in {place.describe()}; link an item of a milestone not shipped yet, "
+                          "or of Later, or none")
     name = None
     if branch or not epic_id:
         name = branch or current_branch(git)
@@ -1298,12 +1306,12 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
             known = published["milestones"].get(key)
             if known is None:
                 body = f"milestone-{safe_name(key)}.md"
-                ops.append({"key": f"milestone:{key}", "tool": "save_milestone",
+                ops.append({"key": f"milestone:{key}", "tool": "linear.save_milestone",
                             "args": {"project": linear_project, "name": name, "description": f"@file:{body}"},
                             "record": {"name": name}})
                 bodies.append({"file": body, "kind": "milestone", "milestone": key, "name": name})
             elif known.get("name") != name:
-                ops.append({"key": f"milestone:{key}", "tool": "save_milestone",
+                ops.append({"key": f"milestone:{key}", "tool": "linear.save_milestone",
                             "args": {"project": linear_project, "id": known["linear"], "name": name},
                             "record": {"name": name}})
         for m in project.roadmaps[track].milestones:
@@ -1345,7 +1353,7 @@ def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, block
         if youtrack and youtrack_url:
             args["links"] = [{"url": f"{youtrack_url}/issue/{youtrack}", "title": f"YouTrack {youtrack}"}]
             record["youtrack_linked"] = True
-        return [{"key": f"item:{item.token}", "tool": "save_issue", "args": args, "record": record}]
+        return [{"key": f"item:{item.token}", "tool": "linear.save_issue", "args": args, "record": record}]
     args = {"id": known["linear"]}
     if known.get("title") != scope.text:
         args["title"] = scope.text
@@ -1361,7 +1369,7 @@ def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, block
         record["youtrack_linked"] = True
     if len(args) == 1:
         return []
-    return [{"key": f"item:{item.token}", "tool": "save_issue", "args": args, "record": record}]
+    return [{"key": f"item:{item.token}", "tool": "linear.save_issue", "args": args, "record": record}]
 
 
 def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, linear_project: str,
@@ -1372,7 +1380,7 @@ def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, li
     record = {"item": item.token, "title": step.get("title"), "state": state, "milestone": milestone_key}
     known = published["steps"].get(step_id)
     if known is None:
-        return [{"key": f"step:{step_id}", "tool": "save_issue", "record": record,
+        return [{"key": f"step:{step_id}", "tool": "linear.save_issue", "record": record,
                  "args": {"team": team, "project": linear_project, "title": step.get("title"),
                           "parentId": ref("items", item.token), "milestone": ref("milestones", milestone_key),
                           "state": state}}]
@@ -1383,7 +1391,7 @@ def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, li
         args["state"] = state
     if known.get("title") != step.get("title"):
         args["title"] = step.get("title")
-    return [] if len(args) == 1 else [{"key": f"step:{step_id}", "tool": "save_issue", "args": args, "record": record}]
+    return [] if len(args) == 1 else [{"key": f"step:{step_id}", "tool": "linear.save_issue", "args": args, "record": record}]
 
 
 def record_results(links: Dict[str, Any], ops: List[Dict[str, Any]], results: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
@@ -1656,7 +1664,8 @@ def run_start(args: argparse.Namespace) -> int:
     roadmap_path = os.path.join(args.dir, roadmap_name(args.track))
     analysis_path = os.path.join(args.dir, "analysis.md")
     text = read_file(roadmap_path)
-    findings = lint_texts(read_file(analysis_path), text, analysis_path, roadmap_path)
+    findings = [f for f in lint_texts(read_file(analysis_path), text, analysis_path, roadmap_path)
+                if f.rule not in START_REWRITES]
     if findings:
         for finding in findings:
             print(f"{finding.file}:{finding.line}: {finding.rule}: {finding.message}")
@@ -1724,11 +1733,11 @@ def run_sync(args: argparse.Namespace) -> int:
     config = read_json(os.path.join(project.dir, TRACKERS_FILE), None)
     if config is None:
         raise Refusal(f"there is no {TRACKERS_FILE} in {project.dir}; /apogee:roadmap publish sets it up")
+    if os.path.isfile(sync_path(project, "results.json")):
+        raise Refusal("sync/results.json holds a run not recorded yet; roadmap.py record first, "
+                      "or the issues it created would be created again")
     plan = sync_plan(project, config, epics_by_item(project))
     write_json(sync_path(project, "ops.json"), {"ops": plan["ops"]})
-    stale = sync_path(project, "results.json")
-    if os.path.isfile(stale):
-        os.remove(stale)
     plan["ops_file"] = sync_path(project, "ops.json")
     plan["bodies"] = [{**b, "file": sync_path(project, b["file"])} for b in plan["bodies"]]
     report(plan, args.json, format_sync)
@@ -1752,6 +1761,7 @@ def run_record(args: argparse.Namespace) -> int:
         raise Refusal("there is no sync/results.json: the tracker agent has not run the operations")
     links, failed = record_results(project.links, ops, results)
     write_json(os.path.join(project.dir, LINKS_FILE), links)
+    os.remove(sync_path(project, "results.json"))
     print(f"recorded {len(ops) - len(failed)} of {len(ops)} operations")
     for line in failed:
         print(f"failed {line}")

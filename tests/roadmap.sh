@@ -67,6 +67,17 @@ changed=$(diff "$fixtures/clean/roadmap.md" "$work/roadmap.md" | grep -c '^[<>]'
 [ "$changed" -eq 10 ] && verdict "start rewrites five lines only" ok || verdict "start rewrites five lines only ($changed diff lines)" bad
 expect_rc "a started roadmap lints clean" 0 python3 "$script" lint "$work"
 expect_rc "start M1 twice is refused" 1 python3 "$script" start "$work" M1 --today 2026-12-15
+shipped="$sb/shipped"
+mkdir "$shipped"
+cp "$work/analysis.md" "$shipped/"
+python3 -c 'import sys
+text = open(sys.argv[1]).read()
+m1, rest = text.split("## M2", 1)
+m1 = m1.replace("- status: active", "- status: shipped").replace("- released-as:", "- released-as: 1.0.0")
+open(sys.argv[2], "w").write(m1 + "## M2" + rest)' "$work/roadmap.md" "$shipped/roadmap.md"
+expect_rc "start the next milestone after one shipped" 0 python3 "$script" start "$shipped" M2 --today 2027-01-05
+expect_line "start moves the frontmatter to the next milestone" "$shipped/roadmap.md" "current: M2"
+expect_rc "the next milestone lints clean" 0 python3 "$script" lint "$shipped"
 
 run python3 "$script" status "$work" --json --today 2026-12-17
 summary=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(d["days_left"], d["frozen"])' <<<"$out")
@@ -149,7 +160,8 @@ run in_proj item
 expect_rc "link an epic" 0 in_proj link F-01 --epic e1
 grep -qF '"roadmap:F-01"' "$proj/.beads/state.json" && verdict "link labels the epic through br" ok || verdict "link labels the epic through br" bad
 expect_rc "link develop is refused" 1 in_proj link F-01 --branch develop
-expect_rc "link an item in Later or Never is refused" 1 in_proj link F-09
+expect_rc "link an item in Never is refused" 1 in_proj link F-10
+expect_rc "link an item in Later" 0 in_proj link F-09 --branch feature/dashboard
 run in_proj ready --json
 groups=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(*[",".join(e["id"] for e in d[k]) for k in ("run", "deferred", "unlinked")], d["halt"])' <<<"$out")
 [ "$groups" = "e1 e2 e3 []" ] && verdict "ready splits run, deferred and unlinked" ok || verdict "ready: $groups" bad

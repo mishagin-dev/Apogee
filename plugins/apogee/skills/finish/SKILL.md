@@ -127,7 +127,8 @@ tree, a failing gate, open steps), STOP and surface it.
    `br comments add <epicId> --message "finish: merged <branch> into develop"`.
 
    **Tick the roadmap item**, in every project, once step 7's merge is done; when step 8 stops,
-   run this before stopping, since the merge is already local. Beads: `roadmap.py tick [<item>]
+   run this before stopping, since the merge is already local (in beads, after
+   `br epic close-eligible`: the tick waits for a closed epic). Beads: `roadmap.py tick [<item>]
    --epic <epicId>` (without an item from step 1 it reads the epic's label). Otherwise, with an
    item from step 1: `roadmap.py tick <item>`. Neither: nothing to tick. It ticks only when the
    epic is closed and no other open epic carries the item, and says "not yet" otherwise; `none`
