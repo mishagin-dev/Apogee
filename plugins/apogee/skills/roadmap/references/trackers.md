@@ -93,7 +93,8 @@ publishes items without sub-issues. Blockers come from the `needs` lines of `ana
 
 **Who runs it.** The owner reads Linear and does not keep it by hand, so `publish` also runs
 without being asked once `links.json` exists (the first publish, with its pairing, is the
-owner's): at the end of `/apogee:finish`, and after `add` and `check` change the roadmap. It
+owner's): at the end of `/apogee:start` (the item's issue goes to In Progress) and of
+`/apogee:finish`, and after `add` and `check` change the roadmap. It
 writes the bodies `sync` asks for as step 2 says, and runs unattended too, since Linear is the
 owner's own view and every run can be redone. A failure is reported and never stops the finish.
 

@@ -1289,6 +1289,27 @@ def epics_by_item(project: Project) -> Dict[str, List[Dict[str, Any]]]:
     return grouped
 
 
+def branch_items(git: Git) -> List[str]:
+    """Items recorded on a work branch that still exists: work on them has begun, with or without br.
+
+    git-flow deletes a branch and its config at the finish, so only open work is listed."""
+    found = []
+    for line in (git(["config", "--get-regexp", rf"^branch\..*\.{CONFIG_KEY.lower()}$"]) or "").splitlines():
+        key, _, token = line.partition(" ")
+        name = key[len("branch."):-len(f".{CONFIG_KEY}")]
+        if token and token != NONE and git(["rev-parse", "--verify", "--quiet", f"refs/heads/{name}"]):
+            found.append(token)
+    return found
+
+
+def with_open_branches(epics: Dict[str, List[Dict[str, Any]]], tokens: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+    """Adds an in-progress entry, with no steps, for each item an open branch delivers."""
+    merged = {token: list(entries) for token, entries in epics.items()}
+    for token in tokens:
+        merged.setdefault(token, []).append({"status": "in_progress", "steps": []})
+    return merged
+
+
 def item_state(done: bool, epics: List[Dict[str, Any]]) -> str:
     if done:
         return "completed"
@@ -1777,7 +1798,8 @@ def run_sync(args: argparse.Namespace) -> int:
     if os.path.isfile(sync_path(project, "results.json")):
         raise Refusal("sync/results.json holds a run not recorded yet; roadmap.py record first, "
                       "or the issues it created would be created again")
-    plan = sync_plan(project, config, epics_by_item(project))
+    epics = with_open_branches(epics_by_item(project), branch_items(git_runner(os.getcwd())))
+    plan = sync_plan(project, config, epics)
     write_json(sync_path(project, "ops.json"), {"ops": plan["ops"]})
     plan["ops_file"] = sync_path(project, "ops.json")
     plan["bodies"] = [{**b, "file": sync_path(project, b["file"])} for b in plan["bodies"]]
@@ -2092,6 +2114,16 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
     check("item of an unlinked branch", item_of_branch(fake_git("feature/two", config), None), "")
     link(linked, fake_git("feature/one", config), "none", "e1", "feature/one")
     check("link none", (epics[0]["labels"], config["branch.feature/one.apogeeRoadmap"]), (["area", "roadmap:none"], "none"))
+    def listing_git(args: List[str]) -> Optional[str]:
+        if args[:2] == ["config", "--get-regexp"]:
+            return ("branch.feature/live.apogeeroadmap F-01\nbranch.feature/gone.apogeeroadmap F-02\n"
+                    "branch.bugfix/x.apogeeroadmap none")
+        return "sha" if args[-1] in ("refs/heads/feature/live", "refs/heads/bugfix/x") else None
+
+    check("items of open branches", branch_items(listing_git), ["F-01"])
+    check("an open branch starts its item",
+          item_state(False, with_open_branches({}, ["F-01"]).get("F-01", [])), "started")
+    check("no branch, no epic: not started", item_state(False, with_open_branches({}, []).get("F-01", [])), "unstarted")
     check("item of an epic", (item_of_epic(linked, "e1"), item_of_epic(project({"main": started}, [epic("e2")]), "e2")), ("none", ""))
     refused("link an item in Never", lambda: link(linked, fake_git("feature/one", {}), "F-03", None, None))
     refused("link an item of a shipped milestone", lambda: link(project({"main": shipped}, []), fake_git("feature/one", {}), "F-01", None, None))

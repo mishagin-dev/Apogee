@@ -73,6 +73,11 @@ if printf '%s' "$out" | grep -q 'AskUserQuestion' && printf '%s' "$out" | grep -
 else
   fail "plan-approved output in a beads project"
 fi
+if printf '%s' "$out" | grep -q 'br dep add <laterEpic> <earlierEpic>' && printf '%s' "$out" | grep -q -- '-p 1'; then
+  pass "plan-approved records the epics of a milestone plan in order"
+else
+  fail "plan-approved milestone plan recording"
+fi
 if ! printf '%s' "$out" | grep -q 'roadmap.py'; then
   pass "plan-approved says nothing of a roadmap the project lacks"
 else
