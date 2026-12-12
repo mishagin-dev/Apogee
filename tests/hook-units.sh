@@ -60,11 +60,32 @@ if printf '%s' "$out" | grep -q 'AskUserQuestion' && ! printf '%s' "$out" | grep
 else
   fail "plan-approved output in an Apogee project without br"
 fi
+if [ "$(printf '%s' "$out" | grep -o 'Gives:' | wc -l)" -eq 4 ] \
+  && [ "$(printf '%s' "$out" | grep -o 'Costs:' | wc -l)" -eq 4 ] \
+  && ! printf '%s' "$out" | grep -q 'Fable session'; then
+  pass "plan-approved describes all four options and recommends by the plan's shape"
+else
+  fail "plan-approved option descriptions or recommendation rule"
+fi
 out="$(plan_out "$PLAN_SANDBOX/beads")"
 if printf '%s' "$out" | grep -q 'AskUserQuestion' && printf '%s' "$out" | grep -q 'br create'; then
   pass "plan-approved records in br and asks in a beads project"
 else
   fail "plan-approved output in a beads project"
+fi
+if ! printf '%s' "$out" | grep -q 'roadmap.py'; then
+  pass "plan-approved says nothing of a roadmap the project lacks"
+else
+  fail "plan-approved names roadmap.py without a roadmap"
+fi
+mkdir -p "$PLAN_SANDBOX/beads/docs/apogee/roadmap"
+: > "$PLAN_SANDBOX/beads/docs/apogee/roadmap/roadmap.md"
+out="$(plan_out "$PLAN_SANDBOX/beads")"
+link_path="$(printf '%s' "$out" | grep -o '[^"\\ ]*skills/roadmap/scripts/roadmap\.py' | head -n 1)"
+if [ -n "$link_path" ] && [ -f "$link_path" ] && printf '%s' "$out" | grep -q 'link <item> --epic'; then
+  pass "plan-approved links epics to the roadmap with the plugin's own script"
+else
+  fail "plan-approved roadmap link instruction ($link_path)"
 fi
 if [ -z "$(plan_out "$PLAN_SANDBOX/plain")" ]; then
   pass "plan-approved is silent outside an Apogee project"
@@ -72,6 +93,32 @@ else
   fail "plan-approved spoke outside an Apogee project"
 fi
 rm -rf "$PLAN_SANDBOX"
+
+# session-start: the roadmap reminder reads the roadmap's frontmatter, and only there.
+# The hook has no clock override, so the deadline is far in the past.
+START_HOOK="${PLUGIN}/hooks/core/apogee-session-start.py"
+ROADMAP_SANDBOX="$(mktemp -d /tmp/apogee-roadmap.XXXXXX)"
+trap 'rm -rf "$ROADMAP_SANDBOX"' EXIT
+mkdir -p "$ROADMAP_SANDBOX/late/docs/apogee/roadmap" "$ROADMAP_SANDBOX/none/docs/apogee"
+printf -- '---\nproject: p\ntrack: main\ncurrent: M1\ndeadline: 2020-01-01\nready-since:\n---\n\n# Roadmap\n' \
+  > "$ROADMAP_SANDBOX/late/docs/apogee/roadmap/roadmap.md"
+start_out() {
+  python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1], "source": "startup"}))' "$1" \
+    | python3 "$START_HOOK"
+}
+out="$(start_out "$ROADMAP_SANDBOX/late")"
+if printf '%s' "$out" | grep -q 'past its deadline'; then
+  pass "session-start reminds of a milestone past its deadline"
+else
+  fail "session-start roadmap reminder for a past deadline"
+fi
+out="$(start_out "$ROADMAP_SANDBOX/none")"
+if printf '%s' "$out" | grep -q 'Roadmap'; then
+  fail "session-start mentions a roadmap in a project without one"
+else
+  pass "session-start is silent about the roadmap when there is none"
+fi
+rm -rf "$ROADMAP_SANDBOX"
 
 # br-prime: the upstream guide's "stage .beads" line must not reach the agent.
 if command -v br >/dev/null 2>&1; then

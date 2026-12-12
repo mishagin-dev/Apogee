@@ -120,6 +120,11 @@ A core doc is **missing** when it does not exist **or** still carries the `apoge
 - Keep completed phase summaries to a single table row (~10 words), not paragraphs
 - Remove completed checklist items that have been done for 2+ weeks
 - Security items: remove when fixed, keep only open issues
+- With a roadmap (`docs/apogee/roadmap/roadmap*.md`), the plan lives there: `Next Steps`,
+  `Future Phases` and `Deferred Work` hold one line, "See `docs/apogee/roadmap/`", and no plan is
+  written into them. What the diff finished is ticked by `/apogee:finish` through the roadmap's
+  script, not here. Nothing under `docs/apogee/roadmap/` is edited by this skill, whatever the
+  diff says: its criteria are frozen and its dates set once.
 
 **spec.md:**
 - Don't duplicate CLAUDE.md content (architecture decisions, project rules)

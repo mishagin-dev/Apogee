@@ -56,7 +56,9 @@ Example:
 
 ## Next Steps
 
-<!-- Prioritized list of what comes next — explicitly ordered by priority. -->
+<!-- Prioritized list of what comes next — explicitly ordered by priority.
+     With a roadmap (docs/apogee/roadmap/), this section is one line pointing at it:
+     the plan lives there, and /apogee:update-docs writes none here. -->
 
 <!--
 Example:
@@ -68,8 +70,9 @@ Example:
 
 ## Future Phases
 
-<!-- Longer-term roadmap items not yet started. -->
+<!-- Longer-term items not yet started. With a roadmap, one line pointing at it. -->
 
 ## Deferred Work
 
-<!-- Items explicitly deprioritized — keeps them visible without cluttering active work. -->
+<!-- Items explicitly deprioritized — keeps them visible without cluttering active work.
+     With a roadmap, one line pointing at it: its Later and Never hold them. -->

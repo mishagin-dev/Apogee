@@ -1,0 +1,242 @@
+# ADR 0012 — `apogee:roadmap`: milestones with a fixed deadline and written ship criteria
+
+**Status:** Accepted · **Date:** 2026-12-10
+
+## Context
+
+The operator postpones releases because something always feels not quite right, and named four
+places where the work sticks: the boundary of the MVP, cutting a large task into pieces that can
+ship separately, a finished version that does not go out, and a plan that grows while it is
+built. The toolkit had a work loop (`start`, `finish`, `release`) and a tracker for agents
+(`br`), but nothing that said what a version is, what is left out of it on purpose, and when it
+is good enough. `progress.md` holds free-form next steps; `/apogee:release` derives a number
+from commit types and knows nothing about scope or readiness; `br` has labels, priorities and
+due dates but no milestone object.
+
+The operator's decisions: a version has a fixed time budget and a variable scope; the roadmap is
+a local file; the first release of the tool is the core, and a human-facing view in an external
+tracker comes after a trial by hand.
+
+What shaped the design:
+
+- A model asked for an MVP produces a large one, and a model asked to judge its own plan against
+  a cap edits the numbers until the cap holds. Effort estimates in agent-days measure the wrong
+  resource here: building is cheap, the operator's review and decisions are not.
+- `/apogee:release` cannot be started by the model, and the operator may run the release finish
+  in a terminal after the session has closed, so nothing inside a session can be relied on to
+  record that a milestone shipped.
+- `/apogee:update-docs` runs as a forked agent that sees only the diff and prunes finished lines
+  by default; it cannot keep a file whose criteria must not change.
+- The roadmap file is outside git, so "this field was not edited" has no history to check
+  against.
+
+Options rejected:
+
+- **A third-party planning framework** (phase and milestone systems for coding agents). Each
+  brings its own directory layout, commands and loop beside Apogee's, and none ties a version to
+  a deadline that does not move.
+- **The roadmap in the external tracker as the source of truth.** Every mode would depend on a
+  network service and its MCP server, and a script could not check the structure. The tracker
+  becomes a view, published one way, in a later release.
+- **Milestones numbered as versions.** A project at 5.5.0 that adopts a roadmap would be offered
+  "0.1.0"; a milestone cut down to fixes ships as a patch; a project that releases several
+  platforms has several numbers at once.
+- **A gate on the release.** A release is reversible in every way that matters before the
+  operator's own finish, and a human is present: neither question of ADR 0005 is answered with
+  yes.
+- **A new agent for the cut.** One more description in every session (ADR 0010) for a job the
+  existing `apogee:reviewer` does on a design.
+- **A cap on must-have effort as a share of the budget** (the DSDM 60 % rule). It sums the
+  model's own estimates. Replaced by counts the script can see and a calendar deadline.
+
+## Decision
+
+1. **One skill, `/apogee:roadmap`, four modes.** `new <task>` and `adopt` plan; `check` answers
+   whether the current milestone can ship; `add` places an idea that arrives while a milestone
+   runs. The model may load it: `release`, `finish` and `plan-feature` point at it.
+2. **Two local files** in `docs/apogee/roadmap/`: `analysis.md` (goals, features, components,
+   dependencies, risks, open questions) and `roadmap.md` (milestones, `Later`, `Never`). Markdown
+   only; `roadmap.py status --json` is the structured view.
+3. **A milestone is named, not numbered** (`M1 MVP`). It carries a budget in calendar days, a
+   deadline, a scope of at most five must-haves plus nice-to-haves, deferred items each with a
+   target, two to seven release criteria, and risks. A shipped milestone records the tag it went
+   out under; the number stays `/apogee:release`'s.
+4. **Both planning modes run one pipeline**: analysis, a story map, the first milestone as the
+   walking skeleton, a cut pass (the planner's own, then one `apogee:reviewer` run arguing to
+   defer every must-have), lint, the operator's confirmation of the MVP line. `adopt` starts
+   from an inventory of what exists, and its first milestone ships what already works.
+5. **What can be a script is a script** (as in ADR 0011). `roadmap.py lint` checks the structure,
+   the caps, that every feature of the analysis is placed exactly once, that every deferred item
+   has a later target, and that dates match the budget. `roadmap.py start` sets the dates and
+   stores a hash of the criteria; a later lint refuses changed criteria without a dated
+   exception. A lint failure is fixed by moving scope out.
+6. **The deadline does not move.** Past it the default is to cut scope. One extension of at most
+   a quarter of the budget is offered only when nothing but must-haves without unknowns remains,
+   and is recorded.
+7. **A criterion is checkable**: a command, or a manual step and its observable result. `check`
+   gives each `PASS`, `FAIL` or `UNVERIFIED`; an unverified criterion is never counted as passed.
+   A blocker is a failed criterion, or data loss, a security hole or a crash on the main path
+   with no workaround. Everything else found late moves to the next milestone and is listed as a
+   known issue.
+8. **A reminder at session start, not a gate.** The session-start hook reads the frontmatter of
+   each roadmap file and adds one line: days left, days past the deadline, or days a milestone
+   has been ready and unreleased. The frontmatter mirrors the current milestone so the hook needs
+   no parser of the body; the lint checks the mirror.
+9. **State follows tags.** `status` reports a tag created after the milestone started; the next
+   `check` offers it as the release of that milestone and starts the next one.
+10. **Links, each a few lines**: `release` shows the milestone's status beside the version
+    suggestion; `finish` ticks the scope item a branch delivered; `plan-feature` proposes the
+    next feature from the current scope and names a request outside it. `update-docs` and
+    `run-plan` are not linked.
+11. **The roadmap's text is in the owner's language.** The file is the one document of the
+    toolkit a person reads to decide, and its publication to a tracker is read by the same
+    person; this is the exception to "English on disk". Headings, field keys, ids and keywords
+    stay English, so the script and the hook read any language the same way.
+
+## Consequences
+
+- One skill, one script, one reminder line; no hook added, no agent added: the blocking surface
+  of ADR 0005 is unchanged.
+- `progress.md` keeps its "Next Steps", "Future Phases" and "Deferred Work" sections. In a
+  project with a roadmap the two can disagree until a later release points one at the other.
+- `run-plan` does not know the current milestone: an unattended run builds whatever epic `br`
+  calls ready. A label per milestone is planned with the tracker publication.
+- The caps can still be met with coarser items. The checks against that are the rule that an
+  item is one unit of work, the reviewer's cut pass, and the operator's confirmation; none of
+  them is mechanical.
+- **Open until the first real use**: whether the reviewer's pass moves the MVP line often enough
+  to keep, and whether the reminder is read or ignored. The pass is dropped if it does not.
+- The second opinion required by `plan-feature` was not available when this was designed (the
+  pinned model was not recognised by `agy`); the draft was reviewed by a planning agent against
+  the files instead, which is not an opinion from another model family.
+- A project that releases several products keeps one roadmap file per track; each call reads one
+  track.
+- Version and changelog are not touched on the feature branch: `/apogee:release` writes both.
+
+## Amendment (2026-12-10) — the roadmap is kept by the work loop
+
+**Context.** The first release linked the roadmap to the work in prose: `finish` ticked "the scope
+item the branch delivered" by reading, `run-plan` built whatever `br` called ready, and
+`progress.md` kept a second plan. The operator wants the roadmap kept by the machinery, and asked
+for the version a milestone is meant to ship as.
+
+**Decision.**
+
+1. **A milestone has a `target`** (`X.Y.Z`), the eighth field, second after `status`. Lint checks
+   the shape, that targets rise down the file, and that a milestone not shipped aims above every
+   shipped `released-as`. This amends decision 3: the name stays a name, and the number of a
+   release is still `/apogee:release`'s, which shows the target beside its suggestion.
+2. **The chain item → br epic → branch is held by the script.** `roadmap.py` gains `scope`,
+   `link`, `item`, `ready`, `tick` and `audit`, and is the only place that spells the link: a br
+   label `roadmap:<id>` (`roadmap-<track>:<id>`, `roadmap:none` for technical work) and the git
+   config key `branch.<name>.apogeeRoadmap`, written in every project. The label names the item,
+   not its milestone, so an item that moves keeps its epics. This amends decision 10:
+   - `start` decides the item before opening a branch (`item:`, the epic's label, `none` for a
+     fix, or a question for a feature) and links it; the plan-approval hook asks to link each
+     recorded epic when a roadmap exists;
+   - `finish` reads the item before git-flow deletes the branch and ticks it through `tick`,
+     which waits until the epic is closed and no other open epic carries the item;
+   - `run-plan` builds only what `ready` puts in `run`, the epics of the current milestone's items
+     (done or not, since one item may take several epics) and technical ones; it halts when the
+     current milestone has not started, and reports deferred, unlinked and stale epics;
+   - `check` reconciles `br` with the file through `audit`, each fix a question to the owner;
+   - `prime` shows `status` per track; `update-docs` keeps the plan sections of `progress.md` as
+     one pointer and never edits the roadmap.
+3. **The local file stays the source of truth; Linear is its view, both ways.** `publish`
+   writes a milestone per version (`<target> — <name>`) and an issue per item, with the steps of
+   its `br` epics as sub-issues and the analysis's `needs` lines as blockers, in the format the
+   operator chose on a trial project. `links.json` remembers what was sent, so a publish sends
+   only the difference, and an issue's body is written once: later runs change the structure
+   (title, milestone, state, blockers, sub-issues) and leave the operator's edits alone. `pull`
+   reports what the operator changed in the structure (a move to another version, a cancel, a
+   deleted or a new issue), each a question; statuses are not pulled, since an item is ticked
+   only once its epics close.
+4. **YouTrack, the team's tracker, is read on request only.** An issue taken from it is placed
+   through `add`, and its id is kept on the item (`links.json`), on its epics (`yt:<ID>`) and on
+   the Linear issue, which carries its own title and a link, not the team's text. When `tick`
+   closes such an item, `finish` drafts a comment and the state change; they are sent only on the
+   operator's yes, never unattended.
+5. **The MCP calls run in a new agent, `apogee:tracker`, on Haiku.** `roadmap.py sync` writes the
+   operations to a file, the main session writes the bodies, the agent runs the calls and writes
+   the results, `roadmap.py record` merges them. The agent writes no text and decides nothing; it
+   exists because Linear and YouTrack answer with large JSON that would otherwise fill the main
+   session's context, and because the work is mechanical once the operations are written. A
+   subagent sees the session's MCP servers, in the background too (checked on Linear and
+   YouTrack before building it).
+
+**Rejected.**
+
+- **A lint rule that a shipped milestone has no open items.** Open nice-to-haves of a shipped
+  milestone are its known issues by design; the rule would make history unwritable.
+- **Halting `run-plan` on a tag created after the milestone started.** A hotfix in the middle of a
+  milestone would keep the tag there after the owner said it did not ship the milestone, and every
+  later run would halt. `ready` reports it as a warning.
+- **A label with the milestone in it** (`roadmap:M1/F-03`). A swap or a cut moves the item and
+  every label would go stale.
+- **A new hook.** No outcome here is irreversible: a wrong tick is one character in a local file.
+- **The tracker agent writing the texts.** Cheaper, but the issue bodies are the format the
+  operator settled by hand, and the YouTrack comment is read by the team.
+- **Rewriting bodies on every publish, or keeping them locally.** The first loses the operator's
+  edits in Linear, the second doubles the files and the tokens for a text that lives in Linear.
+
+**Consequences.**
+
+- The two Consequences above about `progress.md` disagreeing with the roadmap and `run-plan` not
+  knowing the milestone no longer hold.
+- A project that adopts a roadmap with epics already open sees them as `unlinked` and `run-plan`
+  builds none of them until each is linked. Strict on purpose; `check` lists them.
+- `roadmap.py` now runs `br` and `git`. Both are called through one helper each, and the self-test
+  covers the logic with fakes; `tests/roadmap.sh` runs the commands against a stub `br`.
+- The second opinion was available this time (Gemini through `agy`). It found that ticking on the
+  first epic's finish would close an item that spans several epics, and that the join was spread
+  across four skills' prose; both shaped the script commands above.
+
+## Amendment (2026-12-12) — from a brief to Linear, and a Linear project filled by hand
+
+**Context.** Walking through how a project gets a roadmap (an empty folder, a project without
+Apogee, one with it) showed three gaps: a first `publish` to a Linear project the operator had
+filled by hand would create every milestone, issue and sub-issue a second time; Linear went stale
+between the publishes the operator remembered to run, though they read it and do not edit it;
+and work starts at an approved plan far more often than at `/apogee:start`, while only `start`
+decided the item. The operator also starts new projects from a brief written in a Claude Desktop
+session, which `init` had no place for.
+
+**Decision.**
+
+1. **`roadmap.py bind` pairs a filled Linear project before the first publish.** The tracker's
+   snapshot now carries the milestones with their ids; `bind` proposes the one-to-one matches (a
+   milestone whose name holds its target or its name, an issue with an item's title, a sub-issue
+   with a step's title under a paired issue) in `sync/bind.json`, the main session adds the pairs
+   it sees by meaning, the operator confirms them, and `bind --apply` writes them to `links.json`
+   with what Linear holds now. The paired bodies are never rewritten; an unpaired issue stays the
+   operator's and `pull` reports it. `adopt` reads such a project as part of its inventory, so
+   items keep the issues' titles.
+2. **`publish` runs on its own once Linear is published** (`links.json` exists): at the end of
+   `finish`, and after `add` and `check`. The first publish, with its pairing, stays the
+   operator's. It runs unattended too: Linear is the operator's own view and every run can be
+   redone. A failure is reported and stops nothing.
+3. **The plan decides the item.** With a roadmap, an approved plan opens with `item: <id>`
+   (`none`, or `add` for a feature outside the roadmap, placed after approval); the plan-approval
+   hook links the recorded epics to it.
+4. **`init` takes a brief.** A file path among its arguments is a brief: on a project without code
+   it replaces the code research, it is kept unchanged as a closed research note, `spec.md` and
+   `CLAUDE.md` take its facts, and `init` ends with `roadmap new` from it (`adopt` on a project
+   with code). `new` and `adopt` end by offering the first `publish`. The installer stays the
+   first step: it already sets up git, the scaffold, `br` and git-flow.
+5. **A bare `/apogee:roadmap` asks the mode** through `AskUserQuestion`, instead of guessing
+   `check`.
+6. **Each exception is tied to its change.** The branch review found that one dated Exceptions
+   line silenced the freeze for the rest of the milestone: any later change of criteria or
+   deadline passed lint. Now an extension is excused only by a line that names the new deadline,
+   and changed criteria only once `roadmap.py except` records them (it re-hashes them when a line
+   dated that day exists). A second silent change trips the rule again. No field was added to the
+   format.
+
+**Rejected.**
+
+- **Running the installer from `init`.** The installer is already the operator's first step and
+  does everything `init` would repeat.
+- **Publishing into a new Linear project and archiving the old one.** No new code, but the
+  operator's texts in the old issues would not come along.
+- **Dropping `pull`.** The operator does not edit Linear now, but its snapshot is what `bind`
+  reads, and the code is written and tested.

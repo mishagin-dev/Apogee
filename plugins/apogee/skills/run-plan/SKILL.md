@@ -82,7 +82,12 @@ review; the regression coverage lives in `enforce-git-flow-skill.py --test` and
    release's, not the loop's.
 4. **Context.** If `docs/apogee/ai-context/` was not read in this session, run `/apogee:prime`
    (the Skill tool, `apogee:prime`) before the first epic.
-5. Initialize an in-context epic counter at 0 (tracked across this session's turns — no file
+5. **The roadmap decides what may run.** `roadmap.py ready --json` (`roadmap.py` is
+   `python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py"`). A non-empty `halt` →
+   refuse to start, quote the reasons; they name `/apogee:roadmap check` or the next plan, which
+   need the owner. `warnings` go into the pre-flight summary. A project without a roadmap gets
+   every ready epic in `run`.
+6. Initialize an in-context epic counter at 0 (tracked across this session's turns — no file
    needed, the whole loop runs within one continuous session).
 
 ---
@@ -111,8 +116,13 @@ never use it outside an actual run.
 
 Repeat until termination (see below). Each iteration:
 
-1. **Pick the next epic.** `br ready -t epic --json` (an array, in br's own ordering). No ready
-   epic → the loop is done (success termination).
+1. **Pick the next epic.** `roadmap.py ready --json`; take the first epic of `run` (br's own
+   ordering of `br ready -t epic`). `run` holds the epics of the current milestone's items, done
+   or not (an item may span several epics), and technical ones (`roadmap:none`). Empty `run` →
+   the loop is done (success termination). The other groups are never built here: `deferred`
+   (an item of a later milestone or `Later`), `unlinked` (no roadmap label: someone has to say
+   which item it delivers, through `/apogee:start` or `roadmap.py link`) and `stale` (an item that
+   shipped, was dropped or does not exist); they go into the final summary.
 
 2. **Open or resume the epic.** If the epic's `external_ref` is set and that branch exists
    locally, check it out. If the branch is gone locally, a previous finish may have stopped after
@@ -120,8 +130,9 @@ Repeat until termination (see below). Each iteration:
    (`git merge-base --is-ancestor origin/<branch> develop`), or, with no remote branch, when
    `git log develop --oneline --fixed-strings --grep "Merge branch '<branch>' into develop"`
    finds the merge. Then run only finish steps 8-9 (publish, close the epic) and go to step 5.
-   Otherwise run `/apogee:start <feature|bugfix> <epic-slug> epic: <epicId>`
-   (`bugfix` for a bug-labeled epic). It opens the branch off a fresh `develop`, links the epic,
+   Otherwise run `/apogee:start <feature|bugfix> <epic-slug> epic: <epicId> item: <item>`
+   (`bugfix` for a bug-labeled epic; `item:` is the entry's `item`, left out when it has none).
+   It opens the branch off a fresh `develop`, links the epic,
    publishes the branch and logs the comment; the loop adds nothing on top.
 
 3. **Drain the epic's steps.** Loop:
@@ -157,7 +168,7 @@ Repeat until termination (see below). Each iteration:
 
 ## Termination
 
-- **Success** — no ready epic remains.
+- **Success** — no epic is left in `run`.
 - **Circuit breaker** — the epic cap was reached. Re-invoking `/apogee:run-plan` continues from
   wherever `br ready` picks back up.
 - **`br dep cycles` becomes non-empty mid-run** — abort immediately; this is a safety check, not a
@@ -170,7 +181,9 @@ Repeat until termination (see below). Each iteration:
 - **The user interrupts the session.**
 
 On every exit path, print a structured summary before returning control:
-- Epics processed, branches opened/merged, steps closed, commits made.
+- Epics processed, branches opened/merged, steps closed, commits made, roadmap items ticked.
+- Ready epics left unbuilt, from the last `roadmap.py ready`: `deferred` with where their item
+  is, `unlinked` as "not linked: run `/apogee:start` or `roadmap.py link`", `stale` with why.
 - Any halt reason, verbatim, if the loop stopped on something other than success or the circuit
   breaker.
 - **Always**, regardless of how the loop ended: whether `develop` is pushed (and if not, why --

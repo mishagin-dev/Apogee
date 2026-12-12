@@ -27,6 +27,20 @@ rescanning the codebase. It only reads, so it is safe in Plan Mode.
 If `$ARGUMENTS` is empty after loading: propose the next feature from `progress.md`'s priorities
 or known issues, and confirm it with the user before treating it as the feature to plan.
 
+When `docs/apogee/roadmap/roadmap.md` exists, that proposal comes from the current milestone's open
+scope instead. A feature the user asks for that is not in the current milestone's scope is named in
+the plan as outside it, with where `/apogee:roadmap add` would place it (Plan Mode only reads;
+`add` runs after approval).
+
+With a roadmap, the plan opens with one line, `item: <id>` (`<track>:<id>` for another track,
+`none` for technical work and fixes): the item it delivers, from `roadmap.py scope`
+(`python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py" scope`). The epics recorded
+after approval are linked to it, and `run-plan` builds them in its milestone; work usually starts
+here, not at `/apogee:start`, so this line is where the item is decided. Unsure which item, or
+whether the work is one: ask through `AskUserQuestion` before exiting Plan Mode. A feature
+outside the roadmap gets `item: add` and the placement line above; after approval, `add` runs
+first and its new id is the one linked.
+
 ---
 
 ## Approach
@@ -43,9 +57,10 @@ the work by file sets, and a list it does not have to guess keeps parallel units
 
 **The first call after approval is the mode question** (in a beads project, after recording the
 epic and its steps with the plan-approval hook's commands). One `AskUserQuestion`, four options:
-as usual, lead with subagents, lead as a team (`--team`), lead through a workflow
-(`--workflow`). Recommend lead with subagents on a Fable session (RULES.md Delegation), as usual
-on any other. Whether to ask is not your call: a one-step plan, a research plan, or a plan with
+as usual (solo), lead with subagents, lead as a team (`--team`), lead through a workflow
+(`--workflow`). What each option gives and costs, its tags and the recommendation rule arrive
+with the directive the plan-approved hook injects at approval; the recommendation follows the
+plan's shape, not the session model. Whether to ask is not your call: a one-step plan, a research plan, or a plan with
 nothing to split yet is asked too, and starting work without the answer is a defect. Only three
 cases skip it: `--lead` (or the user said how in this conversation), an unattended session (take
 as usual and note it in the report), and `/apogee:init`. Then:

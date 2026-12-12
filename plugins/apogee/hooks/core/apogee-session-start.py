@@ -2,7 +2,7 @@
 """
 SessionStart hook — inject Apogee's rules, keep AI tooling out of git, auto-prime managed projects.
 
-Four jobs:
+Five jobs:
 
 0. **Rules injection.** Apogee's general rules (`rules/RULES.md`) and tone (`rules/SOUL.md`) live
    in the plugin, not in the project's `CLAUDE.md`, so they update with the plugin and a project's
@@ -37,10 +37,15 @@ Four jobs:
    with a warning when the branch or HEAD has moved since, and moved to `<stem>.picked-up.md`:
    one session picks it up. Otherwise the waiting files are listed for the user to choose from.
 
+5. **Roadmap reminder.** On `startup` and `clear`, one line per `docs/apogee/roadmap/roadmap*.md`
+   (the frontmatter only): the current milestone ready to ship and unreleased, past its deadline,
+   or the days left. A milestone not started, or a file that does not parse, gets no line.
+   Context only.
+
 **Rules in parts.** Claude Code keeps at most 10,000 characters of one hook's additionalContext
 in context; past that it saves the output to a file and shows a 2 KB preview. The limit is per
 hook command, so the rules go out as parts: `--rules N` prints part N, cut at section headings to
-at most RULES_PART_CHARS, and hooks.json runs one command per part. Jobs 1-4 run in the command
+at most RULES_PART_CHARS, and hooks.json runs one command per part. Jobs 1-5 run in the command
 without `--rules` and stay short. The self-test checks that hooks.json has a command for every
 part, so a rule file that grows fails `validate.sh` instead of going silently missing.
 
@@ -53,6 +58,8 @@ under the same `docs/apogee/` gate. Nothing else runs in that mode.
 Fail-open: any parse/IO error exits 0 with no output, so session start is never blocked.
 """
 
+import datetime
+import itertools
 import json
 import os
 import subprocess
@@ -87,7 +94,7 @@ SUBAGENT_PREAMBLE = (
 # so they get all of RULES.md.
 MAIN_ONLY_SECTIONS = ("Work loop", "Delegation", "Tools", "Texts and UI")
 SLIM_AGENTS = {"apogee:scout", "apogee:worker", "apogee:test-runner", "apogee:fact-checker",
-               "apogee:researcher", "apogee:tester"}
+               "apogee:researcher", "apogee:tester", "apogee:tracker"}
 EXCLUDE_COMMENT = "# Apogee: AI tooling is local-only by decision (see exclude-list.txt in the plugin)"
 # Live worktrees at which the cleanup reminder fires even when none is merged yet.
 LIVE_WORKTREE_THRESHOLD = 5
@@ -102,6 +109,9 @@ HANDOFF_MAX_CHARS = 7000
 PICKED_KEEP_DAYS = 7
 # One part of the rules per hook command, under Claude Code's 10,000-character hook limit.
 RULES_PART_CHARS = 9000
+# The roadmap reminder reads at most this many roadmap files, and this many lines of each.
+ROADMAP_MAX_FILES = 5
+ROADMAP_FRONTMATTER_LINES = 40
 HOOKS_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks.json")
 
 
@@ -230,6 +240,54 @@ def cleanup_reminder(cwd: str) -> str:
         "Mention this to the user once, in one line, and offer /apogee:cleanup (it checks for "
         "uncommitted work and removes only what they pick)."
     )
+
+
+def _days(n: int) -> str:
+    return f"{n} day" if n == 1 else f"{n} days"
+
+
+def roadmap_reminders(roadmap_dir: str, today: datetime.date) -> str:
+    """One line per roadmap file in `roadmap_dir` whose current milestone is ready to ship, past
+    its deadline or counting down; '' when nothing applies. Reads only each file's frontmatter."""
+    try:
+        names = sorted(n for n in os.listdir(roadmap_dir)
+                       if n.startswith("roadmap") and n.endswith(".md"))[:ROADMAP_MAX_FILES]
+    except OSError:
+        return ""
+    lines = []
+    for name in names:
+        try:
+            with open(os.path.join(roadmap_dir, name), encoding="utf-8") as f:
+                head = []
+                for line in itertools.islice(f, ROADMAP_FRONTMATTER_LINES):
+                    head.append(line)
+                    if len(head) > 1 and line.strip() == "---":
+                        break
+            fields = _frontmatter("".join(head))
+            current = fields.get("current", "")
+            ready = fields.get("ready-since", "")
+            deadline = fields.get("deadline", "")
+            if not current or not (ready or deadline):
+                continue
+            track = fields.get("track", "")
+            label = f"Roadmap {track}" if track not in ("", "main") else "Roadmap"
+            if ready:
+                since = datetime.datetime.strptime(ready, "%Y-%m-%d").date()
+                lines.append(
+                    f"{label}: {current} has been ready to ship for {_days(max((today - since).days, 0))} "
+                    "and is not released. Tell the user in one line and name /apogee:release.")
+                continue
+            due = datetime.datetime.strptime(deadline, "%Y-%m-%d").date()
+            if due < today:
+                lines.append(
+                    f"{label}: {current} is {_days((today - due).days)} past its deadline ({deadline}). "
+                    "Tell the user in one line and offer /apogee:roadmap check: the default is to "
+                    "cut scope, not to move the date.")
+            else:
+                lines.append(f"{label}: {current}, {_days((due - today).days)} left until {deadline}.")
+        except (OSError, ValueError):
+            continue
+    return "\n".join(lines)
 
 
 def has_apogee_docs(start: str) -> bool:
@@ -492,11 +550,15 @@ def main() -> None:
 
     context = []
     if data.get("source", "") in ACTIVE_SOURCES:
-        if apogee_docs_dir(cwd):
+        docs = apogee_docs_dir(cwd)
+        if docs:
             context.append(PRIME_DIRECTIVE)
         reminder = cleanup_reminder(cwd)
         if reminder:
             context.append(reminder)
+        roadmap = roadmap_reminders(os.path.join(docs, "roadmap"), datetime.date.today()) if docs else ""
+        if roadmap:
+            context.append(roadmap)
         handoff = handoff_context(cwd)
         if handoff:
             context.append(handoff)
@@ -776,6 +838,53 @@ def _run_self_test() -> None:
         handoff_context(sub)
         check("handoff: old picked-up files are pruned, the legacy one too",
               (os.path.exists(stale), os.path.exists(legacy_picked)), (False, False))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        today = datetime.date(2026, 12, 10)
+
+        def write_roadmap(name, **fields):
+            body = "".join(f"{k.replace('_', '-')}: {v}\n" for k, v in fields.items())
+            with open(os.path.join(tmp, name), "w", encoding="utf-8") as f:
+                f.write(f"---\nproject: p\n{body}---\n\n# Roadmap\n")
+
+        check("roadmap: no directory -> nothing", roadmap_reminders(os.path.join(tmp, "none"), today), "")
+        check("roadmap: empty directory -> nothing", roadmap_reminders(tmp, today), "")
+        write_roadmap("roadmap.md", track="main", current="M1", deadline="2026-12-28")
+        check("roadmap: deadline ahead -> days left",
+              roadmap_reminders(tmp, today), "Roadmap: M1, 18 days left until 2026-12-28.")
+        write_roadmap("roadmap.md", track="main", current="M1", deadline="2026-12-11")
+        check("roadmap: one day left", "1 day left" in roadmap_reminders(tmp, today), True)
+        write_roadmap("roadmap.md", track="main", current="M1", deadline="2026-12-10")
+        check("roadmap: deadline today -> 0 days left", "0 days left" in roadmap_reminders(tmp, today), True)
+        write_roadmap("roadmap.md", track="main", current="M1", deadline="2026-12-07")
+        past = roadmap_reminders(tmp, today)
+        check("roadmap: past deadline",
+              ("M1 is 3 days past its deadline (2026-12-07)" in past, "/apogee:roadmap check" in past),
+              (True, True))
+        write_roadmap("roadmap.md", track="main", current="M1", deadline="2026-12-07", ready_since="2026-12-08")
+        ready = roadmap_reminders(tmp, today)
+        check("roadmap: ready-since wins over the deadline",
+              ("ready to ship for 2 days" in ready, "/apogee:release" in ready, "deadline" in ready),
+              (True, True, False))
+        write_roadmap("roadmap.md", track="main", current="M1")
+        check("roadmap: milestone not started -> nothing", roadmap_reminders(tmp, today), "")
+        write_roadmap("roadmap.md", track="main", deadline="2026-12-07")
+        check("roadmap: no current -> nothing", roadmap_reminders(tmp, today), "")
+        write_roadmap("roadmap.md", track="main", current="M1", deadline="soon")
+        check("roadmap: malformed date -> nothing", roadmap_reminders(tmp, today), "")
+        with open(os.path.join(tmp, "roadmap.md"), "wb") as f:
+            f.write(b"---\ncurrent: M1\ndeadline: 2026-12-07\n\xff\n---\n")
+        check("roadmap: invalid UTF-8 -> nothing", roadmap_reminders(tmp, today), "")
+        with open(os.path.join(tmp, "roadmap.md"), "w", encoding="utf-8") as f:
+            f.write("no frontmatter\n")
+        check("roadmap: no frontmatter -> nothing", roadmap_reminders(tmp, today), "")
+        write_roadmap("roadmap.md", track="main", current="M2", deadline="2026-12-28")
+        write_roadmap("roadmap-web.md", track="web", current="M1", deadline="2026-12-07")
+        write_roadmap("analysis.md", current="M9", deadline="2026-12-07")
+        two = roadmap_reminders(tmp, today).splitlines()
+        check("roadmap: one line per roadmap file, the track named unless main",
+              (len(two), two[0].startswith("Roadmap web: M1"), two[1].startswith("Roadmap: M2")),
+              (2, True, True))
 
     print("\n" + ("All tests passed." if ok else "SOME TESTS FAILED."))
     raise SystemExit(0 if ok else 1)

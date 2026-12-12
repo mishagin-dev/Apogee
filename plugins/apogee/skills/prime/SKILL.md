@@ -26,6 +26,12 @@ Load core context for the project.
 2. `docs/apogee/ai-context/project-structure.md`
 3. *(only if no task was given in `$ARGUMENTS`)* `docs/apogee/ai-context/progress.md`
 4. *(only if `deploy_mode`)* `docs/apogee/ai-context/deployment-infrastructure.md`
+5. *(only if `docs/apogee/roadmap/` holds `roadmap.md` or `roadmap-<track>.md`)* not a Read: in
+   the same message, one Bash call per file,
+   `python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py" status docs/apogee/roadmap`
+   with `--track <track>` for `roadmap-<track>.md`. Its one line is the plan: the current
+   milestone, its target, days left, what is open. The roadmap files themselves are not read here;
+   `/apogee:roadmap` reads them when the plan is the task.
 
 **If a core doc is missing or still a scaffold stub** (it carries the `apogee:scaffold-stub` sentinel — `setup.sh` creates these placeholders), it isn't fatal — the project isn't initialized yet. **Do not load a stub as real context** (it's generic placeholder text): note which docs are absent or stub-only and suggest running `/apogee:init` to research the codebase and fill them, then continue with whatever real context is available.
 
@@ -35,6 +41,8 @@ After reading, briefly confirm:
 - What this project is
 - Current status and recent progress, immediate priorities or blockers — *only if `progress.md`
   was actually loaded (i.e. no task was given); don't claim to know this when it wasn't read*
+- The roadmap line of each track, verbatim, when there is a roadmap: what comes next is there,
+  not in `progress.md`
 - Whether `--deploy` was active (or note it was skipped if the user might want infra context)
 - Anything from the `docs/apogee/README.md` index that is relevant to the task (a domain note, the
   design system), so the user knows it was seen
