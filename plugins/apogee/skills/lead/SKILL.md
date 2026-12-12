@@ -47,14 +47,15 @@ replace it.
 **The task `plan`.** The word `plan` instead of a task means the plan approved last in this
 session (`/apogee:plan-feature`), else the newest file in `.claude/plans/`; its title is the task
 and its steps are the first draft of the units. Say which plan you took, in one line; no approved
-plan and no file there: say so and stop. For a `plan` task on `develop` or the production branch,
-open the unit first with `/apogee:start <slug>` (slug from the plan's title; start infers the
+plan and no file there: say so and stop. For a `plan` task on `develop` or the production branch
+(a plan of one epic; several epics: the next paragraph), open the unit first with `/apogee:start <slug>` (slug from the plan's title; start infers the
 type, and a research plan has no branch to open); on a work branch, continue on it.
 
 **A plan of several epics** (a milestone plan from `/apogee:plan-feature`, one epic per roadmap
 item) runs one epic at a time, in the plan's order (br's order once recorded: `br ready -t epic`):
 `/apogee:start <slug> epic: <id> item: <item>`, steps 1–6 for that epic's steps, then
-`/apogee:finish`, then the next epic from `develop`. Each epic is its own branch, review and
+`/apogee:finish`, run by you, then the next epic from `develop`; step 6's report comes once, after
+the last epic, with a line per epic. Each epic is its own branch, review and
 merge; the units inside an epic run in parallel as below. Epics of one wave are not run side by
 side yet: a branch each would need a worktree each. Say the order once at the start, and after
 each finish, one line on what is done and what comes next.
@@ -128,7 +129,7 @@ moves and pushes stay with you; workers never touch git state.
 At the end, a short tally for the user: each unit, which agent did it, whether it passed on the
 first try, what you redid by hand. This is the data the user compares lead and solo modes by;
 keep it factual. Close with the next step: `/apogee:finish` runs the review, the docs and the
-merge.
+merge (a plan of several epics has run it after each epic already).
 
 ## Team mode (`--team`)
 

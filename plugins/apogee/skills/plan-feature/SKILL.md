@@ -30,14 +30,21 @@ as the feature to plan.
 
 ## With a roadmap: what to plan
 
-When `docs/apogee/roadmap/roadmap.md` exists and `$ARGUMENTS` names no one feature (empty, or
-`milestone`, `release`, a milestone id), read the roadmap first: `roadmap.py scope --json`
+When `docs/apogee/roadmap/` holds a `roadmap*.md` and `$ARGUMENTS` names no one feature, read the
+roadmap first: `roadmap.py scope --json`
 (`python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py" scope --json`), the current
-milestone with its target version and its items, done or not. Then one `AskUserQuestion`: the
-whole milestone, its open items counted, must-haves and nice-to-haves (recommended); and the two
-open must-haves to plan alone, one option each; the rest of the open items are listed in the
-question for "Other". A milestone with one open item: plan that item, no question. Nothing open:
-say so and point at `/apogee:roadmap check`.
+milestone with its target version and its items, done or not. Several tracks
+(`roadmap-<track>.md` beside `roadmap.md`): `scope --track <track> --json` for each, and the
+question below names the track of each option; a milestone plan covers one track's milestone.
+
+- `$ARGUMENTS` is `milestone`, `release` or a milestone id: the whole current milestone, no
+  question.
+- Empty: one `AskUserQuestion`. First option the whole milestone, its open items counted, the
+  must-haves and nice-to-haves (recommended); then one option per open item to plan alone, up to
+  three, must-haves first, then nice-to-haves; the open items left over are listed in the
+  question for "Other".
+- One open item: plan that item, no question. Nothing open: say so and point at
+  `/apogee:roadmap check`.
 
 A feature the user names that is not in the current milestone's scope is named in the plan as
 outside it, with where `/apogee:roadmap add` would place it (Plan Mode only reads; `add` runs
@@ -53,9 +60,10 @@ One plan for every open item of the milestone, so the order and the parallelism 
   `item: none`.
 - **Priority**: must-haves before nice-to-haves; a nice-to-have that would push a must-have past
   the deadline is named as the first to cut.
-- **Order**: an epic follows the ones it depends on, from the analysis's `needs` lines and from
-  the code (an API before its client). An epic that changes files another epic also changes runs
-  after it.
+- **Order**: an epic follows the ones it depends on, from the `- <id> needs <id>` lines of the
+  Dependencies section of `docs/apogee/roadmap/analysis.md` and from the code (an API before its
+  client). An epic that changes files another epic also changes runs after it. Each such order is
+  a dependency in the table, so it is recorded in br and not only written down.
 - **Waves**: epics with no dependency between them and disjoint file sets form a wave. A table
   closes the plan: wave, epic, item, must or nice, depends on, files. Today the epics run one
   after another in that order (one branch at a time, the units inside an epic in parallel under a
@@ -99,8 +107,8 @@ as usual and note it in the report), and `/apogee:init`. Then:
 - **Lead (by flag or answer):** run `/apogee:lead plan` (plus `--team` or `--workflow`). Its
   `/apogee:start` links the recorded epic (`epic: <id>`). The lead takes this plan, opens the
   branch when the session is on `develop`, and ends by pointing at `/apogee:finish`. A milestone
-  plan: the lead takes its epics in the plan's order, each opened, built and finished before the
-  next ("The task `plan`" in `apogee:lead`).
+  plan: the lead takes its epics in the plan's order and runs `/apogee:finish` after each, before
+  the next ("A plan of several epics" in `apogee:lead`).
 - **As usual:** in a beads + git-flow project hand off to `/apogee:run-plan`, which builds the
   epics of the current milestone in br's order; else open the work with `/apogee:start` (and
   close it with `/apogee:finish`).
