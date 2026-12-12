@@ -34,6 +34,10 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
   project's `docs/apogee/roadmap/` (local-only), its `roadmap.py` is called by absolute path like
   `apogee:qa`'s scripts, and it only states a verdict: nothing in it blocks a release. Linear is the
   human view, written through the `apogee:tracker` agent; YouTrack is read on request only.
+- **A host project's git holds only the product** (code, `README.md`, `CHANGELOG.md`, docs for
+  people); every tool file, the text guide and glossary included, lives under `docs/apogee/`.
+  The rule is in RULES.md "Files"; a skill that would write a tool file into the tracked tree is
+  a defect.
 - **Machinery vs content vs preferences** — respect the boundary (ADR 0002): hooks/skills go in
   `plugins/apogee/`; project templates in `scaffold/`; personal prefs stay in `~/.claude/settings.json`.
 
