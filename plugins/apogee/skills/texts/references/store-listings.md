@@ -1,7 +1,7 @@
 # Store listings
 
 How to write the App Store and Google Play listings of an app, per locale. The voice and terms come
-from `docs/texts/guide.md` and `docs/texts/glossary.md`; the translation rules are in
+from `docs/apogee/texts/guide.md` and `docs/apogee/texts/glossary.md`; the translation rules are in
 [translation.md](translation.md). Store limits change: where this file gives a number it was read
 from the store's own documentation (see Sources), and a limit not listed is checked in App Store
 Connect or Play Console before writing.
