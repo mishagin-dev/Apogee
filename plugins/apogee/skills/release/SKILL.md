@@ -74,15 +74,19 @@ If `$ARGUMENTS` is empty, run the normal suggestion flow in Step 1.
 3. **Resume check.** Run `git branch --show-current`.
    - Already on a `release/<slug>` branch → **resume mid-flow**: skip Step 2 (don't re-`start`),
      pick up at Step 3 with `<version>` = the branch's slug
-     (`release/1.9.0` → `1.9.0`). In the `prerelease` scheme the slug is the core: with a stage,
-     `<version>` is that stage's next pre-release of it; without one, the final core
-     ([references/schemes.md](references/schemes.md)). Every step below is written to be idempotent for exactly
+     (`release/1.9.0` → `1.9.0`). In the `prerelease` scheme the slug is the core, and which
+     `<version>` it prepares (a pre-release in progress, the next of a stage, or the final) is
+     [references/schemes.md](references/schemes.md) "Which version"; a new pre-release needs the
+     clean tree of guardrail 4. Every step below is written to be idempotent for exactly
      this case — re-running this command on a partially-finished release branch must not
      duplicate a CHANGELOG section or create a redundant commit. Version-source detection
      (below) also re-runs on resume — it's read-only and cheap, and its result is needed by
      every later step regardless of how far a prior partial run got.
    - On a `hotfix/<slug>` branch → STOP: finish it with `/apogee:finish`.
-   - On `develop`/`main`/anything else → proceed from Step 1 (fresh release).
+   - On `develop`/`main`/anything else → proceed from Step 1 (fresh release). A `release/*`
+     branch already open (`git branch --list 'release/*'`): git-flow allows one, so STOP and name
+     it, except in the `prerelease` scheme, where [references/schemes.md](references/schemes.md)
+     "On `develop`" says when to continue on it.
 
 4. **Clean-tree guardrail** (only when starting fresh, not on resume — a resumed branch may
    legitimately have uncommitted manifest edits from a prior partial run, handled by later
@@ -99,9 +103,10 @@ Skip the SemVer-suggestion part of this step entirely on resume (version is alre
 branch name) — but still show the Version-source detection summary below, since the user should
 see it even on resume.
 
-1. **Scan commits since the last final tag** (pre-release tags do not count):
+1. **Scan commits since the last final tag** (pre-release tags do not count;
+   [references/schemes.md](references/schemes.md) "Final tags"):
    ```bash
-   last=$(git describe --tags --abbrev=0 --exclude '*-*' 2>/dev/null)
+   last=$(git describe --tags --abbrev=0 --exclude '*-alpha.*' --exclude '*-beta.*' --exclude '*-rc.*' 2>/dev/null)
    git log ${last:+$last..}HEAD --no-merges --format='%s'
    ```
    No tag yet → the whole history is scanned (first release).
@@ -116,8 +121,9 @@ see it even on resume.
    - `$ARGUMENTS` has a bump keyword (`major`/`minor`/`patch`) → apply that bump to `last`
      instead of the scanned suggestion.
    - Otherwise → use the scanned suggestion.
-   - A stage (`prerelease` scheme): the result is the core, and `<version>` is
-     `<core>-<stage>.1`; the branch is still `release/<core>`.
+   - A stage (`prerelease` scheme): the result is the core, and `<version>` is that stage's next
+     pre-release of it ([references/schemes.md](references/schemes.md) "Which version"); the
+     branch is still `release/<core>`.
    - Apply the tag-prefix style resolved in section A(d). Manifests and the CHANGELOG header
      always get the bare number (`1.9.0`); the reference names the two forms `<number>` and
      `<tag>`.

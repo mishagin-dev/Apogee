@@ -34,9 +34,11 @@ this skill's internals; don't run them directly.
   several (`in platform`). Present → open in a zone worktree (below). In a repository without
   submodules, `zone` alone asks for one: the branch in its own worktree, for branches that run
   side by side.
-- **Version** (hotfix only). `version: <x.y.z>`, else the last final tag with the patch number
-  bumped (`git describe --tags --abbrev=0 --exclude '*-*'`, so a pre-release tag never counts,
-  keeping its `v` prefix style). The hotfix branch is named
+- **Version** (hotfix only). `version: <x.y.z>`, else the last final tag of the production
+  branch with the patch number bumped (`git describe --tags --abbrev=0 --exclude '*-alpha.*'
+  --exclude '*-beta.*' --exclude '*-rc.*' <production branch>`, so neither a pre-release tag nor
+  the branch you stand on decides it), keeping its `v` prefix style. In the `build` scheme the
+  finish raises the build number past every open branch's (`apogee:release` references/schemes.md). The hotfix branch is named
   after the version, as git-flow expects; the slug goes into the br epic title and the report.
 
 ---

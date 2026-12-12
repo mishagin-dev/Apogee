@@ -3,7 +3,9 @@
 Shared by `/apogee:release` (a `release/<version>` branch cut from `develop`) and `/apogee:finish`
 on a `hotfix/<version>` branch. Both arrive here on the branch, with `<version>` fixed (the branch
 slug, or for a pre-release that slug with its `-<stage>.N`). The project's versioning scheme
-(`plain`, `prerelease`, `build`) is in [schemes.md](schemes.md); what it changes is named below. Two forms derive from it: `<number>`, the version without any `v` prefix, which goes into
+(`plain`, `prerelease`, `build`) is in [schemes.md](schemes.md); what it changes is named below.
+On a release branch in the `prerelease` scheme, `/apogee:finish` and a resumed `/apogee:release`
+take `<version>` from [schemes.md](schemes.md) "Which version", never the final by default. Two forms derive from it: `<number>`, the version without any `v` prefix, which goes into
 manifests, the CHANGELOG header and commit subjects; and `<tag>`, the tag git-flow creates,
 `gitflow.prefix.versiontag` + `<version>`. Everything below is idempotent: re-running on a partially prepared branch must not
 duplicate a CHANGELOG section or create a redundant commit. The branch type (`release` or
@@ -47,7 +49,9 @@ b. **Else scan standalone candidates**, in this order, for an EXISTING version f
      carry a version field. Falls through to (c).
 
    If multiple candidates match with **differing** current values → STOP, list every match,
-   ask the user which is authoritative (or whether to bump all of them). Don't guess.
+   ask the user which is authoritative (or whether to bump all of them). Don't guess. Each value
+   is compared in its file's own form: `1.4.0-beta.1`, `1.4.0b1` and a store `1.4.0` are one
+   version ([schemes.md](schemes.md) "prerelease").
 
 c. **If nothing matched** → **"CHANGELOG + git tag only" mode**. Surface this explicitly to the
    user in the version confirmation ("no version manifest detected — this release is tracked via
@@ -87,8 +91,8 @@ into `pyproject.toml` in the PEP 440 form and into app manifests as the core onl
 same pass ([schemes.md](schemes.md) "build").
 
 **Idempotency:** before editing each file, read its current version. If it already reads
-`<number>` (in that file's form), leave that file untouched, its build number included — this
-makes a re-run on a resumed branch a no-op here.
+`<number>` (in that file's form), leave its version untouched — this makes a re-run on a resumed
+branch a no-op here. The build number is decided on its own ([schemes.md](schemes.md) "build").
 
 ---
 
@@ -105,7 +109,8 @@ Otherwise, generate the entry:
 1. **Range** = commits since the last final tag (reuse the scan from version selection); for a
    pre-release, since the previous tag of its series ([schemes.md](schemes.md) "prerelease"):
    ```bash
-   last=$(git describe --tags --abbrev=0 --exclude '*-*' 2>/dev/null)   # a pre-release: drop --exclude
+   last=$(git describe --tags --abbrev=0 --exclude '*-alpha.*' --exclude '*-beta.*' --exclude '*-rc.*' 2>/dev/null)
+   # a pre-release: the previous tag of its series, `git describe --tags --abbrev=0` without the excludes
    git log ${last:+$last..}HEAD --no-merges --format='%s'
    ```
 2. **Group** the Conventional Commit subjects into [Keep a Changelog](https://keepachangelog.com/)
@@ -114,6 +119,8 @@ Otherwise, generate the entry:
    - `fix` → **Fixed**
    - `perf`, `refactor`, `docs` → **Changed**
    - `chore`, `style`, `ci`, `test` → omit (noise), unless user-visible.
+   - The release's own prep commits (`docs(changelog): Update for …`, `chore(release): …`) →
+     omit: a final's range holds those of its pre-releases.
 3. **Write** a new section at the top of `CHANGELOG.md` (create the file with a Keep a
    Changelog + SemVer header if absent):
    ```markdown
@@ -250,7 +257,8 @@ to an agent ([ADR 0007](../../../../../docs/decisions/0007-production-branch-wal
 of the wall is that no phrasing unlocks it.
 
 **After the hand-over, the release branch is the operator's.** Make no further commit on it, not
-even a one-line fix, until the operator says the finish has NOT been run yet. `git flow release
+even a one-line fix, until the operator says the finish has NOT been run yet (for a pre-release:
+until they say its tag exists, since a commit before it would leave the printed SHA behind). `git flow release
 finish` checks out `main` and runs a merge in this same working tree; a `git commit` issued by the
 agent while that merge is open completes the merge with the agent's message and staged files,
 and the finish fails half-way (no tag, no back-merge). If something must change after the

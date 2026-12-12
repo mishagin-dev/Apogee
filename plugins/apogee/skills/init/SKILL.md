@@ -89,7 +89,7 @@ are not part of it: the project already has them.
 | Roadmap | `docs/apogee/roadmap/roadmap*.md` exists | Phase 2 "Roadmap" (`adopt`) |
 | Linear | no roadmap, or `docs/apogee/roadmap/trackers.json` exists | `apogee:roadmap` step 9 of `new` |
 | Beads block | no `trackers.json`, or it has `linear.beads_title` | set it in the owner's language, no question |
-| Versioning | Project Rules has a `Versioning:` line | Phase 2 "Versioning" |
+| Versioning | Project Rules has a `Versioning: plain`, `prerelease` or `build` line | Phase 2 "Versioning" (no "not now") |
 
 A line also counts as set when Project Rules holds `<Setup>: not now` (`CI: not now`): the owner
 declined it before. Each decline is recorded that way, by appending only that line to Project
@@ -176,7 +176,8 @@ Present, for approval:
   with the inferred one first (`apogee:release` references/schemes.md, "No line yet"): `plain`
   (`a.b.c`), `prerelease` (alpha, beta, rc before the final), `build` (`a.b.c` plus the build
   number the App Store and Google Play order uploads by). The answer goes into the root
-  `CLAUDE.md` Project Rules as `Versioning: <scheme>`.
+  `CLAUDE.md` Project Rules as `Versioning: <scheme>`. It has no "not now": every release needs
+  a scheme, so the inferred one is the answer when the owner gives none.
 - **Roadmap** — when `docs/apogee/roadmap/` has none: `apogee:roadmap new` with the brief on a
   project without code, `adopt` on one with code (the brief, if any, as added intent). A project
   with a roadmap: nothing.
