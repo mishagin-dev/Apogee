@@ -152,7 +152,7 @@ tree, a failing gate, open steps), STOP and surface it.
    the report.
 
    **Linear.** When `docs/apogee/roadmap/links.json` exists in the main checkout, bring Linear
-   level after the tick: the `publish` steps 1–5 of that reference ("Who runs it"), without
+   level after the tick: the `publish` steps 1–6 of that reference ("Who runs it"), without
    asking. A failure goes into the report and stops nothing.
 10. **Report:** branch, commit count, one-line summary, docs touched, worktrees removed, pushed or
     not, anything carried forward (low-severity review notes, skipped docs and why). Then run

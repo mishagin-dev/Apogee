@@ -171,7 +171,7 @@ config. A refusal (an item of a shipped milestone, in `Later` or `Never`, unknow
 the owner; the branch stays open, and the item is decided again rather than written by hand.
 
 **Linear.** After the link, when `docs/apogee/roadmap/links.json` exists in the main checkout,
-bring Linear level the way `/apogee:finish` does, without asking: the `publish` steps 1–5 of
+bring Linear level the way `/apogee:finish` does, without asking: the `publish` steps 1–6 of
 `${CLAUDE_PLUGIN_ROOT}/skills/roadmap/references/trackers.md` ("Who runs it"). The item's issue
 moves to the team's started state (In Progress) now, not at the finish: an item recorded on an
 open branch counts as started, with or without br. A failure goes into the report and stops
