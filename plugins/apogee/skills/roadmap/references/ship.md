@@ -65,7 +65,8 @@ recommended first:
 1. **Ship reduced.** Move every unfinished must-have to the next milestone with a Deferred line,
    and ship what passes. Recommended unless a criterion cannot pass without them.
 2. **Extend once**, by at most a quarter of the budget. Offered only when everything left is a
-   must-have with no unknowns. Record it under Exceptions with the date, the new deadline and why;
+   must-have with no unknowns. Record it under Exceptions with the date, the new deadline (the
+   line must name it, or lint refuses the extension) and why;
    a second extension is not offered.
 3. **Drop the milestone.** Its scope moves to later milestones, `Later` or `Never`.
 
@@ -89,5 +90,7 @@ A release criterion cannot be added by `add`: that is a change after the start (
 ## Freeze
 
 From `roadmap.py start`, a milestone's criteria do not change. Changing one needs a line under
-Exceptions: the date, which criterion replaced which, and why. Lint refuses a changed hash without
-one. A criterion that turned out wrong is replaced in the open, not edited to pass.
+Exceptions dated that day (which criterion replaced which, and why), then
+`roadmap.py except <dir> <milestone>`, which records the new criteria. Lint refuses a changed hash
+until then, and again at the next change. A criterion that turned out wrong is replaced in the
+open, not edited to pass.

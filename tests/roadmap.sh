@@ -91,7 +91,10 @@ run python3 "$script" lint "$work"
 if [ "$rc" -eq 1 ] && grep -q ': criteria-frozen: ' <<<"$out"; then verdict "an edited criterion trips the freeze" ok; else verdict "an edited criterion trips the freeze (exit $rc): $out" bad; fi
 awk '{ print } /^### Exceptions$/ && !done { print "- 2026-12-15 criterion reworded: the status code was wrong"; done = 1 }' "$work/roadmap.md" > "$sb/excused.md"
 mv "$sb/excused.md" "$work/roadmap.md"
-expect_rc "a dated Exceptions line clears the freeze" 0 python3 "$script" lint "$work"
+expect_rc "a dated Exceptions line alone does not clear the freeze" 1 python3 "$script" lint "$work"
+expect_rc "except without a line of that day is refused" 1 python3 "$script" except "$work" M1 --today 2026-12-16
+expect_rc "except records the reworded criteria" 0 python3 "$script" except "$work" M1 --today 2026-12-15
+expect_rc "a recorded exception clears the freeze" 0 python3 "$script" lint "$work"
 
 russian="$sb/russian"
 mkdir "$russian"

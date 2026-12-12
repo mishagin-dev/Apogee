@@ -225,6 +225,12 @@ session, which `init` had no place for.
    first step: it already sets up git, the scaffold, `br` and git-flow.
 5. **A bare `/apogee:roadmap` asks the mode** through `AskUserQuestion`, instead of guessing
    `check`.
+6. **Each exception is tied to its change.** The branch review found that one dated Exceptions
+   line silenced the freeze for the rest of the milestone: any later change of criteria or
+   deadline passed lint. Now an extension is excused only by a line that names the new deadline,
+   and changed criteria only once `roadmap.py except` records them (it re-hashes them when a line
+   dated that day exists). A second silent change trips the rule again. No field was added to the
+   format.
 
 **Rejected.**
 

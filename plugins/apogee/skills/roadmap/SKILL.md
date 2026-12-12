@@ -27,7 +27,8 @@ keys, ids and keywords stay as [format.md](references/format.md) writes them.
 
 `roadmap.py` in this skill stands for `python3
 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py"`: `roadmap.py lint <dir>`,
-`roadmap.py status <dir>` and `roadmap.py start <dir> <milestone>`. Structure, caps, dates and the
+`roadmap.py status <dir>`, `roadmap.py start <dir> <milestone>` and `roadmap.py except <dir>
+<milestone>` (records changed criteria after their Exceptions line). Structure, caps, dates and the
 criteria freeze are checked by the script, not by the model's reading of its own output.
 
 The same script joins the roadmap to the work, so the other skills never spell a label or a
@@ -67,7 +68,7 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
 - **A lint failure is fixed by moving scope to a later milestone**, never by rewording, merging
   or shrinking items to pass a cap. The caps exist to force the cut.
 - **Criteria are frozen from the start of a milestone.** Changing one needs a dated line under
-  Exceptions that says what replaced what and why.
+  Exceptions that says what replaced what and why, then `roadmap.py except`.
 - **Nothing here blocks a release.** The skill states a verdict and names the next step; the
   owner ships or does not.
 - **The owner's decisions go through `AskUserQuestion`** with concrete options, the recommended

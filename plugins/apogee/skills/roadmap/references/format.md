@@ -119,9 +119,10 @@ reminder reads only these lines; **[lint]** checks them against the body.
     milestone is not a release number: the number is whatever `/apogee:release` derives.
   - `budget`: `<n>d`, calendar days, 1 to 42.
   - `started`, `deadline`: `YYYY-MM-DD`; empty while `planned`, set otherwise, and `deadline` =
-    `started` + `budget`. One extension is allowed, recorded under Exceptions; then `deadline`
-    is at most `started` + `budget` × 1.25.
-  - `criteria-hash`: written by `roadmap.py start`, never by hand; empty while `planned`.
+    `started` + `budget`. One extension is allowed, recorded under Exceptions by a line that
+    names the new deadline; then `deadline` is at most `started` + `budget` × 1.25.
+  - `criteria-hash`: written by `roadmap.py start`, and by `roadmap.py except` after a recorded
+    change of criteria; never by hand; empty while `planned`.
   - `depends`: `none` or earlier milestone ids, comma-separated.
 - **Scope**: `- [ ] <id> <text>` or `- [x] …`; a `~` before the id marks a nice-to-have.
   **[lint]** 1 to 5 must-haves; any number of nice-to-haves. An id is `F-nn` (from the analysis)
@@ -134,9 +135,11 @@ reminder reads only these lines; **[lint]** checks them against the body.
   criteria as a third of the must-haves, rounded up. Wording is the skill's job: a statement
   names an observable result, without adjectives that cannot be measured.
 - **Risks**: `- <risk>. mitigate: <how>` or `… accept: <why>`. **[lint]** At least one line.
-- **Exceptions**: lines that start with a `YYYY-MM-DD` date, or empty. **[lint]** Required to hold a line dated on or after
-  `started` when the current criteria no longer match `criteria-hash`, or when `deadline` is
-  later than `started` + `budget`.
+- **Exceptions**: lines that start with a `YYYY-MM-DD` date, or empty. **[lint]** A `deadline`
+  later than `started` + `budget` needs a line dated on or after `started` that names that
+  deadline. Criteria that no longer match `criteria-hash` are refused until `roadmap.py except`
+  records them, which it does only when a line dated that day says what changed. Each change is
+  excused by its own record: a later silent one trips the rule again.
 
 ### The tail
 

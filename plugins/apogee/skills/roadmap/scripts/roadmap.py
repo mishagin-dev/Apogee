@@ -4,6 +4,7 @@
 Usage: roadmap.py lint <dir> [--track NAME]
        roadmap.py status <dir> [--track NAME] [--json] [--today YYYY-MM-DD]
        roadmap.py start <dir> <milestone-id> [--track NAME] [--today YYYY-MM-DD]
+       roadmap.py except <dir> <milestone-id> [--track NAME] [--today YYYY-MM-DD]
        roadmap.py scope [--dir DIR] [--track NAME] [--json]
        roadmap.py link <item> [--epic ID] [--branch NAME] [--dir DIR]
        roadmap.py item [--branch NAME | --epic ID] [--dir DIR]
@@ -25,6 +26,8 @@ grammar is in skills/roadmap/references/format.md; every rule marked [lint] ther
   start   refuses unless the milestone is planned, every earlier one is shipped and lint is clean;
           then writes status, started, deadline and criteria-hash into the milestone and
           current and deadline into the frontmatter, and nothing else
+  except  after a criterion of a started milestone changed and an Exceptions line dated today
+          says why: records the new criteria-hash, so the next change trips the freeze again
 
 The other commands join the roadmap to the work: an <item> is `<id>` (main track, or the only
 one), `<track>:<id>`, or `none` for technical work. Without --dir they find
@@ -534,24 +537,43 @@ def check_freeze(m: Milestone, add: Add) -> None:
     stored = m.value("criteria-hash")
     if m.value("status") == "planned" or started is None:
         return
-    reasons: List[Tuple[int, str, str]] = []
+    # Each change is excused by its own record, so a later silent change trips the rule again:
+    # criteria by `roadmap.py except` re-hashing them, a deadline by a line naming that deadline.
     if (HASH_RE.match(stored) and "Release criteria" in m.sections
             and stored != criteria_hash([line.text for line in m.entries("Release criteria")])):
-        reasons.append((m.line_of("criteria-hash"), "criteria-frozen",
-                        "the release criteria changed since start; record an Exceptions line dated on or after started"))
+        add(m.line_of("criteria-hash"), "criteria-frozen",
+            f"the release criteria changed since they were recorded; write an Exceptions line dated today, "
+            f"then run roadmap.py except <dir> {m.id}")
     span, budget = deadline_span(m), parse_budget(m.value("budget"))
-    if span is not None and budget is not None and span > budget:
-        reasons.append((m.line_of("deadline"), "deadline-extended",
-                        "deadline is later than started + budget; record an Exceptions line dated on or after started"))
-    if reasons and not any(dated_since(line.text, started) for line in m.entries("Exceptions")):
-        for line_no, rule, message in reasons:
-            add(line_no, rule, message)
+    deadline = m.value("deadline")
+    if (span is not None and budget is not None and span > budget
+            and not any(dated_since(line.text, started) and deadline in line.text for line in m.entries("Exceptions"))):
+        add(m.line_of("deadline"), "deadline-extended",
+            "deadline is later than started + budget; record an Exceptions line dated on or after started "
+            "that names the new deadline")
 
 
 def dated_since(text: str, started: date) -> bool:
     match = EXCEPTION_ITEM.match(text)
     when = parse_date(match.group(1)) if match else None
     return when is not None and when >= started
+
+
+def except_text(text: str, milestone_id: str, today: date) -> Tuple[str, str]:
+    """Records the changed criteria of a started milestone once an Exceptions line dated today says why."""
+    rm = parse_roadmap(text)
+    target = next((m for m in rm.milestones if m.id == milestone_id), None)
+    if target is None:
+        raise Refusal(f"there is no milestone {milestone_id}")
+    if target.value("status") not in ("active", "ready"):
+        raise Refusal(f"{milestone_id} is {target.value('status')}; only a started milestone records an exception")
+    if not any(dated_since(line.text, today) for line in target.entries("Exceptions")):
+        raise Refusal(f"{milestone_id} has no Exceptions line dated {today.isoformat()}: write what changed and why first")
+    criteria = criteria_hash([line.text for line in target.entries("Release criteria")])
+    if criteria == target.value("criteria-hash"):
+        return text, f"the criteria of {milestone_id} are as recorded; nothing to do"
+    return (replace_lines(text, {target.line_of("criteria-hash"): f"- criteria-hash: {criteria}"}),
+            f"recorded the criteria of {milestone_id}")
 
 
 def check_tails(rm: Roadmap, add: Add) -> Dict[str, List[Tuple[int, str]]]:
@@ -1612,10 +1634,10 @@ class Parser(argparse.ArgumentParser):
 def build_parser() -> Parser:
     parser = Parser(prog="roadmap.py", description=__doc__.split("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
-    for name in ("lint", "status", "start"):
+    for name in ("lint", "status", "start", "except"):
         sub = commands.add_parser(name)
         sub.add_argument("dir")
-        if name == "start":
+        if name in ("start", "except"):
             sub.add_argument("milestone")
         sub.add_argument("--track", default="main")
         if name != "lint":
@@ -1673,6 +1695,15 @@ def run_start(args: argparse.Namespace) -> int:
     updated = start_text(text, args.milestone, args.today or date.today())
     with open(roadmap_path, "w", encoding="utf-8", newline="") as handle:
         handle.write(updated)
+    return 0
+
+
+def run_except(args: argparse.Namespace) -> int:
+    roadmap_path = os.path.join(args.dir, roadmap_name(args.track))
+    updated, message = except_text(read_file(roadmap_path), args.milestone, args.today or date.today())
+    with open(roadmap_path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(updated)
+    print(message)
     return 0
 
 
@@ -1805,7 +1836,7 @@ def run_yt(args: argparse.Namespace) -> int:
 
 
 COMMANDS: Dict[str, Callable[[argparse.Namespace], int]] = {
-    "lint": run_lint, "status": run_status, "start": run_start, "scope": run_scope, "link": run_link,
+    "lint": run_lint, "status": run_status, "start": run_start, "except": run_except, "scope": run_scope, "link": run_link,
     "item": run_item, "ready": run_ready, "tick": run_tick, "audit": run_audit, "sync": run_sync,
     "record": run_record, "pull": run_pull, "bind": run_bind, "yt": run_yt, "linear": run_yt,
 }
@@ -2252,11 +2283,31 @@ def run_self_test() -> int:
     check("ready with ready-since is clean", rules(ANALYSIS, ready), [])
     check("ready without ready-since", "frontmatter-ready-since" in rules(ANALYSIS, ready.replace("ready-since: 2026-12-20", "ready-since:")), True)
     extension = started.replace("- deadline: 2026-12-24", "- deadline: 2026-12-26").replace("\ndeadline: 2026-12-24", "\ndeadline: 2026-12-26")
-    excused = extension.replace("### Exceptions\n", "### Exceptions\n- 2026-12-20 one extension: the vendor is late\n", 1)
+    excused = extension.replace("### Exceptions\n", "### Exceptions\n- 2026-12-20 extended to 2026-12-26: the vendor is late\n", 1)
     check("extension without a line", rules(ANALYSIS, extension), ["deadline-extended"])
     check("extension with a dated line", rules(ANALYSIS, excused), [])
     stale = excused.replace("- 2026-12-20", "- 2026-12-01")
     check("exception dated before started", rules(ANALYSIS, stale), ["deadline-extended"])
+    def raises(call: Callable[[], object]) -> bool:
+        try:
+            call()
+        except Refusal:
+            return True
+        return False
+
+    again = excused.replace("extended to 2026-12-26", "extended to 2026-12-25")
+    check("a second silent extension", rules(ANALYSIS, again), ["deadline-extended"])
+    unnamed = extension.replace("### Exceptions\n", "### Exceptions\n- 2026-12-20 one extension: the vendor is late\n", 1)
+    check("an extension line without the new deadline", rules(ANALYSIS, unnamed), ["deadline-extended"])
+    reworded = started.replace("It works. cmd: `make test`", "It works. cmd: `make check`")
+    noted = reworded.replace("### Exceptions\n", "### Exceptions\n- 2026-12-16 make check replaced make test: renamed\n", 1)
+    check("a changed criterion with a line, not recorded", rules(ANALYSIS, noted), ["criteria-frozen"])
+    recorded, _ = except_text(noted, "M1", date(2026, 12, 16))
+    check("except records the criteria", rules(ANALYSIS, recorded), [])
+    check("a second silent criteria change", rules(ANALYSIS, recorded.replace("make check", "make verify")), ["criteria-frozen"])
+    check("except without a line of today", raises(lambda: except_text(noted, "M1", date(2026, 12, 17))), True)
+    check("except unchanged", except_text(started.replace("### Exceptions\n", "### Exceptions\n- 2026-12-16 none\n", 1),
+                                          "M1", date(2026, 12, 16))[1], "the criteria of M1 are as recorded; nothing to do")
 
     check("parse_date valid", parse_date("2026-12-14"), TODAY)
     check("parse_date invalid day", parse_date("2026-02-30"), None)
