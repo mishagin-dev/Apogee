@@ -67,7 +67,10 @@ schema of one issue to offer them).
 2. **Write each body file** it names, in the owner's language, before anything runs. A body is
    written once, when the issue or milestone is created; later runs change only the structure
    (title, milestone, state, blockers, sub-issues, the YouTrack link), so the owner's edits in
-   Linear stay.
+   Linear stay. The one exception is the item of a milestone not started yet: `sync` marks its
+   body `(short)`, and it is the **Result** line plus the `>>> Links` block only, since its scope
+   still moves. When that milestone starts, `sync` names the same file again `(full)` and the full
+   body below replaces the short one.
    - **Item** (the owner's format): a **Result** line, what a person gets; a table of
      properties (version, platform where the project has several, what it waits for, what is
      needed from the owner); **Done when**: outcome bullets, never a list of the steps, which

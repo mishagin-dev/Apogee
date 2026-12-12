@@ -231,6 +231,13 @@ session, which `init` had no place for.
    and changed criteria only once `roadmap.py except` records them (it re-hashes them when a line
    dated that day exists). A second silent change trips the rule again. No field was added to the
    format.
+7. **The first publish is recommended, and bodies follow the milestones.** A session in another
+   project advised against publishing a fresh roadmap (an outward write, a plan that will move,
+   one owner), because the question carried no default and the operator's choice of Linear lives
+   in this repository's memory, not in the skill. `new` and `adopt` now recommend the first
+   publish when a Linear server is connected. The one valid point, that bodies written once go
+   stale while later milestones move, is met by writing a short body (the Result line) for the
+   items of a milestone not started, and asking for the full body when it starts.
 
 **Rejected.**
 
