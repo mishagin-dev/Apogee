@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.7.2] - 2026-12-14
+
+### Fixed
+- `apogee:roadmap`: codes in Linear titles are refused by shape too, not only the ids of the
+  project's own `br` database. `lint` refuses a plan's `E5` or `S7`, a file name or a step id
+  written by its hash (`cxi5.17.1.12`) in an item line or the heading of a milestone not
+  shipped; `sync --check` reads the ids of every `br` database of the project, the root's and
+  each submodule's, and refuses any of them, or a token with a prefix one of them uses, in a
+  title. A hyphenated word (`full-1080p`) or a product (`Node.js`) is not taken for a code.
+  `sync` tells an item whose roadmap label sits on a `br` task or bug apart from one with no
+  label.
+- `apogee:second-opinion`: when Claude Code cuts a long `agy` answer to a preview and saves the
+  rest to a file, the skill reads that file whole before weighing the answer, instead of taking
+  the preview for all of it.
+
 ## [5.7.1] - 2026-12-14
 
 ### Fixed
