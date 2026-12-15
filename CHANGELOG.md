@@ -4,6 +4,47 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.8.0] - 2026-12-15
+
+### Added
+- `apogee:roadmap`: a milestone can be `dropped`. It is terminal like `shipped`, the next
+  milestone starts after it, and `publish` sends its unticked items and their open sub-issues to
+  Linear as canceled; `pull` does not report that cancellation as the owner's.
+- `apogee:roadmap` publish checks what it writes, not only where it writes it. `sync --check`
+  refuses a full item body without one of its three sections (their headings are
+  `linear.sections` in `trackers.json`, which `init` sets), a sub-issue without a title line or
+  text, a code in a body outside a code span, and operations older than the roadmap they were
+  made from. After it, the full item bodies and milestone bodies the run wrote are fact-checked
+  by `apogee:fact-checker` against their sources before anything is sent.
+- `apogee:roadmap`: `sync` and `sync --check` print a note for a title that holds a `br` issue's
+  slug alone, and `start` prints the open questions of the analysis whose `answer by` is the
+  milestone starting or an earlier one.
+
+### Fixed
+- `apogee:roadmap`: `br` ids are found in titles the way people shorten them. An id is
+  `<prefix>-[<slug>-]<hash>`, so `core-zlg9` never matched `core-stand-caddyfile-zlg9`; the forms
+  now come from `br` itself (its prefix and ids), a plan number is any capital letter with
+  digits (`W4`, `R38`), and `sync` refuses to write operations while a title carries a code.
+  Ordinary hyphenated words (`core-data`, `real-time`) are not taken for an id.
+- `apogee:roadmap`: a project with several tracks lints clean. A feature is placed once across
+  all the tracks, and a blocker in another track resolves to that track's issue.
+- `apogee:roadmap`: `lint` refuses a `shipped` milestone that still holds an unticked must-have,
+  and an id placed twice in one roadmap file; a Deferred line of a finished milestone no longer
+  breaks lint when the item moves again.
+- `apogee:roadmap`: the criteria hash is sixteen hex characters and covers `started` and
+  `budget`, which `except` refuses to re-record; an eight-character hash from an earlier version
+  still passes. `except` takes a line dated today on an `active` milestone only.
+- `apogee:roadmap`: the YouTrack update after a finish writes its own `yt-ops.json` and
+  `yt-results.json`, so it no longer breaks the next Linear publish.
+- `apogee:roadmap`: `link` refuses an item in `Later`; `tick` reads `br` whenever the project has
+  it, also without `--epic`, and refuses an item outside an open milestone first; a pre-release
+  tag does not count as a milestone's release; a roadmap label on a `br` task or bug counts as
+  the item's link.
+
+### Changed
+- `apogee:roadmap`: `roadmap.py` stays the one entry point, called by absolute path; its code
+  moved into the `roadmap_lib` package beside it, with no change in behaviour.
+
 ## [5.7.2] - 2026-12-14
 
 ### Fixed
