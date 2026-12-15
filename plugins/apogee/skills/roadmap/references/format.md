@@ -144,7 +144,8 @@ reminder reads only these lines; **[lint]** checks them against the body.
   (`cxi5.17.1.12`), a plan's own number (one capital letter and digits: `E5`, `W4`, `R38`; a
   product named that way, `S3` or `Q4`, is reworded), a file name. **[lint]** (milestones not
   shipped) checks all of it, with the `br` ids and prefix of every database of the project when
-  the project has beads; `sync` and `sync --check` check the same titles again.
+  the project has beads; `sync` and `sync --check` check the same titles again, and print a
+  note, not a refusal, for a slug standing alone.
   **[lint]** 1 to 5 must-haves (0 to 5 for a `shipped` milestone, which may have moved them all
   out; not checked for a `dropped` milestone); any number of nice-to-haves. A `shipped` milestone
   holds no unticked must-have: it moves to a later milestone with a Deferred line first

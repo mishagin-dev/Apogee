@@ -8,7 +8,7 @@ import re
 from datetime import date
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .model import Refusal
+from .model import InputError, Refusal
 from .codes import NO_BR, BrKnown, ids_in, title_codes
 from .lint import criterion_ok
 from .links import (
@@ -17,9 +17,9 @@ from .links import (
     scope_info, tick, with_open_branches,
 )
 from .tracker import (
-    beads_text, bind_apply, bind_plan, check_bodies, check_op_titles, dependencies, format_pull,
-    has_heading, inputs_fingerprint, item_state, pull_diff, record_results, script_of, set_linear,
-    set_youtrack, stale_ops, sync_plan,
+    beads_text, bind_apply, bind_plan, body_notes, check_bodies, check_op_titles, dependencies,
+    format_pull, has_heading, inputs_fingerprint, item_state, op_title_notes, pull_diff,
+    record_results, script_of, set_linear, set_youtrack, stale_ops, sync_plan,
 )
 
 
@@ -373,6 +373,28 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
           tick(project({"main": started}, with_bug("open")), None, "e1"), ("not yet: F-01 still has open issues b1", None))
     check("tick goes once the labelled bug is closed",
           tick(project({"main": started}, with_bug("closed")), None, "e1")[0], "ticked F-01 in M1")
+    open_epic = [epic("e1", labels=["roadmap:F-01"])]
+    check("tick without --epic waits for an open labelled epic",
+          tick(project({"main": started}, open_epic), "F-01", None), ("not yet: F-01 still has open epics e1", None))
+    open_epic[0]["status"] = "closed"
+    message, change = tick(project({"main": started}, open_epic), "F-01", None)
+    check("tick without --epic goes once the epic is closed", (message, ticked(change)),
+          ("ticked F-01 in M1", ["- [x] F-01 One"]))
+    check("tick names open epics and open issues each by its kind",
+          tick(project({"main": started}, [epic("e2", labels=["roadmap:F-01"]), with_bug("open")[1]]), "F-01", None),
+          ("not yet: F-01 still has open epics e2 and issues b1", None))
+    refused("tick refuses an item in Never before it looks for open epics",
+            lambda: tick(project({"main": started}, [epic("e7", labels=["roadmap:F-03"])]), "F-03", None))
+
+    def broken_br(args: List[str]) -> Any:
+        raise InputError("br list: no such file")
+
+    message, change = tick(Project("dir", {"main": started}, broken_br, lambda since: None), "F-01", None)
+    check("tick without --epic goes on when br cannot be read, and says so", (message, ticked(change)),
+          ("ticked F-01 in M1; warning: br could not be read (br list: no such file), so open epics of F-01 "
+           "were not checked", ["- [x] F-01 One"]))
+    message, change = tick(Project("dir", {"main": started}, None, lambda since: None), "F-01", None)
+    check("tick in a project without br", (message, ticked(change)), ("ticked F-01 in M1", ["- [x] F-01 One"]))
     check("audit does not propose a tick while a labelled bug is open, and does once it is closed",
           (audit_info(project({"main": started}, with_bug("open")))["tick"],
            audit_info(project({"main": started}, with_bug("closed")))["tick"]),
@@ -559,6 +581,28 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
                            {"key": "item:F-02", "args": {"id": "L-2", "state": "started"}}], NO_BR),
           ["item:F-01: the title \"Export (R38)\" names R38; it is the item's line in the roadmap: reword it "
            "there, then roadmap.py sync again"])
+    lone = "Edit stand-caddyfile"
+    note = ("{}: the title holds \"stand-caddyfile\", the slug of br issue core-stand-caddyfile-zlg9; if it names "
+            "the issue and not the thing itself, reword the title")
+    check("a slug alone in a title is a note and no refusal",
+          (check_op_titles([{"key": "item:F-01", "args": {"title": lone}}], known),
+           op_title_notes([{"key": "item:F-01", "args": {"title": lone}},
+                           {"key": "milestone:main:M1", "args": {"name": f"1.0.0 — {lone}"}}], known)),
+          ([], [note.format("item:F-01"), note.format("milestone:main:M1")]))
+    check("a slug that opens a title with a capital is noted too",
+          op_title_notes([{"key": "item:F-01", "args": {"title": "Stand-caddyfile for the stand"}}], known),
+          [note.format("item:F-01")])
+    check("a slug with another form of its id is refused and gives no extra note",
+          (len(check_op_titles([{"key": "item:F-01", "args": {"title": "stand-caddyfile (core-zlg9)"}}], known)),
+           op_title_notes([{"key": "item:F-01", "args": {"title": "stand-caddyfile (core-zlg9)"}}], known)),
+          (1, []))
+    check("a single word slug, a slug inside the full id and a title sent as a file give no note",
+          op_title_notes([{"key": "item:F-01", "args": {"title": "Export"}},
+                          {"key": "item:F-02", "args": {"title": "core-stand-caddyfile-zlg9"}},
+                          {"key": "step:e1.1", "args": {"title": "@title:s.md"}}], known), [])
+    check("a sub-issue file's title gets the note too",
+          body_notes([{"key": "step:e1.1", "args": {"title": "@title:s.md", "description": "@rest:s.md"}}],
+                     {"s.md": f"# {lone}\ntext"}.get, known), [note.format("s.md")])
 
     def unlinked_note(proj: Project, epics: Dict[str, List[Dict[str, Any]]]) -> List[str]:
         return [n.split(":")[0] for n in sync_plan(proj, config, epics)["notes"] if "no br epic" in n]
@@ -699,7 +743,8 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("linear adopts an issue", [(op["key"], sorted(op["args"])) for op in sync_plan(
         project(started, adopted), config, {})["ops"] if op["key"] == "item:T-01"],
           [("item:T-01", ["id", "milestone", "state", "title"])])
-    check("tick names YouTrack", tick(project(started, tracked), "F-01", None)[0], "ticked F-01 in M1; youtrack TG-1")
+    no_br = Project("dir", {"main": started}, None, lambda since: None, tracked, analysis)
+    check("tick names YouTrack", tick(no_br, "F-01", None)[0], "ticked F-01 in M1; youtrack TG-1")
 
     names = {key: m["name"] for key, m in links["milestones"].items()}
     snapshot = {"issues": [

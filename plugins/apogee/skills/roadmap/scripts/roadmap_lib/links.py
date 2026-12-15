@@ -11,9 +11,9 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from .model import (
     CONFIG_KEY, FINISHED, ITEM_TOKEN, NONE, PRERELEASE_TAG, ROADMAP_DIR, ROADMAP_FILE,
-    ROADMAP_LABEL, TAIL_ITEM, TAIL_SECTIONS, InputError, Milestone, Refusal, Roadmap, ScopeItem,
+    ROADMAP_LABEL, InputError, Milestone, Refusal, Roadmap, ScopeItem,
     first_open, milestone_label, parse_date, parse_roadmap, parse_scope, read_file, replace_lines,
-    roadmap_name, split_lines,
+    roadmap_name, split_lines, tail_entries,
 )
 
 
@@ -125,12 +125,9 @@ class Project:
             found = next((s for s in parse_scope(m.entries("Scope"))[0] if s.id == item.id), None)
             if found:
                 return Place("scope", m, found, m is current)
-        for name in TAIL_SECTIONS:
-            block = rm.tails.get(name)
-            for line in block.entries() if block else []:
-                match = TAIL_ITEM.match(line.text)
-                if match and match.group(1) == item.id:
-                    return Place(name, None, None, False)
+        for name, _, item_id in tail_entries(rm):
+            if item_id == item.id:
+                return Place(name, None, None, False)
         return Place("missing", None, None, False)
 
     def need_br(self) -> Br:
@@ -393,24 +390,33 @@ def tick(project: Project, token: Optional[str], epic_id: Optional[str]) -> Tupl
     item = project.parse_item(token)
     if item is None:
         return "technical work: nothing to tick", None
-    if epic_id:
-        siblings = [e.get("id") for e in all_epics(project.need_br())
-                    if item.label in (e.get("labels") or []) and e.get("id") != epic_id and not closed(e)]
-        others = open_labelled(project.need_br()).get(item.token, [])
-        if siblings or others:
-            kind = "issues" if others else "epics"
-            return f"not yet: {item.token} still has open {kind} {', '.join(map(str, siblings + others))}", None
     place = project.place(item)
     if place.milestone is None or place.scope is None:
         raise Refusal(f"{item.token} is in {place.describe()}, not in a milestone's scope; nothing was written")
     m = place.milestone
     if not place.open:
         raise Refusal(f"{item.token} is in {place.describe()}, which has shipped or been dropped; nothing was written")
+    unread = ""
+    if project.br is not None:
+        try:
+            siblings = [e.get("id") for e in all_epics(project.br)
+                        if item.label in (e.get("labels") or []) and e.get("id") != epic_id and not closed(e)]
+            others = open_labelled(project.br).get(item.token, [])
+        except InputError as error:
+            # With --epic, br was already read above. Without it the tick never needed br, so a
+            # database that cannot be read does not stop it: the message says what was not checked.
+            if epic_id:
+                raise
+            siblings, others = [], []
+            unread = f"; warning: br could not be read ({error}), so open epics of {item.token} were not checked"
+        if siblings or others:
+            kinds = [f"{kind} {', '.join(map(str, ids))}" for kind, ids in (("epics", siblings), ("issues", others)) if ids]
+            return f"not yet: {item.token} still has open {' and '.join(kinds)}", None
     if place.scope.done:
         return f"{item.token} is already ticked in {m.id}", None
     text = project.texts[item.track]
     line = split_lines(text)[place.scope.line - 1].text
-    message = f"ticked {item.token} in {m.id}"
+    message = f"ticked {item.token} in {m.id}{unread}"
     youtrack = project.links.get("items", {}).get(item.token, {}).get("youtrack")
     if youtrack:
         message += f"; youtrack {youtrack}"

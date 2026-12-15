@@ -223,6 +223,8 @@ groups=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(*
 [ "$groups" = "e1 e2 e3 []" ] && verdict "ready splits run, deferred and unlinked" ok || verdict "ready: $groups" bad
 run in_proj tick --epic e1
 [ "$out" = "not yet: epic e1 is open" ] && verdict "tick waits for the epic to close" ok || verdict "tick waits: $out" bad
+run in_proj tick F-01
+if [ "$out" = "not yet: F-01 still has open epics e1" ] && grep -qxF -- "- [ ] F-01 Sign in for one seeded admin" "$proj/docs/apogee/roadmap/roadmap.md"; then verdict "tick without --epic waits for the open epic" ok; else verdict "tick without --epic: $out" bad; fi
 sed 's/"id": "e1", "title": "Sign in", "status": "open"/"id": "e1", "title": "Sign in", "status": "closed"/' "$proj/.beads/state.json" > "$sb/state.json"
 mv "$sb/state.json" "$proj/.beads/state.json"
 run in_proj tick --epic e1
@@ -284,6 +286,15 @@ json.dump({op["key"]: {"id": "L-%d" % n} for n, op in enumerate(ops)}, open(sys.
 expect_rc "record the results" 0 in_proj record
 run in_proj sync
 [ "$out" = "Linear is level with the roadmap" ] && verdict "sync after record has nothing to send" ok || verdict "sync after record: $out" bad
+# A br slug standing alone in an item's line is a note: sync still writes its operations and exits 0.
+mkdir "$proj/.beads"
+echo '[]' > "$proj/.beads/state.json"
+cp "$rm_dir/roadmap.md" "$sb/roadmap.good"
+sed 's/^\(- \[.\] F-01 .*\)$/\1 sign-in/' "$sb/roadmap.good" > "$rm_dir/roadmap.md"
+run in_proj sync
+if [ "$rc" -eq 0 ] && grep -qxF 'item:F-01: the title holds "sign-in", the slug of br issue proj-sign-in-zq4x; if it names the issue and not the thing itself, reword the title' <<<"$out"; then verdict "sync notes a br slug alone in an item line" ok; else verdict "sync, slug alone (exit $rc): $out" bad; fi
+cp "$sb/roadmap.good" "$rm_dir/roadmap.md"
+rm -r "$proj/.beads"
 # The YouTrack update after finish keeps its own pair of files: sync, --check and record never read them.
 echo '{"ops": [{"key": "youtrack:TG-7", "tool": "youtrack.add_issue_comment", "args": {}}]}' > "$rm_dir/sync/yt-ops.json"
 echo '{"youtrack:TG-7": {"id": "TG-7"}}' > "$rm_dir/sync/yt-results.json"

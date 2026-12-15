@@ -94,6 +94,10 @@ needed only for `intake` and the after-finish update; `done_state` is one of the
    too, which `lint` leaves alone. A `br` id is a code in full, as `<prefix>-<hash>` or as a hash
    with a step number; its slug counts only together with one of these, and `<prefix>-<word>`
    (`core-data`) is not one. A code in a title is fixed in the roadmap, not in `ops.json`.
+   A slug standing alone is not refused, since it is often plain words (`real-time`): `sync`
+   prints a note naming the issue whose slug it is, and `--check` does the same for a
+   sub-issue's title. Reword the line when the slug stands for the issue; leave it when it is
+   the thing itself.
 
    A roadmap label on a `br` task or bug counts as the item's link: its id goes into the beads
    block (unless it is a step of one of the item's epics), its status into the item's state, and
@@ -145,8 +149,20 @@ needed only for `intake` and the after-finish update; `done_state` is one of the
    backticks; a file name is allowed), and a title (an issue's, a milestone's, a sub-issue's first line) carrying a code as step 1 says,
    which `sync` already refused in the roadmap's own lines and `--check` checks again with the
    bodies; fix the file (or the roadmap line, then `sync`) and check again. Nothing runs before it
-   passes. A pass is mechanical: it does not see an invented fact or a missed link; read the
-   titles and bodies once more before running.
+   passes. A pass is mechanical: it does not see an invented fact or a missed link.
+
+   **Then the facts**, when this run wrote a full item body or a milestone body: the session
+   that wrote them is the worst judge of what it made up. One `apogee:fact-checker` call, for
+   all of them together. Its brief names each body file and, beside it, the sources step 2
+   gives for that body: the item's line in the roadmap and its feature in `analysis.md`, the
+   epic to read (`br show <id>`), the milestone's criteria, and for a feature that is as-is
+   its `CHANGELOG.md` entry, commits and tests. It says these sources are what the bodies are
+   checked against (planned work has no code yet), and asks one thing: every statement of a body
+   that no source supports, or that a source contradicts. A finding is fixed in the body file
+   (the statement goes, or the section says that no source says), then `sync --check` again;
+   the agent is not called a second time for the same bodies. A run that wrote only short
+   bodies or sub-issues skips this. When the session does not offer the agent, the report says
+   the bodies went out unchecked.
 4. **Run**: `apogee:tracker`, job `run`, with the paths of `sync/ops.json` and
    `sync/results.json`. When the session does not offer `apogee:tracker`, the main session runs
    the job itself, exactly as the agent's own instructions give it
