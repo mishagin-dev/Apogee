@@ -339,3 +339,19 @@ milestone" had no state; the YouTrack update after `finish` broke the next Linea
 **Existing roadmaps.** Two states that linted clean now fail: a `shipped` milestone with an
 unticked must-have, and one `T-` (or unknown `F-`) id placed twice in a file. Two tracks that
 each placed every feature (a copy of one file) now fail too.
+
+## Amendment (2026-12-14) — the script is split into modules
+
+**Context.** `roadmap.py` reached about 3500 lines, a third of them self-tests, and every change
+and every review paid for reading it whole.
+
+**Decision.** `roadmap.py` stays the one entry point, called by absolute path, and holds the CLI
+layer. Beside it, the `roadmap_lib/` package holds the rest: `model` (the text and its parsing),
+`codes` (what a title must not carry), `lint`, `links` (br and git), `tracker` and `selftest`
+(fixtures and checks). The entry anchors its imports on its own directory
+(`sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))`), so it runs from any working
+directory and under `python3 -I`. Stdlib only. `roadmap.py --test` still runs the self-tests;
+`run_self_test` stays in the entry because it drives `main`.
+
+**Consequences.** Behaviour is unchanged: the definitions moved verbatim. "One script" in the
+Consequences above now means one entry point.
