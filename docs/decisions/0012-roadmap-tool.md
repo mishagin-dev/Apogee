@@ -297,24 +297,29 @@ milestone" had no state; the YouTrack update after `finish` broke the next Linea
 1. **Placement is judged across the tracks.** The analysis is shared, so a feature is placed once
    across all `roadmap*.md` files of the directory: placed nowhere, or in two tracks, is the
    finding. Each track's `lint` (and `start`) reads its siblings. An `F-` or `T-` id appears once
-   in a roadmap file (`item-duplicate`).
+   in a roadmap file: a repeated feature of the analysis stays `feature-placement`, any other
+   repeated id is `item-duplicate`.
 2. **A shipped milestone holds no unticked must-have** (`shipped-open`). The finding says to move
    it to a later milestone with a Deferred line; nice-to-haves may stay unticked. `audit` reports
    an open `br` epic whose item sits in a shipped or dropped milestone. This narrows the first
    amendment's rejected rule (no open items in a shipped milestone): open nice-to-haves remain
    its known issues, and a must-have that was not delivered is the one thing the history must not
    lose.
-3. **The criteria hash covers `started` and `budget`.** `start` and `except` write the hash of
-   the criteria lines with those two values; lint also accepts the older criteria-only hash, so no
-   roadmap breaks, and the next `except` upgrades it. The deadline extension stays legal: the
-   deadline is not in the hash and keeps its own record (an Exceptions line naming it, within
-   the cap). Limit: `except` re-hashes whatever the file holds on a day with an Exceptions line, so
-   a `started` or `budget` edit made in the same step as a recorded criteria change is not told
-   apart from it; the line is the record a person reads.
+3. **The criteria hash covers `started` and `budget`, in a second half.** `start` and `except`
+   write sixteen hex characters: the first eight are the hash of the criteria lines (the whole of
+   the older form), the last eight the digest of `started` and `budget`. A changed first half is
+   excused by an Exceptions line dated today and `except`; a changed second half is not excused
+   by anything, and `except` refuses to re-record it, so those two values never change. An older
+   eight-hex value is compared with the criteria only, so no roadmap breaks, and the next `except`
+   upgrades it from the values the file then holds. The deadline extension stays legal: the
+   deadline is in neither half and keeps its own record (an Exceptions line naming it, within the
+   cap).
 4. **A milestone can be `dropped`.** Terminal like `shipped`, without `released-as`; it counts as
    finished for the status order, `start` and the current milestone. Its Scope may hold unticked
    items and has no cap. `publish` sends its unticked items to Linear as `canceled`, and `pull`
-   does not report that cancellation as the owner's (the state sent is in `links.json`).
+   does not report that cancellation as the owner's (`sync` marks the item `dropped` in
+   `links.json`; the mark is written by `sync` alone, so a cancellation recorded by `bind` is
+   reported). The item's sub-issues follow it: open steps are canceled, closed ones stay completed.
 5. **The YouTrack run has its own files**, `sync/yt-ops.json` and `sync/yt-results.json`, which
    `sync`, `sync --check` and `record` never read. `record` also skips, and reports as not
    recorded, an operation key that is not a Linear one.

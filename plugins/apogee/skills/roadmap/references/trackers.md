@@ -159,7 +159,10 @@ Sub-issues are the steps of the item's epics in `br`, with their status and the 
 (Linear does not take it from the parent, and they move with the item); a project without beads
 publishes items without sub-issues. Blockers come from the `needs` lines of `analysis.md`. Every
 unticked item of a `dropped` milestone is sent with the state `canceled` (a ticked one stays
-completed); its body stays as it is, and `pull` does not report that cancellation as the owner's.
+completed); its body stays as it is. Its sub-issues follow it: a step not closed in `br` is sent
+as `canceled`, a closed one stays completed, and a step never published is not created. `sync`
+marks the item `dropped` in `links.json`, and `pull` does not report a cancellation carrying that
+mark as the owner's; one without it, including an issue the owner canceled before `bind`, is reported.
 
 **Who runs it.** The owner reads Linear and does not keep it by hand, so `publish` also runs
 without being asked once `links.json` exists (the first publish, with its pairing, is the

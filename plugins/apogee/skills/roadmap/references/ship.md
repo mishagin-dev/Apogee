@@ -88,7 +88,8 @@ recommended first:
    milestone has no cap on its scope.
 
 No option moves the date by hand: an extension is an Exceptions line and a deadline within the
-cap in [format.md](format.md). `started` and `budget` never move: the criteria hash covers them.
+cap in [format.md](format.md). `started` and `budget` never move: the second half of the criteria hash covers them, and
+`roadmap.py except` refuses to record a change of them.
 
 A moved item keeps the epics and branches linked to it: their label names the item, not the
 milestone. `/apogee:run-plan` stops building them until their milestone is current, and an epic

@@ -76,7 +76,8 @@ ROADMAP_LINK = (
     "`/apogee:roadmap add` when it says `add`) right after creating it, "
     f"`python3 \"{ROADMAP_PY}\" link <item> --epic <epicId>` (`<item>` is the scope id, "
     "`<track>:<id>` for another track, or `none` for technical work and fixes), so run-plan "
-    "builds it in its milestone. "
+    "builds it in its milestone. `add` may leave the idea in `Later`, which `link` refuses: "
+    "then link the epic `none` and say in the report that the idea is in `Later`. "
 )
 
 

@@ -62,7 +62,7 @@ expect_line "start sets started" "$work/roadmap.md" "- started: 2026-12-14"
 expect_line "start sets deadline" "$work/roadmap.md" "- deadline: 2026-12-28"
 expect_line "start sets the frontmatter deadline" "$work/roadmap.md" "deadline: 2026-12-28"
 expect_line "start keeps the frontmatter current" "$work/roadmap.md" "current: M1"
-grep -Eq '^- criteria-hash: [0-9a-f]{8}$' "$work/roadmap.md" && verdict "start sets criteria-hash" ok || verdict "start sets criteria-hash" bad
+grep -Eq '^- criteria-hash: [0-9a-f]{16}$' "$work/roadmap.md" && verdict "start sets criteria-hash" ok || verdict "start sets criteria-hash" bad
 changed=$(diff "$fixtures/clean/roadmap.md" "$work/roadmap.md" | grep -c '^[<>]' || true)
 [ "$changed" -eq 10 ] && verdict "start rewrites five lines only" ok || verdict "start rewrites five lines only ($changed diff lines)" bad
 expect_rc "a started roadmap lints clean" 0 python3 "$script" lint "$work"
@@ -103,6 +103,15 @@ expect_rc "a dated Exceptions line alone does not clear the freeze" 1 python3 "$
 expect_rc "except without a line of that day is refused" 1 python3 "$script" except "$work" M1 --today 2026-12-16
 expect_rc "except records the reworded criteria" 0 python3 "$script" except "$work" M1 --today 2026-12-15
 expect_rc "a recorded exception clears the freeze" 0 python3 "$script" lint "$work"
+# started and budget are never excused: a changed one is refused by except, line of today or not.
+cp "$work/roadmap.md" "$sb/roadmap.recorded"
+sed 's/^- started: 2026-12-14$/- started: 2026-12-15/' "$sb/roadmap.recorded" > "$work/roadmap.md"
+run python3 "$script" lint "$work"
+if [ "$rc" -eq 1 ] && grep -q ': criteria-frozen: started or budget changed' <<<"$out"; then verdict "a changed started trips the freeze" ok; else verdict "a changed started trips the freeze (exit $rc): $out" bad; fi
+run python3 "$script" except "$work" M1 --today 2026-12-15
+if [ "$rc" -eq 1 ] && grep -q 'they never change' <<<"$out"; then verdict "except refuses a changed started, with a line dated today" ok; else verdict "except, changed started (exit $rc): $out" bad; fi
+cp "$sb/roadmap.recorded" "$work/roadmap.md"
+expect_rc "restoring started clears the freeze" 0 python3 "$script" lint "$work"
 
 russian="$sb/russian"
 mkdir "$russian"

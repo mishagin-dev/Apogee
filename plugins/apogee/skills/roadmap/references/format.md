@@ -45,8 +45,9 @@ Six second-level sections, in this order, each present even when it holds only `
 - Feature ids are `F-` and two or more digits, unique. **[lint]**
 - The `[as-is: …]` tag is required on every feature in `adopt` mode and absent in `new`.
   **[lint]**
-- An open question is `- Q-nn <question>. answer by: M<n>`; `roadmap.py start` prints a note for
-  each one whose milestone is the one starting or an earlier one. It reads nothing else of them.
+- An open question is a line `- Q-nn <question>` with `answer by: M<n>` anywhere in it (after a
+  full stop, or in brackets); `roadmap.py start` prints a note for each one whose milestone is the
+  one starting or an earlier one. It reads nothing else of them.
 - A feature is something a user can do or see. A test, a migration or a piece of plumbing that a
   milestone needs is written in the roadmap's scope with an id from `T-01` on, and has no line
   here.
@@ -81,7 +82,7 @@ reminder reads only these lines; **[lint]** checks them against the body.
 - budget: 14d
 - started: 2026-12-14
 - deadline: 2026-12-28
-- criteria-hash: 3f9a1c0e
+- criteria-hash: 3f9a1c0e91d4b7a2
 - depends: none
 
 ### Scope
@@ -130,9 +131,9 @@ reminder reads only these lines; **[lint]** checks them against the body.
     `started` + `budget`. One extension is allowed, recorded under Exceptions by a line that
     names the new deadline; then `deadline` is at most `started` + `budget` × 1.25.
   - `criteria-hash`: written by `roadmap.py start`, and by `roadmap.py except` after a recorded
-    change of criteria; never by hand; empty while `planned`. It covers the criteria and the
-    `started` and `budget` values (see "The criteria hash"), so those two cannot move together
-    with the deadline unnoticed.
+    change of criteria; never by hand; empty while `planned`. Its first half covers the criteria,
+    its second half the `started` and `budget` values (see "The criteria hash"), so those two
+    cannot move together with the deadline unnoticed.
   - `depends`: `none` or earlier milestone ids, comma-separated.
 - **Scope**: `- [ ] <id> <text>` or `- [x] …`; a `~` before the id marks a nice-to-have.
   `<text>` is the item's Linear title, and a milestone's name its Linear name: no code in
@@ -144,11 +145,13 @@ reminder reads only these lines; **[lint]** checks them against the body.
   product named that way, `S3` or `Q4`, is reworded), a file name. **[lint]** (milestones not
   shipped) checks all of it, with the `br` ids and prefix of every database of the project when
   the project has beads; `sync` and `sync --check` check the same titles again.
-  **[lint]** 1 to 5 must-haves (not for a `dropped` milestone); any number of
-  nice-to-haves. A `shipped` milestone holds no unticked must-have: it moves to a later milestone
-  with a Deferred line first (nice-to-haves may stay unticked). An id is `F-nn` (from the
+  **[lint]** 1 to 5 must-haves (0 to 5 for a `shipped` milestone, which may have moved them all
+  out; not checked for a `dropped` milestone); any number of nice-to-haves. A `shipped` milestone
+  holds no unticked must-have: it moves to a later milestone with a Deferred line first
+  (nice-to-haves may stay unticked). An id is `F-nn` (from the
   analysis) or `T-nn` (work the milestone needs that is not a feature), and appears once in a
-  roadmap file: a repeat is a finding that names the first line. **[lint]** One item is one unit
+  roadmap file: a repeat is a finding (`feature-placement` for a feature of the analysis,
+  `item-duplicate` for any other id). **[lint]** One item is one unit
   of work, a single `/apogee:start` branch; a bigger one is split in the analysis, not hidden
   here.
 - **Deferred**: `- <id> <text> → <target>: <reason>`; the target is a later milestone that
@@ -192,13 +195,17 @@ colon. **[lint]**
 
 ## The criteria hash
 
-The first eight hex characters of the SHA-256 of the milestone's criteria lines (UTF-8), each
-without its leading `- [ ] ` or `- [x] ` and surrounding whitespace, joined by a newline, then a
-newline and `started: <date>`, a newline and `budget: <n>d`. Ticking a box does not change it;
-editing, adding or removing a criterion does, and so does a different `started` or `budget`; the
-`deadline` is not in it, since an extension moves it by its own record. A milestone started by an
-older version carries the hash of the criteria lines alone: lint accepts either form, and the
-next `roadmap.py except` writes the new one.
+Sixteen hex characters, two halves of eight, each the start of a SHA-256. The first half is the
+digest of the milestone's criteria lines (UTF-8), each without its leading `- [ ] ` or `- [x] `
+and surrounding whitespace, joined by a newline. The second half is the digest of
+`started: <date>`, a newline and `budget: <n>d`. Ticking a box changes neither; editing, adding or
+removing a criterion changes the first, a different `started` or `budget` the second. A changed
+first half is excused by an Exceptions line dated today and `roadmap.py except`; a changed second
+half is not excused by anything, and `except` refuses to record it: the values go back. The
+`deadline` is in neither, since an extension moves it by its own record. A milestone started by an
+older version carries eight hex characters, the first half alone: lint compares those with the
+criteria only, and the next `roadmap.py except` writes the sixteen-character form from the
+`started` and `budget` the file has then.
 
 ## What `status --json` prints
 

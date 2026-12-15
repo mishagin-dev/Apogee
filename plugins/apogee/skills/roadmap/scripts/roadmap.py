@@ -87,7 +87,7 @@ EXTENSION_NUM, EXTENSION_DEN = 5, 4
 ITEM_ID = r"[FT]-\d{2,}"
 CHECKBOX = r"- \[([ x])\] "
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-HASH_RE = re.compile(r"^[0-9a-f]{8}$")
+HASH_RE = re.compile(r"^(?:[0-9a-f]{8}){1,2}$")
 BUDGET_RE = re.compile(r"^(\d+)d$")
 FRONT_KEY = re.compile(r"^([a-z-]+):[ \t]*(.*)$")
 FIELD_RE = re.compile(r"^- ([a-z-]+):[ \t]*(.*)$")
@@ -113,7 +113,8 @@ CRITERION_BOX = re.compile(rf"^{CHECKBOX}")
 TARGET_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 TAG_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)$")
 PRERELEASE_TAG = re.compile(r"-(?:alpha|beta|rc)\.")  # ADR 0014: only a final tag ships a milestone
-QUESTION_LINE = re.compile(r"^- (Q-\d{2,}) (.+?)[.\s]*answer by:\s*M(\d+)\s*$")
+QUESTION_LINE = re.compile(r"^- (Q-\d{2,}) (.+)$")
+ANSWER_BY = re.compile(r"[\s(\[]*answer by:\s*M(\d+)[\s)\]]*")
 ROADMAP_FILE = re.compile(r"^roadmap(?:-([a-z0-9][a-z0-9-]*))?\.md$")
 ITEM_TOKEN = re.compile(rf"^(?:([a-z0-9][a-z0-9-]*):)?({ITEM_ID})$")
 ROADMAP_LABEL = re.compile(rf"^roadmap(?:-([a-z0-9][a-z0-9-]*))?:(none|{ITEM_ID})$")
@@ -260,21 +261,17 @@ def normalized_criteria(lines: List[str]) -> str:
 
 
 def criteria_hash(lines: List[str]) -> str:
-    """The form older versions of `start` wrote: the criteria alone."""
     return digest(normalized_criteria(lines))
 
 
 def freeze_hash(lines: List[str], started: str, budget: str) -> str:
-    """The criteria with the `started` and `budget` values: the deadline moves only by an extension,
-    these two never."""
-    return digest(f"{normalized_criteria(lines)}\nstarted: {started}\nbudget: {budget}")
+    """Sixteen hex characters: the criteria (all that older versions wrote), then `started` and
+    `budget`, which never move, while a criterion moves by `roadmap.py except`."""
+    return criteria_hash(lines) + digest(f"started: {started}\nbudget: {budget}")
 
 
-def recorded_hashes(m: Milestone) -> Tuple[str, str]:
-    """The hash a milestone's criteria, started and budget give now, and the older criteria-only
-    one, which lint still accepts."""
-    lines = [line.text for line in m.entries("Release criteria")]
-    return freeze_hash(lines, m.value("started"), m.value("budget")), criteria_hash(lines)
+def current_freeze(m: Milestone) -> str:
+    return freeze_hash([line.text for line in m.entries("Release criteria")], m.value("started"), m.value("budget"))
 
 
 def parse_frontmatter(lines: List[Line]) -> Tuple[Optional[Dict[str, Tuple[Line, str]]], List[Line]]:
@@ -484,7 +481,7 @@ def check_dates(m: Milestone, status: str, budget: Optional[int], add: Add) -> N
     if planned and stored:
         add(m.line_of("criteria-hash"), "criteria-hash", "criteria-hash is empty while the milestone is planned")
     elif not planned and not (unstarted and not stored) and not HASH_RE.match(stored):
-        add(m.line_of("criteria-hash"), "criteria-hash", "criteria-hash is eight hex characters, written by 'roadmap.py start'")
+        add(m.line_of("criteria-hash"), "criteria-hash", "criteria-hash is sixteen hex characters (eight in older files), written by 'roadmap.py start'")
     span = deadline_span(m)
     if span is not None and budget is not None:
         if span < budget:
@@ -517,8 +514,10 @@ def check_scope(m: Milestone, add: Add) -> List[ScopeItem]:
         add(line.no, "scope-item", "a scope line is '- [ ] [~]<F-nn|T-nn> <text>'")
     must = sum(1 for item in items if not item.nice)
     status = m.value("status")
-    if "Scope" in m.sections and status != "dropped" and not 1 <= must <= MUST_MAX:
-        add(m.sections["Scope"].head.no, "scope-size", f"a milestone has 1 to {MUST_MAX} must-haves, this one has {must}")
+    # A shipped milestone may have moved every must-have out by Deferred lines.
+    lowest = 0 if status == "shipped" else 1
+    if "Scope" in m.sections and status != "dropped" and not lowest <= must <= MUST_MAX:
+        add(m.sections["Scope"].head.no, "scope-size", f"a milestone has {lowest} to {MUST_MAX} must-haves, this one has {must}")
     if status == "shipped":
         for item in items:
             if not item.nice and not item.done:
@@ -587,11 +586,16 @@ def check_freeze(m: Milestone, add: Add) -> None:
         return
     # Each change is excused by its own record, so a later silent change trips the rule again:
     # criteria by `roadmap.py except` re-hashing them, a deadline by a line naming that deadline.
-    if HASH_RE.match(stored) and "Release criteria" in m.sections and stored not in recorded_hashes(m):
-        add(m.line_of("criteria-hash"), "criteria-frozen",
-            f"the release criteria, started or budget changed since they were recorded; started and budget "
-            f"never move; for a criterion write an Exceptions line dated today, then run "
-            f"roadmap.py except <dir> {m.id}")
+    if HASH_RE.match(stored) and "Release criteria" in m.sections:
+        now = current_freeze(m)
+        if stored[:8] != now[:8]:
+            add(m.line_of("criteria-hash"), "criteria-frozen",
+                f"the release criteria changed since they were recorded; write an Exceptions line dated "
+                f"today, then run roadmap.py except <dir> {m.id}")
+        if len(stored) == 16 and stored[8:] != now[8:]:
+            add(m.line_of("criteria-hash"), "criteria-frozen",
+                "started or budget changed since they were recorded; they never change: restore the "
+                "recorded values, no Exceptions line excuses it")
     span, budget = deadline_span(m), parse_budget(m.value("budget"))
     deadline = m.value("deadline")
     if (span is not None and budget is not None and span > budget
@@ -623,10 +627,13 @@ def except_text(text: str, milestone_id: str, today: date) -> Tuple[str, str]:
                       "before its criteria change")
     if status != "active":
         raise Refusal(f"{milestone_id} is {status}; only a started milestone records an exception")
+    stored, recorded = target.value("criteria-hash"), current_freeze(target)
+    if len(stored) == 16 and HASH_RE.match(stored) and stored[8:] != recorded[8:]:
+        raise Refusal(f"started or budget of {milestone_id} changed since they were recorded: they never change, "
+                      "restore the recorded values")
     if not any(exception_date(line.text) == today for line in target.entries("Exceptions")):
         raise Refusal(f"{milestone_id} has no Exceptions line dated {today.isoformat()}: write what changed and why first")
-    recorded = recorded_hashes(target)[0]
-    if recorded == target.value("criteria-hash"):
+    if recorded == stored:
         return text, f"the criteria of {milestone_id} are as recorded; nothing to do"
     return (replace_lines(text, {target.line_of("criteria-hash"): f"- criteria-hash: {recorded}"}),
             f"recorded the criteria of {milestone_id}")
@@ -1326,7 +1333,8 @@ def audit_info(project: Project) -> Dict[str, Any]:
         if place.milestone is not None and not place.open:
             if still_open:
                 info["in_finished"].append({"item": item.token, "milestone": place.milestone.id,
-                                            "status": place.milestone.value("status"), "epics": still_open})
+                                            "status": place.milestone.value("status"), "epics": still_open,
+                                            "done": bool(place.scope and place.scope.done)})
             continue
         if place.scope is None:
             continue
@@ -1340,7 +1348,9 @@ def audit_info(project: Project) -> Dict[str, Any]:
 def format_audit(info: Dict[str, Any]) -> str:
     lines = [f"tick {e['item']}: its epics {', '.join(e['epics'])} are closed" for e in info["tick"]]
     lines += [f"{e['item']} is ticked but epics {', '.join(e['epics'])} are open" for e in info["open_behind_ticked"]]
-    lines += [f"{e['item']} is in {e['milestone']}, which is {e['status']}, but epics {', '.join(e['epics'])} are open: "
+    lines += [f"{e['item']} is ticked in {e['milestone']}, which is {e['status']}, but epics {', '.join(e['epics'])} are "
+              "still open behind a delivered item: close them or relabel them" if e["done"] else
+              f"{e['item']} is in {e['milestone']}, which is {e['status']}, but epics {', '.join(e['epics'])} are open: "
               "move the item to a later milestone with a Deferred line" for e in info["in_finished"]]
     lines += [f"epic {e['id']}: {e['label']} names no item of the roadmap" for e in info["orphan"]]
     lines += [f"epic {e['id']} is not linked: {e['title']}" for e in info["unlinked"]]
@@ -1396,12 +1406,15 @@ def dependencies(analysis: str) -> Dict[str, List[str]]:
 
 
 def due_questions(analysis: str, milestone_num: int) -> List[str]:
-    """The open `- Q-01 <question>. answer by: M2` lines whose milestone is this one or an earlier one."""
+    """The open `- Q-01 <question> ... answer by: M2` lines whose milestone is this one or an earlier one."""
     due = []
     for line in analysis_section(analysis, "Open questions"):
         match = QUESTION_LINE.match(line.text)
-        if match and int(match.group(3)) <= milestone_num:
-            due.append(f"{match.group(1)} {match.group(2)} (answer by M{match.group(3)})")
+        answer = ANSWER_BY.search(match.group(2)) if match else None
+        if match and answer and int(answer.group(1)) <= milestone_num:
+            rest = match.group(2)
+            question = " ".join(f"{rest[:answer.start()]} {rest[answer.end():]}".split()).strip(" .,;:")
+            due.append(f"{match.group(1)} {question} (answer by M{answer.group(1)})")
     return due
 
 
@@ -1523,6 +1536,9 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
     unlinked: List[str] = []
     built = existing_work(project.analysis)
     in_scope: set = set()
+    # A feature is placed once across the tracks, so a blocker may sit in another track's Scope.
+    placed_in = {scope.id: other_track for other_track, rm in project.roadmaps.items()
+                 for other in rm.milestones for scope in parse_scope(other.entries("Scope"))[0]}
 
     def ref(kind: str, key: str) -> str:
         known = published[kind].get(key)
@@ -1561,7 +1577,8 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                 if full and not scope.done and m.value("status") != "shipped" and scope.id not in built \
                         and not tasks and not any(e.get("id") for e in item_epics):
                     unlinked.append(item.token)
-                blocked = sorted(Item(track, other).token for other in needs.get(scope.id, []))
+                blocked = sorted(Item(placed_in[other], other).token for other in needs.get(scope.id, [])
+                                 if other in placed_in)
                 youtrack = published["items"].get(item.token, {}).get("youtrack")
                 block = {"title": beads_title, "text": beads_text(item_epics, tasks)}
                 ops += item_ops(item, scope, state, milestone_key, full, blocked, youtrack, youtrack_url,
@@ -1569,7 +1586,7 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                 for epic_info in item_epics:
                     for step in epic_info["steps"]:
                         ops += step_ops(step, item, milestone_key, team, linear_project, published, ref, bodies,
-                                        {"title": beads_title, "text": str(step.get("id"))})
+                                        {"title": beads_title, "text": str(step.get("id"))}, state == "canceled")
     if project.br is not None and unlinked:
         notes.insert(0, f"{', '.join(unlinked)}: no br epic linked, so the beads block stays empty and the full "
                      "body has no epic to draw on; link the epic that does the work (roadmap.py link <item> "
@@ -1617,6 +1634,9 @@ def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, full:
     known = published["items"].get(item.token)
     milestone = ref("milestones", milestone_key)
     record = {"title": scope.text, "milestone": milestone_key, "state": state, "blocked_by": blocked}
+    if state == "canceled":
+        # Only a dropped milestone's item is sent as canceled; the mark tells `pull` the roadmap did it.
+        record["dropped"] = True
     body = f"item-{safe_name(item.token)}.md"
     length = "full" if full else "short"
     if known is None or not known.get("linear"):
@@ -1657,8 +1677,10 @@ def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, full:
 
 def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, linear_project: str,
              published: Dict[str, Dict[str, Any]], ref: Callable[[str, str], str],
-             bodies: List[Dict[str, Any]], block: Dict[str, str]) -> List[Dict[str, Any]]:
-    """A sub-issue carries its item's milestone: Linear does not take it from the parent.
+             bodies: List[Dict[str, Any]], block: Dict[str, str], canceled: bool = False) -> List[Dict[str, Any]]:
+    """A sub-issue carries its item's milestone: Linear does not take it from the parent. Under a
+    canceled item (`canceled`) a step that is not closed is canceled, a closed one stays completed,
+    and a step never published is not created.
 
     Its title and description are written for the owner, in their language, into a body file
     (`# <title>`, then the description); br's English step title never reaches Linear. A step
@@ -1668,6 +1690,10 @@ def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, li
     names its br step."""
     step_id = str(step.get("id"))
     state = STEP_STATES.get(str(step.get("status")), "unstarted")
+    if canceled:
+        if step_id not in published["steps"]:
+            return []
+        state = state if state == "completed" else "canceled"
     record = {"item": item.token, "title": step.get("title"), "state": state, "milestone": milestone_key,
               "body": "written"}
     body = f"step-{safe_name(step_id)}.md"
@@ -1939,7 +1965,8 @@ def record_results(links: Dict[str, Any], ops: List[Dict[str, Any]], results: Di
 def pull_diff(links: Dict[str, Any], snapshot: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     """What the owner changed in Linear: an item moved to another milestone, canceled or gone,
     and issues nobody published. Titles and bodies are Linear's own and are not compared. A
-    cancellation the roadmap itself published (a dropped milestone's item) is not the owner's."""
+    cancellation the roadmap itself published (a dropped milestone's item, marked `dropped` in
+    links.json by sync alone) is not the owner's."""
     issues = {str(i.get("id")): i for i in snapshot.get("issues") or []}
     milestones = {key: m.get("name") for key, m in (links.get("milestones") or {}).items()}
     by_name = {name: key for key, name in milestones.items()}
@@ -1950,7 +1977,7 @@ def pull_diff(links: Dict[str, Any], snapshot: Dict[str, Any]) -> Dict[str, List
         if issue is None:
             diff["gone"].append({"item": token, "linear": entry.get("linear")})
             continue
-        if issue.get("status_type") == "canceled" and entry.get("state") != "canceled":
+        if issue.get("status_type") == "canceled" and not (entry.get("state") == "canceled" and entry.get("dropped")):
             diff["canceled"].append({"item": token, "linear": entry.get("linear")})
         now = issue.get("milestone")
         if now != milestones.get(entry.get("milestone")):
@@ -2766,13 +2793,18 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
     lost = audit_info(project({"main": shipped}, [epic("e1", labels=["roadmap:F-01"])]))
     check("audit names an open epic of an item in a shipped milestone",
           (lost["in_finished"], lost["tick"]),
-          ([{"item": "F-01", "milestone": "M1", "status": "shipped", "epics": ["e1"]}], []))
+          ([{"item": "F-01", "milestone": "M1", "status": "shipped", "epics": ["e1"], "done": False}], []))
     check("audit leaves a closed epic of a shipped milestone alone",
           audit_info(project({"main": shipped}, [epic("e1", "closed", ["roadmap:F-01"])]))["in_finished"], [])
     check("audit says what to do with it", format_audit(lost).splitlines()[0],
           "F-01 is in M1, which is shipped, but epics e1 are open: move the item to a later milestone "
           "with a Deferred line")
-    in_dropped = started.replace("- status: active", "- status: dropped", 1)
+    delivered = audit_info(project({"main": shipped.replace("- [ ] F-01 One", "- [x] F-01 One")}, [epic("e1", labels=["roadmap:F-01"])]))
+    check("audit says what to do with an open epic behind a ticked item of a shipped milestone",
+          (delivered["in_finished"][0]["done"], format_audit(delivered)),
+          (True, "F-01 is ticked in M1, which is shipped, but epics e1 are still open behind a delivered item: "
+                 "close them or relabel them"))
+    in_dropped =started.replace("- status: active", "- status: dropped", 1)
     check("audit names an open epic of an item in a dropped milestone too",
           [e["status"] for e in audit_info(project({"main": in_dropped}, [epic("e1", labels=["roadmap:F-01"])]))["in_finished"]],
           ["dropped"])
@@ -2813,6 +2845,13 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("sync item args", {k: by_key["item:F-01"]["args"][k] for k in ("title", "milestone", "state", "description")},
           {"title": "One", "milestone": "@milestone:main:M1", "state": "started", "description": "@file:item-F-01.md"})
     check("sync blocked by", by_key["item:F-02"]["args"]["blockedBy"], ["@item:F-01"])
+    across = Project("dir", {"main": started, "ios": ROADMAP_IOS}, None, lambda since: None, {},
+                     ANALYSIS_TWO.replace("## Dependencies\n- none", "## Dependencies\n- F-04 needs F-01, F-03"))
+    two_tracks = {"linear": {**config["linear"], "projects": {"main": "P", "ios": "Q"}}}
+    across_ops = {op["key"]: op for op in sync_plan(across, two_tracks, {})["ops"]}
+    check("a blocker placed in another track is named with that track, one placed in none is left out",
+          (across_ops["item:ios:F-04"]["args"]["blockedBy"], across_ops["item:ios:F-04"]["record"]["blocked_by"]),
+          (["@item:F-01"], ["F-01"]))
     check("sync step", tuple(by_key["step:e1.1"]["args"][k] for k in ("parentId", "milestone", "state")),
           ("@item:F-01", "@milestone:main:M1", "completed"))
     check("sync bodies", sorted(b["file"] for b in first["bodies"]),
@@ -3068,6 +3107,27 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
           ([e["item"] for e in pull_diff({**sent, "items": {"T-01": entry}}, canceled_view)["canceled"]],
            [e["item"] for e in pull_diff(owner_canceled, canceled_view)["canceled"]]),
           ([], ["T-01"]))
+    unmarked = {k: v for k, v in entry.items() if k != "dropped"}
+    check("sync marks the cancellation it sends, and pull reports a canceled entry without the mark",
+          (entry.get("dropped"), unmarked["state"],
+           [e["item"] for e in pull_diff({**sent, "items": {"T-01": unmarked}}, canceled_view)["canceled"]]),
+          (True, "canceled", ["T-01"]))
+    e3 = {**epic("e3", "open", ["roadmap:F-01"]),
+          "dependents": [{"id": f"e3.{n}", "title": f"S{n}", "status": status, "dependency_type": "parent-child"}
+                         for n, status in ((1, "open"), (2, "closed"), (3, "open"))]}
+
+    def with_steps(text: str, known_links: Dict[str, Any]) -> Project:
+        return Project("dir", {"main": text}, fake_br([e3]), lambda since: None, known_links, analysis)
+
+    live = sync_plan(with_steps(started, {}), config, epics_by_item(with_steps(started, {})))
+    seen, _ = record_results({}, live["ops"], {op["key"]: {"id": f"L-{n}"} for n, op in enumerate(live["ops"])})
+    del seen["steps"]["e3.3"]
+    dropped_open = started.replace("- status: active", "- status: dropped", 1)
+    cut = {op["key"]: op for op in sync_plan(with_steps(dropped_open, seen), config,
+                                             epics_by_item(with_steps(dropped_open, seen)))["ops"]}
+    check("under a canceled item an open published step is canceled, a closed one stays and an unpublished one is not created",
+          ({k: op["args"]["state"] for k, op in cut.items() if k.startswith("step:")}, cut["item:F-01"]["args"]["state"]),
+          ({"step:e3.1": "canceled"}, "canceled"))
     try:
         sync_plan(project(started, {}), {}, {})
         check("sync without config", "planned", "refused")
@@ -3220,23 +3280,39 @@ def run_self_test() -> int:
     check("hash notices an edit", criteria_hash([criteria[0].replace("test", "check"), criteria[1]]) != "6ba3f674", True)
     check("hash notices a removal", criteria_hash(criteria[:1]) != "6ba3f674", True)
     check("hash joins with newlines", criteria_hash(["A", "B"]), "23519a43")
-    check("freeze hash covers the criteria, started and budget",
-          (freeze_hash(criteria, "2026-12-14", "10d"), freeze_hash(criteria, "2026-12-15", "10d") != "6de40e26",
-           freeze_hash(criteria, "2026-12-14", "11d") != "6de40e26", freeze_hash(criteria, "2026-12-14", "10d") != "6ba3f674",
+    check("freeze hash is the criteria hash, then the started and budget digest",
+          (freeze_hash(criteria, "2026-12-14", "10d"), freeze_hash(criteria, "2026-12-15", "10d"),
+           freeze_hash(criteria, "2026-12-14", "11d"),
            freeze_hash([criteria[0].replace("[ ]", "[x]"), criteria[1]], "2026-12-14", "10d")),
-          ("6de40e26", True, True, True, "6de40e26"))
-    legacy = started.replace("- criteria-hash: 6de40e26", "- criteria-hash: 6ba3f674")
-    check("a criteria-only hash of an older version still lints clean", rules(ANALYSIS, legacy), [])
-    check("started and budget moved together with the deadline trip the freeze",
-          (rules(ANALYSIS, started.replace("- started: 2026-12-14", "- started: 2026-12-16")
-                 .replace("- deadline: 2026-12-24", "- deadline: 2026-12-26").replace("\ndeadline: 2026-12-24", "\ndeadline: 2026-12-26")),
-           rules(ANALYSIS, started.replace("- budget: 10d", "- budget: 12d", 1)
-                 .replace("- deadline: 2026-12-24", "- deadline: 2026-12-26").replace("\ndeadline: 2026-12-24", "\ndeadline: 2026-12-26"))),
-          (["criteria-frozen"], ["criteria-frozen"]))
+          ("6ba3f674d512ad86", "6ba3f6742990df00", "6ba3f674f073e3f1", "6ba3f674d512ad86"))
+    check("start writes the sixteen-hex form", "- criteria-hash: 6ba3f674d512ad86" in started, True)
+    legacy = started.replace("- criteria-hash: 6ba3f674d512ad86", "- criteria-hash: 6ba3f674")
+    check("a criteria-only hash of an older version still lints clean, and still trips on a criterion",
+          (rules(ANALYSIS, legacy), rules(ANALYSIS, legacy.replace("make test", "make check"))), ([], ["criteria-frozen"]))
+
+    def moved(text: str, old: str, new: str) -> str:
+        return (text.replace(old, new, 1).replace("- deadline: 2026-12-24", "- deadline: 2026-12-26")
+                .replace("\ndeadline: 2026-12-24", "\ndeadline: 2026-12-26"))
+
+    on_started = moved(started, "- started: 2026-12-14", "- started: 2026-12-16")
+    on_budget = moved(started, "- budget: 10d", "- budget: 12d")
+    check("started or budget moved together with the deadline trip the freeze, with the message for them",
+          [[(f.rule, "never change" in f.message) for f in lint_texts(ANALYSIS, text, "a", "r")] for text in (on_started, on_budget)],
+          [[("criteria-frozen", True)], [("criteria-frozen", True)]])
+    check("a criterion trips the freeze with the message for criteria",
+          [(f.rule, "roadmap.py except" in f.message) for f in lint_texts(ANALYSIS, noted, "a", "r")], [("criteria-frozen", True)])
+    for label, text in (("started", on_started), ("budget", on_budget)):
+        dated = text.replace("### Exceptions\n", "### Exceptions\n- 2026-12-16 moved\n", 1)
+        check(f"except refuses a changed {label} even with a line dated today",
+              raises(lambda: except_text(dated, "M1", date(2026, 12, 16))), True)
     legacy_noted = legacy.replace("### Exceptions\n", "### Exceptions\n- 2026-12-16 hash upgraded\n", 1)
     upgraded_text, upgraded_message = except_text(legacy_noted, "M1", date(2026, 12, 16))
-    check("except writes the new form over an older hash", (upgraded_message, "- criteria-hash: 6de40e26" in upgraded_text),
-          ("recorded the criteria of M1", True))
+    check("except writes the sixteen-hex form over an older hash",
+          (upgraded_message, "- criteria-hash: 6ba3f674d512ad86" in upgraded_text, rules(ANALYSIS, upgraded_text)),
+          ("recorded the criteria of M1", True, []))
+    recorded_again, _ = except_text(noted, "M1", date(2026, 12, 16))
+    check("except keeps the started and budget half when it records a criterion",
+          [line for line in recorded_again.split("\n") if line.startswith("- criteria-hash:")][0].endswith("d512ad86"), True)
     ready_noted = noted.replace("- status: active", "- status: ready").replace("ready-since:", "ready-since: 2026-12-20")
     try:
         except_text(ready_noted, "M1", date(2026, 12, 16))
@@ -3248,7 +3324,7 @@ def run_self_test() -> int:
     before, after = ROADMAP.split("\n"), started.split("\n")
     changed = sorted(new for old, new in zip(before, after) if old != new)
     check("start rewrites only its lines", changed, sorted([
-        "- status: active", "- started: 2026-12-14", "- deadline: 2026-12-24", "- criteria-hash: 6de40e26", "deadline: 2026-12-24",
+        "- status: active", "- started: 2026-12-14", "- deadline: 2026-12-24", "- criteria-hash: 6ba3f674d512ad86", "deadline: 2026-12-24",
     ]))
     check("start keeps the line count", len(before), len(after))
     check("start keeps CRLF", start_text(ROADMAP.replace("\n", "\r\n"), "M1", TODAY), started.replace("\n", "\r\n"))
@@ -3319,6 +3395,9 @@ def run_self_test() -> int:
           ("shipped-open" in rules(ANALYSIS, shipped),
            "shipped-open" in rules(ANALYSIS, shipped.replace("- [ ] F-01 One", "- [x] F-01 One"))),
           (True, False))
+    check("a shipped milestone may have no must-have left, an active one may not",
+          ("scope-size" in rules(ANALYSIS, shipped.replace("- [ ] F-01 One\n", "")),
+           "scope-size" in rules(ANALYSIS, started.replace("- [ ] F-01 One\n", ""))), (False, True))
     check("the finding for it names the line", [f.line for f in lint_texts(ANALYSIS, shipped, "a", "r") if f.rule == "shipped-open"],
           [next(no for no, line in enumerate(shipped.split("\n"), 1) if line == "- [ ] F-01 One")])
 
@@ -3357,6 +3436,13 @@ def run_self_test() -> int:
           (due_questions(questions, 1), due_questions(questions, 2), due_questions(ANALYSIS, 5)),
           (["Q-02 Which provider? (answer by M1)"],
            ["Q-01 Does a refund need a second approval (answer by M2)", "Q-02 Which provider? (answer by M1)"], []))
+    spellings = ANALYSIS.replace("## Open questions\n- none",
+                                 "## Open questions\n- Q-05 Which provider. answer by: M1.\n- Q-04 Which host (answer by: M1)\n"
+                                 "- Q-06 Which tax answer by: M1 is it\n- Q-07 [answer by: M2] Which plan")
+    check("an open question is a line with `answer by: M<n>` anywhere in it",
+          due_questions(spellings, 1), ["Q-05 Which provider (answer by M1)", "Q-04 Which host (answer by M1)",
+                                        "Q-06 Which tax is it (answer by M1)"])
+    check("a later question waits", due_questions(spellings, 2)[-1], "Q-07 Which plan (answer by M2)")
     with tempfile.TemporaryDirectory() as tmp_q:
         for name, text in (("analysis.md", questions), ("roadmap.md", ROADMAP)):
             with open(os.path.join(tmp_q, name), "w", encoding="utf-8", newline="") as handle:
