@@ -1,6 +1,6 @@
 ---
 name: fact-checker
-description: Read-only check of a human-facing document (README, docs under docs/) against the repository on Sonnet - every concrete claim, command, flag, path, default and example. Reports only what is false, misleading or unverifiable. Called by readme and public-docs validate.
+description: Read-only check of a human-facing document (README, docs under docs/) against the repository on Sonnet - every concrete claim, command, flag, path, default and example. Reports only what is false, misleading or unverifiable. Called by readme, by public-docs validate, and by roadmap publish for the bodies it writes against the sources its brief names.
 model: sonnet
 effort: high
 disallowedTools: Edit, Write, NotebookEdit, Agent, Skill, ExitPlanMode

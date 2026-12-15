@@ -7,7 +7,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tuple
 
 
 FIELD_ORDER = ("status", "target", "released-as", "budget", "started", "deadline", "criteria-hash", "depends")
@@ -230,6 +230,16 @@ def parse_roadmap(text: str) -> Roadmap:
         else:
             unknown.append(block.head)
     return Roadmap(front, milestones, tails, unknown)
+
+
+def tail_entries(rm: Roadmap) -> Iterator[Tuple[str, Line, Optional[str]]]:
+    """Each entry line of the tail sections present, in `TAIL_SECTIONS` order: the section's name,
+    the line, and its item id, None when the line is not '- <id> <text>' (`- none` included)."""
+    for name in TAIL_SECTIONS:
+        block = rm.tails.get(name)
+        for line in block.entries() if block else []:
+            match = TAIL_ITEM.match(line.text)
+            yield name, line, match.group(1) if match else None
 
 
 def parse_scope(entries: List[Line]) -> Tuple[List[ScopeItem], List[Line]]:

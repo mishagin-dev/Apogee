@@ -11,9 +11,9 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from .model import (
     CONFIG_KEY, FINISHED, ITEM_TOKEN, NONE, PRERELEASE_TAG, ROADMAP_DIR, ROADMAP_FILE,
-    ROADMAP_LABEL, TAIL_ITEM, TAIL_SECTIONS, InputError, Milestone, Refusal, Roadmap, ScopeItem,
+    ROADMAP_LABEL, InputError, Milestone, Refusal, Roadmap, ScopeItem,
     first_open, milestone_label, parse_date, parse_roadmap, parse_scope, read_file, replace_lines,
-    roadmap_name, split_lines,
+    roadmap_name, split_lines, tail_entries,
 )
 
 
@@ -125,12 +125,9 @@ class Project:
             found = next((s for s in parse_scope(m.entries("Scope"))[0] if s.id == item.id), None)
             if found:
                 return Place("scope", m, found, m is current)
-        for name in TAIL_SECTIONS:
-            block = rm.tails.get(name)
-            for line in block.entries() if block else []:
-                match = TAIL_ITEM.match(line.text)
-                if match and match.group(1) == item.id:
-                    return Place(name, None, None, False)
+        for name, _, item_id in tail_entries(rm):
+            if item_id == item.id:
+                return Place(name, None, None, False)
         return Place("missing", None, None, False)
 
     def need_br(self) -> Br:
@@ -393,10 +390,10 @@ def tick(project: Project, token: Optional[str], epic_id: Optional[str]) -> Tupl
     item = project.parse_item(token)
     if item is None:
         return "technical work: nothing to tick", None
-    if epic_id:
-        siblings = [e.get("id") for e in all_epics(project.need_br())
+    if project.br is not None:
+        siblings = [e.get("id") for e in all_epics(project.br)
                     if item.label in (e.get("labels") or []) and e.get("id") != epic_id and not closed(e)]
-        others = open_labelled(project.need_br()).get(item.token, [])
+        others = open_labelled(project.br).get(item.token, [])
         if siblings or others:
             kind = "issues" if others else "epics"
             return f"not yet: {item.token} still has open {kind} {', '.join(map(str, siblings + others))}", None

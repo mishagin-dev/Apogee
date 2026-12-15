@@ -144,7 +144,8 @@ tree, a failing gate, open steps), STOP and surface it.
    `br epic close-eligible`: the tick waits for a closed epic). Beads: `roadmap.py tick [<item>]
    --epic <epicId>` (without an item from step 1 it reads the epic's label). Otherwise, with an
    item from step 1: `roadmap.py tick <item>`. Neither: nothing to tick. It ticks only when the
-   epic is closed and no other open epic carries the item, and says "not yet" otherwise; `none`
+   epic is closed and no other open epic or labelled issue carries the item (with `br`, the
+   second half holds without `--epic` too), and says "not yet" otherwise; `none`
    ticks nothing. Report its line. A refusal (the item shipped, its milestone was dropped, it was
    moved to `Later` or `Never`, or is gone) is reported for `/apogee:roadmap check`, never fixed
    by editing the file. The roadmap is local-only: nothing to commit. Criteria are ticked only by

@@ -86,8 +86,8 @@ try:
         sibling_texts, tick, with_open_branches, write_json,
     )
     from roadmap_lib.tracker import (
-        SYNC_DIR, TRACKERS_FILE, bind_apply, bind_plan, body_sections, check_bodies, check_op_titles,
-        due_questions, format_bind, format_pull, inputs_fingerprint, pull_diff, record_results,
+        SYNC_DIR, TRACKERS_FILE, bind_apply, bind_plan, body_notes, body_sections, check_bodies,
+        check_op_titles, due_questions, format_bind, format_pull, inputs_fingerprint, op_title_notes, pull_diff, record_results,
         script_of, set_linear, set_youtrack, stale_ops, sync_plan,
     )
 except ImportError as error:
@@ -256,9 +256,11 @@ def run_sync(args: argparse.Namespace) -> int:
                       "or the issues it created would be created again")
     epics = with_open_branches(epics_by_item(project), branch_items(git_runner(os.getcwd())))
     plan = sync_plan(project, config, epics)
-    problems = check_op_titles(plan["ops"], all_br_known(git_runner(os.getcwd())))
+    known = all_br_known(git_runner(os.getcwd()))
+    problems = check_op_titles(plan["ops"], known)
     if problems:
         raise Refusal("\n".join(problems))
+    plan["notes"] += op_title_notes(plan["ops"], known)
     write_json(sync_path(project, "ops.json"), {"ops": plan["ops"], "inputs_hash": inputs_fingerprint(project, config)})
     plan["ops_file"] = sync_path(project, "ops.json")
     plan["bodies"] = [{**b, "file": sync_path(project, b["file"])} for b in plan["bodies"]]
@@ -324,6 +326,8 @@ def run_sync_check(project: Project, config: Dict[str, Any]) -> int:
 
     known = all_br_known(git_runner(os.getcwd()))
     problems = check_bodies(ops["ops"], read, roadmap_script(project), known, sections)
+    for note in body_notes(ops["ops"], read, known):
+        print(f"note: {note}")
     if problems:
         raise Refusal("\n".join(problems + ["fix the files, then run roadmap.py sync --check again"]))
     print("the bodies are ready to run")

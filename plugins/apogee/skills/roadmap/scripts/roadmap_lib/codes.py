@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import List, NamedTuple, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from .model import ITEM_ID, Add, Milestone, ScopeItem
 
@@ -52,20 +52,40 @@ def br_mentions(issue_id: str, prefixes: List[str]) -> Tuple[List[str], str]:
     return forms, slug if "-" in slug else ""
 
 
-def ids_in(text: str, known: BrKnown) -> List[str]:
-    """Item ids and br ids in `text`, each br id by any form of `br_mentions`. An epic's id inside
+def named(token: str, text: str) -> bool:
+    """`token` stands in `text` as a whole word: not inside a longer id, and an epic's id inside
     its step's (`zlg9` in `zlg9.3`) is not a mention of the epic."""
-    def named(token: str) -> bool:
-        return re.search(rf"(?<![\w.-]){re.escape(token)}(?![\w-]|\.\d)", text) is not None
+    return re.search(rf"(?<![\w.-]){re.escape(token)}(?![\w-]|\.\d)", text) is not None
 
+
+def ids_in(text: str, known: BrKnown) -> List[str]:
+    """Item ids and br ids in `text`, each br id by any form of `br_mentions`."""
     found = set(ITEM_IN_TEXT.findall(text))
     for i in known.ids:
         forms, slug = br_mentions(i, known.prefixes)
-        by_form = {form for form in forms if named(form)}
+        by_form = {form for form in forms if named(form, text)}
         found |= by_form
-        if by_form and slug and named(slug):
+        if by_form and slug and named(slug, text):
             found.add(slug)
     return sorted(found)
+
+
+def lone_slugs(text: str, known: BrKnown) -> List[Tuple[str, str]]:
+    """The multi-word slugs of known br ids that stand in `text` while no other form of their id
+    does, as (slug, issue id). Such a slug may be ordinary words (`app-store`), so `ids_in` does not
+    count it; it is only worth a note. An epic and its steps share a slug: the epic is the one named,
+    and a form of any of them names the slug."""
+    found: Dict[str, str] = {}
+    spoken: set = set()
+    for i in known.ids:
+        forms, slug = br_mentions(i, known.prefixes)
+        if not (slug and named(slug, text)):
+            continue
+        if any(named(form, text) for form in forms):
+            spoken.add(slug)
+        elif slug not in found or len(i) < len(found[slug]):
+            found[slug] = i
+    return sorted((slug, i) for slug, i in found.items() if slug not in spoken)
 
 
 # What a title the owner reads must not carry even when no br database knows it: a step id written

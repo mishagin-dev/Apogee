@@ -13,9 +13,10 @@ from .model import (
     CRITERIA_MIN, CRITERION, CRITERION_BOX, EXCEPTION_ITEM, EXTENSION_DEN, EXTENSION_NUM,
     FEATURE_LINE, FIELD_ORDER, FINISHED, HASH_RE, KEYWORD, MANUAL_BODY, MILESTONE_HEADING,
     MILESTONE_REF, MILESTONE_SECTIONS, MODES, MUST_MAX, NEVER_REASON, RISK_ITEM, STATUSES,
-    TAG_VERSION, TAIL_ITEM, TAIL_SECTIONS, Add, Deferral, Finding, Line, Milestone, Refusal,
+    TAG_VERSION, TAIL_SECTIONS, Add, Deferral, Finding, Line, Milestone, Refusal,
     Roadmap, ScopeItem, first_open, milestone_label, parse_budget, parse_date, parse_deferred,
     parse_roadmap, parse_scope, parse_version, plural, replace_lines, split_blocks, split_lines,
+    tail_entries,
 )
 from .codes import NO_BR, BrKnown, check_titles
 
@@ -332,19 +333,17 @@ def except_text(text: str, milestone_id: str, today: date) -> Tuple[str, str]:
 def check_tails(rm: Roadmap, add: Add) -> Dict[str, List[Tuple[int, str]]]:
     placed: Dict[str, List[Tuple[int, str]]] = {}
     for name in TAIL_SECTIONS:
-        block = rm.tails.get(name)
-        if block is None:
+        if rm.tails.get(name) is None:
             add(1, "tail-missing", f"the roadmap ends with a '## {name}' section, '- none' when empty")
+        else:
+            placed[name] = []
+    for name, line, item_id in tail_entries(rm):
+        if line.text.strip() == "- none":
             continue
-        placed[name] = []
-        for line in block.entries():
-            if line.text.strip() == "- none":
-                continue
-            match = TAIL_ITEM.match(line.text)
-            if not match or (name == "Never" and not NEVER_REASON.search(line.text)):
-                add(line.no, "tail-form", "a Later line is '- <id> <text>', a Never line '- <id> <text>: <reason>'")
-            if match:
-                placed[name].append((line.no, match.group(1)))
+        if item_id is None or (name == "Never" and not NEVER_REASON.search(line.text)):
+            add(line.no, "tail-form", "a Later line is '- <id> <text>', a Never line '- <id> <text>: <reason>'")
+        if item_id is not None:
+            placed[name].append((line.no, item_id))
     return placed
 
 
@@ -353,11 +352,7 @@ def placed_ids(rm: Roadmap) -> List[str]:
     ids: List[str] = []
     for m in rm.milestones:
         ids += [item.id for item in parse_scope(m.entries("Scope"))[0]]
-    for block in rm.tails.values():
-        for line in block.entries():
-            match = TAIL_ITEM.match(line.text)
-            if match:
-                ids.append(match.group(1))
+    ids += [item_id for _, _, item_id in tail_entries(rm) if item_id is not None]
     return ids
 
 

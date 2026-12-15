@@ -355,3 +355,22 @@ directory and under `python3 -I`. Stdlib only. `roadmap.py --test` still runs th
 
 **Consequences.** Behaviour is unchanged: the definitions moved verbatim. "One script" in the
 Consequences above now means one entry point.
+
+## Amendment (2026-12-14) — the gaps left to reading
+
+**Context.** Three things were still left to the agent's own care: whether a body it wrote is
+true, a `br` slug standing alone in a title, and `tick <item>` without `--epic`, which did not
+look at `br`.
+
+**Decision.**
+
+1. **The bodies are fact-checked by another agent.** After `sync --check`, when the run wrote a
+   full item body or a milestone body, `publish` calls `apogee:fact-checker` once with the body
+   files and the sources of each; what no source supports is removed before the run. No script
+   can judge this, and the session that wrote a body cannot either. It is a check on the way,
+   not a gate: without the agent the report says the bodies went out unchecked.
+2. **A lone slug is a note.** `sync`, and `sync --check` for sub-issue titles, name a title that
+   holds the multi-word slug of a `br` issue with no other form of its id. A refusal was tried
+   and caught ordinary words (`real-time`, `app-store`), so the exit code does not change.
+3. **`tick` reads `br` whenever the project has it.** Without `--epic` too, an item with an open
+   epic or labelled issue is "not yet".
