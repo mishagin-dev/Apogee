@@ -204,9 +204,18 @@ expect_rc "sync --check before sync is refused" 1 in_proj sync --check
 echo '{"linear": {"team": "T", "projects": {"main": "P"}}}' > "$rm_dir/trackers.json"
 expect_rc "sync without a beads block title is refused" 1 in_proj sync
 echo '{"linear": {"team": "T", "projects": {"main": "P"}, "beads_title": "Links"}}' > "$rm_dir/trackers.json"
+expect_rc "sync without body sections is refused" 1 in_proj sync
+echo '{"linear": {"team": "T", "projects": {"main": "P"}, "beads_title": "Links",
+            "sections": {"result": "Result", "done": "Done when", "check": "How to check"}}}' > "$rm_dir/trackers.json"
 run in_proj sync
 grep -q '^write .*item-F-01.md: item F-01 ' <<<"$out" && verdict "sync names the bodies to write" ok || verdict "sync names the bodies: $out" bad
 expect_rc "sync --check refuses bodies not written" 1 in_proj sync --check
+# The operations are stale once the roadmap's text changes after sync wrote them.
+cp "$rm_dir/roadmap.md" "$sb/roadmap.fresh"
+sed 's/^\(- \[.\] F-01 .*\)$/\1 changed/' "$sb/roadmap.fresh" > "$rm_dir/roadmap.md"
+run in_proj sync --check
+if [ "$rc" -eq 1 ] && grep -q 'roadmap changed' <<<"$out"; then verdict "sync --check refuses operations older than the roadmap" ok; else verdict "sync --check, stale (exit $rc): $out" bad; fi
+cp "$sb/roadmap.fresh" "$rm_dir/roadmap.md"
 # A plan number in an item's line is refused by lint and by sync, which leaves ops.json as it was.
 cp "$rm_dir/roadmap.md" "$sb/roadmap.good"
 cp "$rm_dir/sync/ops.json" "$sb/ops.good"

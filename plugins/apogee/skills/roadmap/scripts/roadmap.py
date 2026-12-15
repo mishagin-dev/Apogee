@@ -1286,15 +1286,16 @@ def dependencies(analysis: str) -> Dict[str, List[str]]:
     return needs
 
 
-def labelled_non_epics(br: Br) -> Dict[str, List[str]]:
-    """Item token -> `<id> <type>` of the br issues other than epics that carry its roadmap label."""
-    found: Dict[str, List[str]] = {}
+def labelled_non_epics(br: Br) -> Dict[str, List[Dict[str, Any]]]:
+    """Item token -> the br issues other than epics that carry its roadmap label (`id`, `type`, `status`)."""
+    found: Dict[str, List[Dict[str, Any]]] = {}
     for issue in issues(br(["list", "--json", "-a", "--limit", "0"])):
         if issue.get("issue_type") in (None, "epic") or issue.get("status") == "tombstone":
             continue
         for item in (item_of_label(label) for label in roadmap_labels(issue)):
             if item is not None:
-                found.setdefault(item.token, []).append(f"{issue.get('id')} {issue.get('issue_type')}")
+                found.setdefault(item.token, []).append(
+                    {"id": issue.get("id"), "type": issue.get("issue_type"), "status": issue.get("status")})
     return found
 
 
@@ -1348,18 +1349,40 @@ def with_open_branches(epics: Dict[str, List[Dict[str, Any]]], tokens: List[str]
 
 
 def item_state(done: bool, epics: List[Dict[str, Any]]) -> str:
+    """`epics` may hold labelled tasks and bugs too: they have no steps."""
     if done:
         return "completed"
     moving = any(e.get("status") in ("in_progress", "closed") or
-                 any(s.get("status") in ("in_progress", "closed") for s in e["steps"]) for e in epics)
+                 any(s.get("status") in ("in_progress", "closed") for s in e.get("steps", [])) for e in epics)
     return "started" if moving else "unstarted"
+
+
+SECTION_KEYS = ("result", "done", "check")
+
+
+def body_sections(linear: Dict[str, Any]) -> Dict[str, str]:
+    """The headings of an item body (`result`, `done`, `check`) from `linear.sections`."""
+    sections = linear.get("sections")
+    sections = sections if isinstance(sections, dict) else {}
+    found = {key: str(sections.get(key) or "").strip() for key in SECTION_KEYS}
+    if not all(found.values()):
+        raise Refusal(f"{TRACKERS_FILE} needs linear.sections with result, done and check: the headings of an "
+                      "item body (Result, Done when, How to check), in the owner's language")
+    return found
+
+
+def roadmap_fingerprint(project: Project) -> str:
+    """What `sync` was built from: a change of any track's text makes its operations stale."""
+    text = "\n".join(f"{track}\n{project.texts[track]}" for track in project.tracks)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
 
 
 def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
     """The Linear operations that bring the published view level with the roadmap.
 
     An argument `@<key>` is the id another operation of the same run created; `@file:<path>` is a
-    body the main session writes before the run, relative to the sync directory."""
+    body the main session writes before the run, relative to the sync directory. A br task or bug
+    that carries an item's roadmap label links the item like an epic does, without sub-issues."""
     linear = config.get("linear") or {}
     team, projects = linear.get("team"), linear.get("projects") or {}
     if not team or not projects:
@@ -1368,6 +1391,8 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
     if not beads_title:
         raise Refusal(f"{TRACKERS_FILE} needs linear.beads_title: the title of the collapsed block that "
                       "names the br ids, in the owner's language")
+    body_sections(linear)
+    labelled = labelled_non_epics(project.br) if project.br is not None else {}
     youtrack_url = str((config.get("youtrack") or {}).get("url") or "").rstrip("/")
     published = {kind: dict(project.links.get(kind, {})) for kind in ("milestones", "items", "steps")}
     needs = dependencies(project.analysis)
@@ -1407,13 +1432,14 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                 item = Item(track, scope.id)
                 in_scope.add(item.token)
                 item_epics = epics.get(item.token, [])
-                state = item_state(scope.done, item_epics)
+                tasks = labelled.get(item.token, [])
+                state = item_state(scope.done, item_epics + tasks)
                 if full and not scope.done and m.value("status") != "shipped" and scope.id not in built \
-                        and not any(e.get("id") for e in item_epics):
+                        and not tasks and not any(e.get("id") for e in item_epics):
                     unlinked.append(item.token)
                 blocked = sorted(Item(track, other).token for other in needs.get(scope.id, []))
                 youtrack = published["items"].get(item.token, {}).get("youtrack")
-                block = {"title": beads_title, "text": beads_text(item_epics)}
+                block = {"title": beads_title, "text": beads_text(item_epics, tasks)}
                 ops += item_ops(item, scope, state, milestone_key, full, blocked, youtrack, youtrack_url,
                                 team, linear_project, published, ref, bodies, block)
                 for epic_info in item_epics:
@@ -1421,18 +1447,9 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                         ops += step_ops(step, item, milestone_key, team, linear_project, published, ref, bodies,
                                         {"title": beads_title, "text": str(step.get("id"))})
     if project.br is not None and unlinked:
-        others = labelled_non_epics(project.br)
-        on_other = [f"{t} ({', '.join(others[t])})" for t in unlinked if t in others]
-        bare = [t for t in unlinked if t not in others]
-        if on_other:
-            notes.insert(0, f"{', '.join(on_other)}: the roadmap label is on a br issue that is not an epic (its type "
-                         "in brackets), and the beads block lists epics only; make an epic the issue's parent "
-                         "and link it (roadmap.py link <item> --epic <id>), or accept the item without a block "
-                         "and say so")
-        if bare:
-            notes.insert(0, f"{', '.join(bare)}: no br epic linked, so the beads block stays empty and the full "
-                         "body has no epic to draw on; link the epic that does the work (roadmap.py link <item> "
-                         "--epic <id>) and run sync again, or say in the report that there is none")
+        notes.insert(0, f"{', '.join(unlinked)}: no br epic linked, so the beads block stays empty and the full "
+                     "body has no epic to draw on; link the epic that does the work (roadmap.py link <item> "
+                     "--epic <id>) and run sync again, or say in the report that there is none")
     for token, known in sorted(published["items"].items()):
         if known.get("linear") and token not in in_scope:
             notes.append(f"{token} ({known['linear']}) is no longer in a milestone's scope; "
@@ -1440,9 +1457,9 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
     return {"ops": ops, "bodies": bodies, "notes": notes}
 
 
-def beads_text(epics: List[Dict[str, Any]]) -> str:
+def beads_text(epics: List[Dict[str, Any]], tasks: Optional[List[Dict[str, Any]]] = None) -> str:
     """The br ids an item covers, one line per epic: `<epic>; <epic>.1, .2`, a step's shared prefix
-    shortened after its first mention."""
+    shortened after its first mention; then one line per labelled task or bug."""
     lines = []
     for epic_info in sorted((e for e in epics if e.get("id")), key=lambda e: str(e["id"])):
         epic_id = str(epic_info["id"])
@@ -1452,6 +1469,7 @@ def beads_text(epics: List[Dict[str, Any]]) -> str:
             short = steps and step_id.startswith(f"{epic_id}.")
             steps.append(step_id[len(epic_id):] if short else step_id)
         lines.append(f"{epic_id}; {', '.join(steps)}" if steps else epic_id)
+    lines += sorted(str(task["id"]) for task in tasks or [])
     return "\n".join(lines)
 
 
@@ -1563,13 +1581,14 @@ BR_HASH = r"(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{4,8}"
 
 SCRIPT_GROUPS = {"HIRAGANA": "CJK", "KATAKANA": "CJK"}
 OWNER_SHARE = 0.3
+CODE_SPAN = re.compile(r"`[^`]*`")
 
 
 def script_shares(text: str) -> Dict[str, float]:
     """The share of `text`'s letters in each writing system (LATIN, CYRILLIC, CJK, ...). Code spans
     are skipped, since commands stay in their own script; Japanese kana count with the kanji."""
     counts: Dict[str, int] = {}
-    for ch in re.sub(r"`[^`]*`", " ", text):
+    for ch in CODE_SPAN.sub(" ", text):
         name = unicodedata.name(ch, "") if ch.isalpha() else ""
         if name:
             group = SCRIPT_GROUPS.get(name.split()[0], name.split()[0])
@@ -1638,12 +1657,14 @@ PLAN_NUMBER = re.compile(r"(?<![\w.-])[A-Z]\d{1,3}(?![\w-]|\.\d)")
 FILE_NAME = re.compile(r"(?<![\w.-])([\w-]+)\.(py|rs|ts|tsx|js|jsx|swift|kt|go|sh|rb|php|java|md|json|toml|ya?ml)(?![\w-])")
 
 
-def title_codes(text: str, known: BrKnown) -> List[str]:
+def title_codes(text: str, known: BrKnown, files: bool = True) -> List[str]:
     """The codes in a title: the ids `ids_in` finds, any `<known prefix>-<hash>`, and what is a
-    code by shape alone. `Node.js` and its kind are product names, not files."""
+    code by shape alone. `Node.js` and its kind are product names, not files. A body passes
+    `files=False`: it may name a file."""
     found = set(ids_in(text, known)) | {m.group(0) for m in DOTTED_STEP.finditer(text)}
     found |= {m.group(0) for m in PLAN_NUMBER.finditer(text)}
-    found |= {m.group(0) for m in FILE_NAME.finditer(text) if not (m.group(2) == "js" and m.group(1)[0].isupper())}
+    if files:
+        found |= {m.group(0) for m in FILE_NAME.finditer(text) if not (m.group(2) == "js" and m.group(1)[0].isupper())}
     if known.prefixes:
         hashes = {(p, h) for p, _, h, _ in filter(None, (br_parts(i, known.prefixes) for i in known.ids))}
         alternatives = "|".join(re.escape(p) for p in known.prefixes)
@@ -1677,22 +1698,50 @@ def check_op_titles(ops: List[Dict[str, Any]], known: BrKnown) -> List[str]:
     return problems
 
 
+def has_heading(text: str, heading: str) -> bool:
+    """A line that starts with `heading` once its markdown marks (`#`, `*`, `_`, `>`) are left off."""
+    wanted = heading.lower()
+    return any(line.lstrip("#*_> \t").lower().startswith(wanted) for line in text.splitlines())
+
+
+def item_body_problems(name: str, text: str, length: str, sections: Dict[str, str]) -> List[str]:
+    """A full item body has every section, a short one the result."""
+    wanted = [sections["result"]] if length == "short" else [sections[key] for key in SECTION_KEYS]
+    return [f"{name}: no \"{heading}\" section; a {length} body has {', '.join(wanted)}"
+            for heading in wanted if not has_heading(text, heading)]
+
+
+def sub_issue_problems(name: str, text: str) -> List[str]:
+    """A sub-issue file is `# <title>` and then its description."""
+    lines = text.splitlines()
+    if not re.match(r"#\s+\S", lines[0]):
+        return [f"{name}: the first line must be \"# <title>\""]
+    if not any(line.strip() for line in lines[1:]):
+        return [f"{name}: no text after the title"]
+    return []
+
+
 def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]], owner_script: Optional[str],
-                 known: BrKnown) -> List[str]:
+                 known: BrKnown, sections: Dict[str, str]) -> List[str]:
     """What stops a run: a title with a code (`check_op_titles`), a body file missing or empty,
-    written in another script than the roadmap, or naming an internal id (an item id, a br id, a
-    step number in a title) the owner never reads."""
+    written in another script than the roadmap, an item body without its sections, a sub-issue
+    without title or text, or a body naming a code (an item id, a br id, a plan number, a step
+    number) the owner never reads, unless it sits in a code span."""
     titled: set = set()
+    lengths: Dict[str, str] = {}
     files: List[str] = []
     problems = check_op_titles(ops, known)
     for op in ops:
-        for value in op.get("args", {}).values():
+        args = op.get("args", {})
+        for key, value in args.items():
             match = BODY_REF.match(value) if isinstance(value, str) else None
             if match:
                 if match.group(2) not in files:
                     files.append(match.group(2))
                 if match.group(1) == "title":
                     titled.add(match.group(2))
+                if key == "description" and match.group(1) == "file" and op.get("key", "").startswith("item:"):
+                    lengths[match.group(2)] = str(op.get("record", {}).get("body"))
     for name in files:
         text = (read(name) or "").strip()
         if not text:
@@ -1702,7 +1751,13 @@ def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]]
         # mostly Latin; only one with little of the owner's script is refused.
         if owner_script and script_shares(text).get(owner_script, 0.0) < OWNER_SHARE:
             problems.append(f"{name}: written in {script_of(text)}, the roadmap is in {owner_script}")
-        found = ids_in(text, known)
+        if lengths.get(name) in ("full", "short"):
+            problems += item_body_problems(name, text, lengths[name], sections)
+        if name in titled:
+            problems += sub_issue_problems(name, text)
+        # A code span excuses what is a code by shape only (`A4`, a command); an id br or the
+        # roadmap knows is a reference to work wherever it stands.
+        found = sorted(set(ids_in(text, known)) | set(title_codes(CODE_SPAN.sub(" ", text), known, files=False)))
         if name in titled:
             found = sorted(set(found) | set(title_codes(text.splitlines()[0].lstrip("# "), known)))
         if found:
@@ -2065,7 +2120,7 @@ def run_sync(args: argparse.Namespace) -> int:
     if config is None:
         raise Refusal(f"there is no {TRACKERS_FILE} in {project.dir}; /apogee:roadmap publish sets it up")
     if args.check:
-        return run_sync_check(project)
+        return run_sync_check(project, config)
     if os.path.isfile(sync_path(project, "results.json")):
         raise Refusal("sync/results.json holds a run not recorded yet; roadmap.py record first, "
                       "or the issues it created would be created again")
@@ -2074,7 +2129,7 @@ def run_sync(args: argparse.Namespace) -> int:
     problems = check_op_titles(plan["ops"], all_br_known(git_runner(os.getcwd())))
     if problems:
         raise Refusal("\n".join(problems))
-    write_json(sync_path(project, "ops.json"), {"ops": plan["ops"]})
+    write_json(sync_path(project, "ops.json"), {"ops": plan["ops"], "roadmap_hash": roadmap_fingerprint(project)})
     plan["ops_file"] = sync_path(project, "ops.json")
     plan["bodies"] = [{**b, "file": sync_path(project, b["file"])} for b in plan["bodies"]]
     report(plan, args.json, format_sync)
@@ -2121,10 +2176,18 @@ def all_br_known(git: Git) -> BrKnown:
     return BrKnown(ids, sorted(prefixes))
 
 
-def run_sync_check(project: Project) -> int:
+def stale_ops(ops: Dict[str, Any], project: Project) -> bool:
+    """Operations written by an older version carry no fingerprint and are not judged stale."""
+    return "roadmap_hash" in ops and ops["roadmap_hash"] != roadmap_fingerprint(project)
+
+
+def run_sync_check(project: Project, config: Dict[str, Any]) -> int:
     ops = read_json(sync_path(project, "ops.json"), None)
     if ops is None:
         raise Refusal("there is no sync/ops.json: run roadmap.py sync first")
+    if stale_ops(ops, project):
+        raise Refusal("the roadmap changed since sync wrote the operations: run roadmap.py sync again")
+    sections = body_sections(config.get("linear") or {})
 
     def read(name: str) -> Optional[str]:
         try:
@@ -2134,7 +2197,7 @@ def run_sync_check(project: Project) -> int:
             return None
 
     known = all_br_known(git_runner(os.getcwd()))
-    problems = check_bodies(ops["ops"], read, roadmap_script(project), known)
+    problems = check_bodies(ops["ops"], read, roadmap_script(project), known, sections)
     if problems:
         raise Refusal("\n".join(problems + ["fix the files, then run roadmap.py sync --check again"]))
     print("the bodies are ready to run")
@@ -2523,7 +2586,8 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
 
 def self_test_tracker(started: str, check: Callable[[str, object, object], None]) -> None:
     ru = "\u0428\u0430\u0433 \u0433\u043e\u0442\u043e\u0432"  # Cyrillic text, kept out of the file by the language policy
-    config = {"linear": {"team": "T", "projects": {"main": "P"}, "beads_title": ru},
+    sections = {"result": "Result", "done": "Done when", "check": "How to check"}
+    config = {"linear": {"team": "T", "projects": {"main": "P"}, "beads_title": ru, "sections": sections},
               "youtrack": {"url": "https://yt.example/"}}
     analysis = ANALYSIS.replace("## Dependencies\n- none", "## Dependencies\n- F-02 needs F-01")
     e1 = {**epic("e1", "in_progress", ["roadmap:F-01"]),
@@ -2558,6 +2622,12 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
         check("sync without a beads title", "planned", "refused")
     except Refusal:
         pass
+    for label, missing in (("sync without sections", None), ("sync with a section missing", {"result": "Result"})):
+        try:
+            sync_plan(project(started, {}), {"linear": {**config["linear"], "sections": missing}}, {})
+            check(label, "planned", "refused")
+        except Refusal:
+            pass
     results = {op["key"]: {"id": f"L-{n}"} for n, op in enumerate(first["ops"])}
     links, failed = record_results({}, first["ops"], results)
     e2 = {**epic("e2", "open", ["roadmap:F-01"]),
@@ -2567,11 +2637,12 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("an epic linked later rewrites only the item's beads block",
           (relinked["item:F-01"]["args"], relinked["item:F-01"]["block"]["text"], sorted(relinked)),
           ({"id": results["item:F-01"]["id"]}, "e1; e1.1\ne2; e2.1", ["item:F-01", "step:e2.1"]))
-    files = {"step-e1-1.md": f"# {ru}\n\n{ru}.", "item-F-01.md": f"**{ru}:** F-01.",
+    full_body = f"**Result:** {ru}{{}}\n**Done when:** {ru}\n**How to check:** {ru}"
+    files = {"step-e1-1.md": f"# {ru}\n\n{ru}.", "item-F-01.md": full_body.format(" F-01."),
              "item-T-01.md": "", "item-F-02.md": "**Result:** done", "milestone-main-M1.md": f"{ru} e1.",
              "milestone-main-M2.md": f"{ru} {ru} iOS App Store TestFlight", "step-e2-1.md": f"# S2 {ru} S3\n{ru} e1x."}
     check("sync check", check_bodies(first["ops"] + [{"args": {"title": "@title:step-e2-1.md"}}], files.get,
-                                     "CYRILLIC", BrKnown(["e1", "e1.1", "e2.1"], [])),
+                                     "CYRILLIC", BrKnown(["e1", "e1.1", "e2.1"], []), sections),
           ["milestone-main-M1.md: names e1; ids go only into the beads block, which the script adds",
            "item-F-01.md: names F-01; ids go only into the beads block, which the script adds",
            "item-T-01.md: not written",
@@ -2584,11 +2655,46 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
                     ["core"])
     sample = BrKnown(["core-zlg9", "core-zlg9.3", "core-abc"], ["core"])
     check("sync check refuses ids in titles and milestone names",
-          check_bodies(coded, {"none.md": ru}.get, "CYRILLIC", sample),
+          check_bodies(coded, {"none.md": ru}.get, "CYRILLIC", sample, sections),
           ["item:F-02: the title \"Export (core-zlg9, F-01)\" names F-01, core-zlg9; it is the item's line in the "
            "roadmap: reword it there, then roadmap.py sync again",
            "milestone:main:M2: the name \"1.1.0 — Sync zlg9.3\" names zlg9.3; it is the milestone's heading in the "
            "roadmap: reword it there, then roadmap.py sync again"])
+    def body_item(length: str) -> List[Dict[str, Any]]:
+        return [{"key": "item:F-09", "args": {"description": "@file:b.md"}, "record": {"body": length}}]
+
+    def body_step() -> List[Dict[str, Any]]:
+        return [{"key": "step:s1", "args": {"title": "@title:b.md", "description": "@rest:b.md"}}]
+
+    def body_problems(ops: List[Dict[str, Any]], text: str) -> List[str]:
+        return check_bodies(ops, {"b.md": text}.get, None, sample, sections)
+
+    marked = "**Result:** a\n## Done when\n- b\n> _How to check_\n1. c"
+    check("a full body with every section, in bold, as a heading or quoted, passes",
+          body_problems(body_item("full"), marked), [])
+    check("a full body lacks a section",
+          body_problems(body_item("full"), "**Result:** a\n## Done when\n- b"),
+          ['b.md: no "How to check" section; a full body has Result, Done when, How to check'])
+    check("a short body needs the result only",
+          (body_problems(body_item("short"), "Result: a"), body_problems(body_item("short"), "Done when: a")),
+          ([], ['b.md: no "Result" section; a short body has Result']))
+    check("a section name inside a sentence is not a heading",
+          body_problems(body_item("short"), "The result is a"), ['b.md: no "Result" section; a short body has Result'])
+    check("a sub-issue is a title and a text",
+          (body_problems(body_step(), "# Title\ntext"), body_problems(body_step(), "Title\ntext"),
+           body_problems(body_step(), "#Title\ntext"), body_problems(body_step(), "# Title\n\n")),
+          ([], ['b.md: the first line must be "# <title>"'], ['b.md: the first line must be "# <title>"'],
+           ['b.md: no text after the title']))
+    ids_message = "b.md: names {}; ids go only into the beads block, which the script adds"
+    check("a plan number or a prefixed br hash in a body is refused",
+          body_problems(body_item("short"), "Result: see R38 and core-zz9q"), [ids_message.format("R38, core-zz9q")])
+    check("the same in a code span passes, and so does a file name",
+          body_problems(body_item("short"), "Result: type `R38` or `core-zz9q`, edit deploy.py"), [])
+    check("a sub-issue's title keeps the file name rule, its text does not",
+          (body_problems(body_step(), "# Edit deploy.py\ntext"), body_problems(body_step(), "# Edit\ntext in deploy.py")),
+          ([ids_message.format("deploy.py")], []))
+    check("a milestone body has no sections to check",
+          body_problems([{"key": "milestone:main:M1", "args": {"description": "@file:b.md"}}], "text"), [])
     check("a short br hash that could be a word or a number is not looked for alone",
           ids_in("abc, mp3, 100 and core-abc", BrKnown(["core-abc", "core-mp3", "core-100"], ["core"])),
           ["core-abc"])
@@ -2621,7 +2727,7 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("an epic and its step in one title are both named",
           title_codes("core-zlg9 and core-zlg9.3", sample), ["core-zlg9", "core-zlg9.3"])
     check("sync check refuses a plan number in a title",
-          check_bodies([{"key": "item:F-01", "args": {"title": "Export (R38)"}}], {}.get, None, NO_BR),
+          check_bodies([{"key": "item:F-01", "args": {"title": "Export (R38)"}}], {}.get, None, NO_BR, sections),
           ["item:F-01: the title \"Export (R38)\" names R38; it is the item's line in the roadmap: reword it there, "
            "then roadmap.py sync again"])
     check("sync refuses a literal title with a code and lets an op without one pass",
@@ -2641,9 +2747,27 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("the note leaves out a feature recorded as already built", unlinked_note(built, {}), ["T-01"])
     task = {**epic("p-t1", "open", ["roadmap:T-01"]), "issue_type": "task"}
     on_task = Project("dir", {"main": started}, fake_br([task]), lambda since: None, {}, analysis)
-    check("an item labelled on a task is told apart from one with no label",
+    check("an item labelled on a task is linked: the note names the one with no label only",
           [n.split(": ")[0] for n in sync_plan(on_task, config, epics_by_item(on_task))["notes"] if "br" in n],
-          ["F-01", "T-01 (p-t1 task)"])
+          ["F-01"])
+    moving = {**epic("p-t2", "in_progress", ["roadmap:T-01"]), "issue_type": "bug"}
+    on_bug = Project("dir", {"main": started}, fake_br([e1, task, moving]), lambda since: None, {}, analysis)
+    planned = sync_plan(on_bug, config, epics_by_item(on_bug))
+    planned_ops = {op["key"]: op for op in planned["ops"]}
+    check("a labelled task or bug counts: state, beads block, no sub-issue, no note",
+          (planned_ops["item:T-01"]["args"]["state"], planned_ops["item:T-01"]["block"]["text"],
+           sorted(k for k in planned_ops if k.startswith("step")), [n for n in planned["notes"] if "T-01" in n]),
+          ("started", "p-t1\np-t2", ["step:e1.1"], []))
+    check("labelled issues follow the epics in the beads block",
+          beads_text([{"id": "e1", "steps": []}], [{"id": "a-1"}]), "e1\na-1")
+    check("only an open task leaves the item unstarted",
+          {op["key"]: op["args"]["state"] for op in sync_plan(on_task, config, epics_by_item(on_task))["ops"]
+           if op["key"] == "item:T-01"}, {"item:T-01": "unstarted"})
+    stale = project(started, {})
+    fresh = {"ops": [], "roadmap_hash": roadmap_fingerprint(stale)}
+    check("operations of the same roadmap are current, of a changed one stale, of an older version are not judged",
+          (stale_ops(fresh, stale), stale_ops(fresh, project(started.replace("One", "Uno"), {})),
+           stale_ops({"ops": []}, stale)), (False, True, False))
     check("sync names the items of a started milestone with no epic",
           [n for n in sync_plan(linked_none, config, {})["notes"] if "no br epic" in n],
           ["F-01, T-01: no br epic linked, so the beads block stays empty and the full body has no epic to "
