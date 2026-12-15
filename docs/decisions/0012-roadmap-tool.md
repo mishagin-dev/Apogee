@@ -267,6 +267,14 @@ session, which `init` had no place for.
     roadmap, or naming an id, before anything runs. `bind` pairs a sub-issue by the step id in
     its description, since titles no longer match br. In conversation the agent names work by
     its Linear issue and title (SOUL.md "Voice"); `scope` prints each item's issue.
+    Amended: `sync --check` also refuses an item body without the headings of
+    `linear.sections` (all three when full, the result when short), a sub-issue file without
+    `# <title>` or without text, a code in a body (an id br or the roadmap knows anywhere; a
+    plan number, a step number or `<prefix>-<hash>` outside backticks), and operations older
+    than the roadmap, `analysis.md`, `trackers.json` or `links.json` (a fingerprint in
+    `ops.json`). A roadmap label on a br task or bug counts as the item's link: its id goes
+    into the beads block, its status into the item's state, and `tick` and `audit` wait for it
+    to close; only epics give sub-issues.
 
 **Rejected.**
 

@@ -35,18 +35,20 @@ what it needs and writes the file:
 ```json
 {
   "linear": {"team": "<team name or key>", "projects": {"main": "<Linear project>"},
-             "beads_title": "<the beads block's title in the owner's language>"},
+             "beads_title": "<the beads block's title in the owner's language>",
+             "sections": {"result": "<Result>", "done": "<Done when>", "check": "<How to check>"}},
   "youtrack": {"url": "https://<instance>", "project": "<key>",
                "query": "project: <key> #Unresolved", "done_state": "<state after finish>"}
 }
 ```
 
 `projects` maps each track to one Linear project. `beads_title` names the collapsed block at the
-end of every issue that lists its `br` ids (the owner's words for "Linked in beads"); a file without it
-gets it from the session, in the owner's language, without a question, since `sync` refuses to run
-without it. The YouTrack part is needed only for `intake`
-and the after-finish update; `done_state` is one of the project's states (read the issue fields
-schema of one issue to offer them).
+end of every issue that lists its `br` ids (the owner's words for "Linked in beads"); `sections`
+holds the three headings of an item body in the owner's words (Result, Done when, How to check),
+which `sync --check` looks for. A file without either gets it from the session, in the owner's
+language, without a question, since `sync` refuses to run without them. The YouTrack part is
+needed only for `intake` and the after-finish update; `done_state` is one of the project's states
+(read the issue fields schema of one issue to offer them).
 
 ## publish
 
@@ -86,9 +88,9 @@ schema of one issue to offer them).
    with a step number; its slug counts only together with one of these, and `<prefix>-<word>`
    (`core-data`) is not one. A code in a title is fixed in the roadmap, not in `ops.json`.
 
-   A note may instead name items whose **roadmap label is on a `br` task or bug**: the beads
-   block lists epics only. Make an epic the issue's parent and link it, or accept the item
-   without a block and say so in the report.
+   A roadmap label on a `br` task or bug counts as the item's link: its id goes into the beads
+   block (unless it is a step of one of the item's epics), its status into the item's state, and
+   `tick` and `audit` wait for it to close. Only epics give sub-issues.
 2. **Write each body file** it names, in the owner's language, before anything runs. A body is
    written once, when the issue or milestone is created; later runs change only the structure
    (title, milestone, state, blockers, sub-issues, the YouTrack link, the beads block), so the
@@ -107,13 +109,17 @@ schema of one issue to offer them).
      properties (version, platform where the project has several, what it waits for, what is
      needed from the owner); **Done when**: outcome bullets, never a list of the steps, which
      are sub-issues; **How to check**: numbered steps a person can follow; **Not included**.
+     The three headings are `trackers.json`'s `sections` and are always present in a full body.
      Sources: the item line, its feature in `analysis.md`, the epic's description in `br`, the
      milestone's criteria. An item with no epic (an `adopt` milestone shipping what already
      works) has its feature's `[as-is: …]` evidence instead: the `CHANGELOG.md` entry, the
-     merged commits, the tests that cover it. Read them before writing. What no source says is
-     left out (a row, a bullet, a whole section), never guessed: a short true body beats a full
-     invented one. A YouTrack item gets its own wording: never the YouTrack text, which
-     stays in YouTrack.
+     merged commits, the tests that cover it. Read them before writing. Where no source says
+     anything, the section says so in one line, never left out or guessed; a row, a bullet or
+     **Not included** may be left out: a short true body beats a full invented one. A code goes
+     inside backticks only when it is literal text a person must type or read (a command, a
+     key name), never as a reference to work; an item id or a `br` id is refused there too. A
+     YouTrack item gets its own wording: never the
+     YouTrack text, which stays in YouTrack.
    - **Milestone**: what the user gets in this version, done when (the release criteria in plain
      words), what is not included (its Deferred lines).
    - **Sub-issue** (a step of the item's epic; `br` keeps it in English, Linear shows it to the
@@ -123,9 +129,13 @@ schema of one issue to offer them).
      and description in `br`, the plan. A step published before this format is named `(rewrite)`
      once (a rename made in Linear before that is not seen, and is replaced); after that its title
      and description are the owner's, and no run resets them from `br`.
-3. **Check**: `roadmap.py sync --check`. It refuses a body file not written, one in another
-   writing system than the roadmap, one naming an item id or the id of any `br` issue, and a
-   title (an issue's, a milestone's, a sub-issue's first line) carrying a code as step 1 says,
+3. **Check**: `roadmap.py sync --check`. It refuses operations older than their inputs (the
+   tracks' texts, `analysis.md`, `trackers.json`, `links.json`: run `sync` again), a body file
+   not written, one in another writing system than the roadmap, a full item body without one of
+   the three sections (a short one without the result), a sub-issue whose first line is not
+   `# <title>` or that has no text after it, a body carrying a code (an item id or a `br` id
+   anywhere, backticks included; a plan number, a step number or `<prefix>-<hash>` outside
+   backticks; a file name is allowed), and a title (an issue's, a milestone's, a sub-issue's first line) carrying a code as step 1 says,
    which `sync` already refused in the roadmap's own lines and `--check` checks again with the
    bodies; fix the file (or the roadmap line, then `sync`) and check again. Nothing runs before it
    passes. A pass is mechanical: it does not see an invented fact or a missed link; read the
