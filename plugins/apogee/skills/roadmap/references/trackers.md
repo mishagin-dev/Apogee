@@ -24,8 +24,15 @@ Files, all in `docs/apogee/roadmap/` of the main checkout, local-only:
 | `sync/ops.json` | `roadmap.py sync` | the operations of one run |
 | `sync/*.md` | the main session | bodies of new issues and milestones |
 | `sync/results.json` | `apogee:tracker` | what each operation returned |
+| `sync/yt-ops.json` | the main session | the operations of the YouTrack update after `finish` |
+| `sync/yt-results.json` | `apogee:tracker` | what each of them returned |
 | `sync/snapshot.json` | `apogee:tracker` | Linear as read for `pull` and `bind` |
 | `sync/bind.json` | `roadmap.py bind`, then the main session | the pairs to apply on the first publish |
+
+`sync/ops.json` and `sync/results.json` are the Linear run's: `sync`, `sync --check` and `record`
+read them and nothing else. The YouTrack update has its own pair, `yt-ops.json` and
+`yt-results.json`, which those commands never read, so one run cannot be taken for the other
+(a `results.json` left by YouTrack would stop the next `sync` and break `record`).
 
 ## Setup
 
@@ -150,7 +157,9 @@ needed only for `intake` and the after-finish update; `done_state` is one of the
 
 Sub-issues are the steps of the item's epics in `br`, with their status and the item's milestone
 (Linear does not take it from the parent, and they move with the item); a project without beads
-publishes items without sub-issues. Blockers come from the `needs` lines of `analysis.md`.
+publishes items without sub-issues. Blockers come from the `needs` lines of `analysis.md`. Every
+unticked item of a `dropped` milestone is sent with the state `canceled` (a ticked one stays
+completed); its body stays as it is, and `pull` does not report that cancellation as the owner's.
 
 **Who runs it.** The owner reads Linear and does not keep it by hand, so `publish` also runs
 without being asked once `links.json` exists (the first publish, with its pairing, is the
@@ -180,6 +189,8 @@ Statuses are not pulled: an item is ticked only by `finish`, after its epics clo
 Only when the owner asks.
 
 1. `apogee:tracker`, job `search`, with `trackers.json`'s query (or the owner's) and a number.
+   It writes no file, and neither does the rest of `intake`: no `sync/` file is touched, so a
+   Linear run waiting for `record` is not disturbed.
 2. Show the list; the owner picks what to take (`AskUserQuestion`, or the ids typed).
 3. For each: `add` places it, with a title in the owner's language; then
    `roadmap.py yt <item> <YouTrack id>`. The id travels from there: the epic gets `yt:<id>` when
@@ -193,8 +204,11 @@ When `roadmap.py tick` prints `youtrack <id>`, the item is done and the team sho
    merged into `develop` and goes out with the next release. No internal ids, no paths.
 2. Ask the owner through `AskUserQuestion`: send it with the state set to `done_state`, send the
    comment only, or skip. Show the draft in the question.
-3. On yes: write `sync/ops.json` with `youtrack.add_issue_comment` (`issueId`, `text`) and, if
-   chosen, `youtrack.update_issue` (`issueId`, `customFields: {"State": "<done_state>"}`), and
-   run `apogee:tracker` job `run`. Report what it returned. `record` is not run for these.
+3. On yes: write `sync/yt-ops.json` (`{"ops": [{"key", "tool", "args"}]}`, never `ops.json`) with
+   `youtrack.add_issue_comment` (`issueId`, `text`) and, if chosen, `youtrack.update_issue`
+   (`issueId`, `customFields: {"State": "<done_state>"}`), and run `apogee:tracker` job `run` with
+   the paths of `sync/yt-ops.json` and `sync/yt-results.json`. Report what it returned, and delete
+   both files. `record` is not run for these, and the Linear `publish` that follows is not
+   affected by them.
 
 Unattended, nothing is sent: the draft goes into the report for the owner.

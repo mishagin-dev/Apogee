@@ -275,7 +275,8 @@ def roadmap_reminders(roadmap_dir: str, today: datetime.date) -> str:
                 since = datetime.datetime.strptime(ready, "%Y-%m-%d").date()
                 lines.append(
                     f"{label}: {current} has been ready to ship for {_days(max((today - since).days, 0))} "
-                    "and is not released. Tell the user in one line and name /apogee:release.")
+                    "and no release is recorded. Tell the user in one line: /apogee:release ships it, and "
+                    "when it was already released, /apogee:roadmap check records that.")
                 continue
             due = datetime.datetime.strptime(deadline, "%Y-%m-%d").date()
             if due < today:
@@ -866,6 +867,8 @@ def _run_self_test() -> None:
         check("roadmap: ready-since wins over the deadline",
               ("ready to ship for 2 days" in ready, "/apogee:release" in ready, "deadline" in ready),
               (True, True, False))
+        check("roadmap: a ready milestone also names the check that records a release already made",
+              "/apogee:roadmap check" in ready, True)
         write_roadmap("roadmap.md", track="main", current="M1")
         check("roadmap: milestone not started -> nothing", roadmap_reminders(tmp, today), "")
         write_roadmap("roadmap.md", track="main", deadline="2026-12-07")

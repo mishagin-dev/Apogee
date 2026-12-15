@@ -74,10 +74,18 @@ python3 -c 'import sys
 text = open(sys.argv[1]).read()
 m1, rest = text.split("## M2", 1)
 m1 = m1.replace("- status: active", "- status: shipped").replace("- released-as:", "- released-as: 1.0.0")
+m1 = m1.replace("- [ ] F-", "- [x] F-").replace("- [ ] T-", "- [x] T-")
 open(sys.argv[2], "w").write(m1 + "## M2" + rest)' "$work/roadmap.md" "$shipped/roadmap.md"
 expect_rc "start the next milestone after one shipped" 0 python3 "$script" start "$shipped" M2 --today 2027-01-05
 expect_line "start moves the frontmatter to the next milestone" "$shipped/roadmap.md" "current: M2"
 expect_rc "the next milestone lints clean" 0 python3 "$script" lint "$shipped"
+# A shipped milestone holds no unticked must-have: it moves, with a Deferred line, or the lint refuses.
+open_must="$sb/open-must"
+mkdir "$open_must"
+cp "$shipped/analysis.md" "$open_must/"
+sed 's/^- \[x\] F-04 /- [ ] F-04 /' "$shipped/roadmap.md" > "$open_must/roadmap.md"
+run python3 "$script" lint "$open_must"
+if [ "$rc" -eq 1 ] && grep -q ': shipped-open: ' <<<"$out"; then verdict "lint refuses an unticked must-have of a shipped milestone" ok; else verdict "lint, unticked must-have of a shipped milestone (exit $rc): $out" bad; fi
 
 run python3 "$script" status "$work" --json --today 2026-12-17
 summary=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(d["days_left"], d["frozen"])' <<<"$out")
@@ -120,6 +128,33 @@ cp "$fixtures/clean/roadmap.md" "$track/roadmap-ios.md"
 expect_rc "lint --track reads roadmap-<track>.md" 0 python3 "$script" lint "$track" --track ios
 expect_rc "lint without the track has no roadmap.md" 2 python3 "$script" lint "$track"
 expect_rc "lint of a missing directory" 2 python3 "$script" lint "$sb/nowhere"
+
+# Two tracks over one analysis: the ios track places features of its own (F-101 to F-110), and each
+# track lints clean beside the other. The same text in both tracks places every feature twice.
+two="$sb/two"
+mkdir "$two"
+{
+  sed -n '1,/^- F-10 /p' "$fixtures/clean/analysis.md"
+  for n in 01 02 03 04 05 06 07 08 09 10; do echo "- F-1$n Feature $n of the second track"; done
+  sed '1,/^- F-10 /d' "$fixtures/clean/analysis.md"
+} > "$two/analysis.md"
+cp "$fixtures/clean/roadmap.md" "$two/roadmap.md"
+sed 's/F-\([0-9][0-9]\)/F-1\1/g' "$fixtures/clean/roadmap.md" > "$two/roadmap-ios.md"
+expect_rc "two tracks: the main track lints clean" 0 python3 "$script" lint "$two"
+expect_rc "two tracks: the ios track lints clean" 0 python3 "$script" lint "$two" --track ios
+expect_rc "two tracks: start M1 of the ios track" 0 python3 "$script" start "$two" M1 --track ios --today 2026-12-14
+expect_rc "two tracks: the main track still lints clean" 0 python3 "$script" lint "$two"
+cp "$two/roadmap.md" "$two/roadmap-ios.md"
+run python3 "$script" lint "$two" --track ios
+if [ "$rc" -eq 1 ] && grep -q ': feature-placement: .*another track' <<<"$out"; then verdict "a feature placed in two tracks is refused" ok; else verdict "a feature placed in two tracks (exit $rc): $out" bad; fi
+
+# An id appears once in a roadmap: T-01 again in M2 is refused, and names the first line.
+dup="$sb/dup"
+mkdir "$dup"
+cp "$fixtures/clean/analysis.md" "$dup/"
+awk '{ print } /^- \[ \] F-05 Roles/ { print "- [ ] ~T-01 Again" }' "$fixtures/clean/roadmap.md" > "$dup/roadmap.md"
+run python3 "$script" lint "$dup"
+if [ "$rc" -eq 1 ] && grep -q ': item-duplicate: T-01 is already placed on line ' <<<"$out"; then verdict "a T- id repeated in another milestone is refused" ok; else verdict "a repeated T- id (exit $rc): $out" bad; fi
 
 # The join commands in a throwaway project: a git repository on a work branch, the started clean
 # roadmap in docs/apogee/roadmap, and a stub br that keeps its epics in .beads/state.json.
@@ -169,7 +204,8 @@ expect_rc "link an epic" 0 in_proj link F-01 --epic e1
 grep -qF '"roadmap:F-01"' "$proj/.beads/state.json" && verdict "link labels the epic through br" ok || verdict "link labels the epic through br" bad
 expect_rc "link develop is refused" 1 in_proj link F-01 --branch develop
 expect_rc "link an item in Never is refused" 1 in_proj link F-10
-expect_rc "link an item in Later" 0 in_proj link F-09 --branch feature/dashboard
+run in_proj link F-09 --branch feature/dashboard
+if [ "$rc" -eq 1 ] && grep -q '/apogee:roadmap add' <<<"$out"; then verdict "link an item in Later is refused, and says how to move it" ok; else verdict "link an item in Later (exit $rc): $out" bad; fi
 run in_proj ready --json
 groups=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(*[",".join(e["id"] for e in d[k]) for k in ("run", "deferred", "unlinked")], d["halt"])' <<<"$out")
 [ "$groups" = "e1 e2 e3 []" ] && verdict "ready splits run, deferred and unlinked" ok || verdict "ready: $groups" bad
@@ -236,6 +272,15 @@ json.dump({op["key"]: {"id": "L-%d" % n} for n, op in enumerate(ops)}, open(sys.
 expect_rc "record the results" 0 in_proj record
 run in_proj sync
 [ "$out" = "Linear is level with the roadmap" ] && verdict "sync after record has nothing to send" ok || verdict "sync after record: $out" bad
+# The YouTrack update after finish keeps its own pair of files: sync, --check and record never read them.
+echo '{"ops": [{"key": "youtrack:TG-7", "tool": "youtrack.add_issue_comment", "args": {}}]}' > "$rm_dir/sync/yt-ops.json"
+echo '{"youtrack:TG-7": {"id": "TG-7"}}' > "$rm_dir/sync/yt-results.json"
+run in_proj sync
+[ "$rc" -eq 0 ] && [ "$out" = "Linear is level with the roadmap" ] && verdict "a yt-results.json does not stop sync" ok || verdict "sync beside yt-results.json (exit $rc): $out" bad
+expect_rc "sync --check ignores the YouTrack files" 0 in_proj sync --check
+run in_proj record
+if [ "$rc" -eq 1 ] && grep -q 'no sync/results.json' <<<"$out" && [ -f "$rm_dir/sync/yt-results.json" ]; then verdict "record leaves yt-results.json alone" ok; else verdict "record beside yt-results.json (exit $rc): $out" bad; fi
+rm "$rm_dir/sync/yt-ops.json" "$rm_dir/sync/yt-results.json"
 # An item recorded on a branch that exists is in progress; once the branch is gone it is not.
 git -C "$proj" config branch.feature/sign-in.apogeeRoadmap F-02
 git -C "$proj" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m start

@@ -21,12 +21,14 @@ Usage: roadmap.py lint <dir> [--track NAME]
 
 <dir> holds analysis.md and roadmap.md (roadmap-<track>.md for a track other than main). The
 grammar is in skills/roadmap/references/format.md; every rule marked [lint] there is a rule id here.
-  lint    one finding per line, `<file>:<line>: <rule-id>: <message>`; exit 1 when there is any
+  lint    one finding per line, `<file>:<line>: <rule-id>: <message>`; exit 1 when there is any;
+          a feature is placed once across all the tracks of <dir>
   status  the current milestone: one human line, or the JSON object with --json
-  start   refuses unless the milestone is planned, every earlier one is shipped and lint is clean;
-          then writes status, started, deadline and criteria-hash into the milestone and
-          current and deadline into the frontmatter, and nothing else
-  except  after a criterion of a started milestone changed and an Exceptions line dated today
+  start   refuses unless the milestone is planned, every earlier one is shipped or dropped and
+          lint is clean; then writes status, started, deadline and criteria-hash into the
+          milestone and current and deadline into the frontmatter, and nothing else; prints a note
+          for each open question whose `answer by` is this milestone or an earlier one
+  except  after a criterion of an active milestone changed and an Exceptions line dated today
           says why: records the new criteria-hash, so the next change trips the freeze again
 
 The other commands join the roadmap to the work: an <item> is `<id>` (main track, or the only
@@ -70,7 +72,9 @@ from datetime import date, timedelta
 from typing import Any, Callable, Dict, Iterable, List, NamedTuple, NoReturn, Optional, Tuple
 
 FIELD_ORDER = ("status", "target", "released-as", "budget", "started", "deadline", "criteria-hash", "depends")
-STATUSES = ("planned", "active", "ready", "shipped")
+STATUSES = ("planned", "active", "ready", "shipped", "dropped")
+FINISHED = ("shipped", "dropped")  # terminal: no work lands there any more
+LINK_KINDS = ("milestones", "items", "steps")
 AS_IS_VALUES = ("shipped", "working-unreleased", "half-built", "planned", "broken")
 MODES = ("new", "adopt")
 MILESTONE_SECTIONS = ("Scope", "Deferred", "Release criteria", "Risks", "Exceptions")
@@ -108,6 +112,8 @@ CHECKBOX_PREFIX = re.compile(r"^-\s*(?:\[[ x]\]\s*)?")
 CRITERION_BOX = re.compile(rf"^{CHECKBOX}")
 TARGET_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 TAG_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)$")
+PRERELEASE_TAG = re.compile(r"-(?:alpha|beta|rc)\.")  # ADR 0014: only a final tag ships a milestone
+QUESTION_LINE = re.compile(r"^- (Q-\d{2,}) (.+?)[.\s]*answer by:\s*M(\d+)\s*$")
 ROADMAP_FILE = re.compile(r"^roadmap(?:-([a-z0-9][a-z0-9-]*))?\.md$")
 ITEM_TOKEN = re.compile(rf"^(?:([a-z0-9][a-z0-9-]*):)?({ITEM_ID})$")
 ROADMAP_LABEL = re.compile(rf"^roadmap(?:-([a-z0-9][a-z0-9-]*))?:(none|{ITEM_ID})$")
@@ -245,9 +251,30 @@ def plural(count: int, one: str, many: str) -> str:
     return one if count == 1 else many
 
 
+def digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+
+
+def normalized_criteria(lines: List[str]) -> str:
+    return "\n".join(CHECKBOX_PREFIX.sub("", line.strip()).strip() for line in lines)
+
+
 def criteria_hash(lines: List[str]) -> str:
-    normalized = [CHECKBOX_PREFIX.sub("", line.strip()).strip() for line in lines]
-    return hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()[:8]
+    """The form older versions of `start` wrote: the criteria alone."""
+    return digest(normalized_criteria(lines))
+
+
+def freeze_hash(lines: List[str], started: str, budget: str) -> str:
+    """The criteria with the `started` and `budget` values: the deadline moves only by an extension,
+    these two never."""
+    return digest(f"{normalized_criteria(lines)}\nstarted: {started}\nbudget: {budget}")
+
+
+def recorded_hashes(m: Milestone) -> Tuple[str, str]:
+    """The hash a milestone's criteria, started and budget give now, and the older criteria-only
+    one, which lint still accepts."""
+    lines = [line.text for line in m.entries("Release criteria")]
+    return freeze_hash(lines, m.value("started"), m.value("budget")), criteria_hash(lines)
 
 
 def parse_frontmatter(lines: List[Line]) -> Tuple[Optional[Dict[str, Tuple[Line, str]]], List[Line]]:
@@ -325,7 +352,7 @@ def parse_deferred(entries: List[Line]) -> Tuple[List[Deferral], List[Line]]:
 
 
 def first_open(milestones: List[Milestone]) -> Optional[Milestone]:
-    return next((m for m in milestones if m.value("status") != "shipped"), None)
+    return next((m for m in milestones if m.value("status") not in FINISHED), None)
 
 
 def check_analysis(lines: List[Line], mode: Optional[str], add: Add) -> Dict[str, int]:
@@ -391,10 +418,10 @@ def check_status_order(milestones: List[Milestone], add: Add) -> None:
         if status not in STATUSES:
             add(m.line_of("status"), "status-value", f"status must be one of {', '.join(STATUSES)}")
         if blocker is None:
-            blocker = m if status != "shipped" else None
-        elif status in ("active", "ready", "shipped"):
+            blocker = m if status not in FINISHED else None
+        elif status in ("active", "ready", *FINISHED):
             add(m.line_of("status"), "status-order",
-                f"{m.id} is {status} but {blocker.id} before it is not shipped")
+                f"{m.id} is {status} but {blocker.id} before it is not shipped or dropped")
 
 
 def check_target_order(milestones: List[Milestone], add: Add) -> None:
@@ -407,11 +434,12 @@ def check_target_order(milestones: List[Milestone], add: Add) -> None:
         line = m.line_of("target")
         if previous and target <= previous[1]:
             add(line, "target-order", f"target {m.value('target')} is not above {previous[0]}'s target")
-        if m.value("status") == "shipped":
+        status = m.value("status")
+        if status == "shipped":
             shipped_as = parse_version(m.value("released-as"), TAG_VERSION)
             if shipped_as and (released is None or shipped_as > released[1]):
                 released = (m.id, shipped_as)
-        elif released and target <= released[1]:
+        elif status != "dropped" and released and target <= released[1]:
             add(line, "target-order",
                 f"target {m.value('target')} is not above {released[0]}'s release; raise the target")
         previous = (m.id, target)
@@ -444,16 +472,18 @@ def check_dates(m: Milestone, status: str, budget: Optional[int], add: Add) -> N
     if status not in STATUSES:
         return
     planned = status == "planned"
+    # A milestone dropped before it started has none of these three; one dropped after keeps them.
+    unstarted = status == "dropped" and not m.value("started")
     for key in ("started", "deadline"):
         value = m.value(key)
         if planned and value:
             add(m.line_of(key), "dates", f"{key} is empty while the milestone is planned")
-        elif not planned and parse_date(value) is None:
+        elif not planned and not (unstarted and not value) and parse_date(value) is None:
             add(m.line_of(key), "dates", f"{key} must be a YYYY-MM-DD date while the milestone is {status}")
     stored = m.value("criteria-hash")
     if planned and stored:
         add(m.line_of("criteria-hash"), "criteria-hash", "criteria-hash is empty while the milestone is planned")
-    elif not planned and not HASH_RE.match(stored):
+    elif not planned and not (unstarted and not stored) and not HASH_RE.match(stored):
         add(m.line_of("criteria-hash"), "criteria-hash", "criteria-hash is eight hex characters, written by 'roadmap.py start'")
     span = deadline_span(m)
     if span is not None and budget is not None:
@@ -486,8 +516,15 @@ def check_scope(m: Milestone, add: Add) -> List[ScopeItem]:
     for line in bad:
         add(line.no, "scope-item", "a scope line is '- [ ] [~]<F-nn|T-nn> <text>'")
     must = sum(1 for item in items if not item.nice)
-    if "Scope" in m.sections and not 1 <= must <= MUST_MAX:
+    status = m.value("status")
+    if "Scope" in m.sections and status != "dropped" and not 1 <= must <= MUST_MAX:
         add(m.sections["Scope"].head.no, "scope-size", f"a milestone has 1 to {MUST_MAX} must-haves, this one has {must}")
+    if status == "shipped":
+        for item in items:
+            if not item.nice and not item.done:
+                add(item.line, "shipped-open",
+                    f"{item.id} is an unticked must-have of a shipped milestone: move it to a later milestone "
+                    f"with a Deferred line ('- {item.id} <text> → M<n>: <reason>'), or tick it")
     return items
 
 
@@ -550,11 +587,11 @@ def check_freeze(m: Milestone, add: Add) -> None:
         return
     # Each change is excused by its own record, so a later silent change trips the rule again:
     # criteria by `roadmap.py except` re-hashing them, a deadline by a line naming that deadline.
-    if (HASH_RE.match(stored) and "Release criteria" in m.sections
-            and stored != criteria_hash([line.text for line in m.entries("Release criteria")])):
+    if HASH_RE.match(stored) and "Release criteria" in m.sections and stored not in recorded_hashes(m):
         add(m.line_of("criteria-hash"), "criteria-frozen",
-            f"the release criteria changed since they were recorded; write an Exceptions line dated today, "
-            f"then run roadmap.py except <dir> {m.id}")
+            f"the release criteria, started or budget changed since they were recorded; started and budget "
+            f"never move; for a criterion write an Exceptions line dated today, then run "
+            f"roadmap.py except <dir> {m.id}")
     span, budget = deadline_span(m), parse_budget(m.value("budget"))
     deadline = m.value("deadline")
     if (span is not None and budget is not None and span > budget
@@ -564,26 +601,34 @@ def check_freeze(m: Milestone, add: Add) -> None:
             "that names the new deadline")
 
 
-def dated_since(text: str, started: date) -> bool:
+def exception_date(text: str) -> Optional[date]:
     match = EXCEPTION_ITEM.match(text)
-    when = parse_date(match.group(1)) if match else None
+    return parse_date(match.group(1)) if match else None
+
+
+def dated_since(text: str, started: date) -> bool:
+    when = exception_date(text)
     return when is not None and when >= started
 
 
 def except_text(text: str, milestone_id: str, today: date) -> Tuple[str, str]:
-    """Records the changed criteria of a started milestone once an Exceptions line dated today says why."""
+    """Records the changed criteria of an active milestone once an Exceptions line dated today says why."""
     rm = parse_roadmap(text)
     target = next((m for m in rm.milestones if m.id == milestone_id), None)
     if target is None:
         raise Refusal(f"there is no milestone {milestone_id}")
-    if target.value("status") not in ("active", "ready"):
-        raise Refusal(f"{milestone_id} is {target.value('status')}; only a started milestone records an exception")
-    if not any(dated_since(line.text, today) for line in target.entries("Exceptions")):
+    status = target.value("status")
+    if status == "ready":
+        raise Refusal(f"{milestone_id} is ready: it returns to active through /apogee:roadmap check "
+                      "before its criteria change")
+    if status != "active":
+        raise Refusal(f"{milestone_id} is {status}; only a started milestone records an exception")
+    if not any(exception_date(line.text) == today for line in target.entries("Exceptions")):
         raise Refusal(f"{milestone_id} has no Exceptions line dated {today.isoformat()}: write what changed and why first")
-    criteria = criteria_hash([line.text for line in target.entries("Release criteria")])
-    if criteria == target.value("criteria-hash"):
+    recorded = recorded_hashes(target)[0]
+    if recorded == target.value("criteria-hash"):
         return text, f"the criteria of {milestone_id} are as recorded; nothing to do"
-    return (replace_lines(text, {target.line_of("criteria-hash"): f"- criteria-hash: {criteria}"}),
+    return (replace_lines(text, {target.line_of("criteria-hash"): f"- criteria-hash: {recorded}"}),
             f"recorded the criteria of {milestone_id}")
 
 
@@ -606,9 +651,25 @@ def check_tails(rm: Roadmap, add: Add) -> Dict[str, List[Tuple[int, str]]]:
     return placed
 
 
+def placed_ids(rm: Roadmap) -> List[str]:
+    """Every id a roadmap places: in a Scope, in Later or in Never. A Deferred line is a pointer."""
+    ids: List[str] = []
+    for m in rm.milestones:
+        ids += [item.id for item in parse_scope(m.entries("Scope"))[0]]
+    for block in rm.tails.values():
+        for line in block.entries():
+            match = TAIL_ITEM.match(line.text)
+            if match:
+                ids.append(match.group(1))
+    return ids
+
+
 def check_placement(scopes: Dict[int, List[ScopeItem]], deferrals: Dict[int, List[Deferral]],
                     tails: Dict[str, List[Tuple[int, str]]], analysis: Dict[str, int],
-                    add_analysis: Add, add_roadmap: Add) -> None:
+                    add_analysis: Add, add_roadmap: Add, elsewhere: Optional[List[str]] = None,
+                    history: Iterable[int] = ()) -> None:
+    """A feature is placed once across all the tracks of the directory: `elsewhere` lists what the
+    other tracks place. A Deferred line of a milestone in `history` (shipped or dropped) is not checked."""
     places: Dict[str, List[Tuple[int, str]]] = {}
     for num, items in scopes.items():
         for item in items:
@@ -621,15 +682,26 @@ def check_placement(scopes: Dict[int, List[ScopeItem]], deferrals: Dict[int, Lis
     for line_no, item_id in mentions:
         if item_id.startswith("F-") and item_id not in analysis:
             add_roadmap(line_no, "feature-unknown", f"{item_id} is not a feature of the analysis")
+    for item_id, spots in places.items():
+        if item_id not in analysis:
+            for extra_line, where in spots[1:]:
+                add_roadmap(extra_line, "item-duplicate", f"{item_id} is already placed on line {spots[0][0]}, "
+                            f"in {spots[0][1]}; an id appears once in a roadmap")
     for feature, line_no in analysis.items():
         spots = places.get(feature, [])
-        if not spots:
+        other = (elsewhere or []).count(feature)
+        if not spots and not other:
             add_analysis(line_no, "feature-placement", f"{feature} is in no Scope, Later or Never of the roadmap")
         for extra_line, where in spots[1:]:
             add_roadmap(extra_line, "feature-placement", f"{feature} is placed again in {where}; once is allowed")
-    for items in deferrals.values():
-        for item in items:
-            check_deferral_placement(item, scopes, tails, add_roadmap)
+        if spots and other:
+            add_roadmap(spots[0][0], "feature-placement",
+                        f"{feature} is also placed in another track's roadmap; once across the tracks is allowed")
+    skipped = set(history)
+    for num, items in deferrals.items():
+        if num not in skipped:
+            for item in items:
+                check_deferral_placement(item, scopes, tails, add_roadmap)
 
 
 def check_deferral_placement(item: Deferral, scopes: Dict[int, List[ScopeItem]],
@@ -652,7 +724,8 @@ def check_milestone_sections(m: Milestone, add: Add) -> None:
 
 
 def lint_texts(analysis_text: str, roadmap_text: str, analysis_name: str, roadmap_name: str,
-               known: BrKnown = NO_BR) -> List[Finding]:
+               known: BrKnown = NO_BR, siblings: Iterable[str] = ()) -> List[Finding]:
+    """`siblings` are the texts of the other tracks' roadmaps: a feature is placed once across all of them."""
     findings: List[Finding] = []
 
     def adder(file: str) -> Add:
@@ -668,6 +741,7 @@ def lint_texts(analysis_text: str, roadmap_text: str, analysis_name: str, roadma
     check_target_order(rm.milestones, add_r)
     scopes: Dict[int, List[ScopeItem]] = {}
     deferrals: Dict[int, List[Deferral]] = {}
+    history: List[int] = []
     for index, m in enumerate(rm.milestones, 1):
         if not MILESTONE_HEADING.match(m.head.text):
             add_r(m.head.no, "milestone-heading", "a milestone heading is '## M<n> <name>: <goal>'")
@@ -679,13 +753,16 @@ def lint_texts(analysis_text: str, roadmap_text: str, analysis_name: str, roadma
         items = check_scope(m, add_r)
         if m.value("status") != "shipped":
             check_titles(m, items, add_r, known)
+        if m.value("status") in FINISHED:
+            history.append(m.num)
         scopes[m.num] = items
         deferrals[m.num] = check_deferred(m, rm.milestones, add_r)
         check_criteria(m, sum(1 for item in items if not item.nice), add_r)
         check_risks_exceptions(m, add_r)
         check_freeze(m, add_r)
     tails = check_tails(rm, add_r)
-    check_placement(scopes, deferrals, tails, features, add_a, add_r)
+    elsewhere = [item_id for text in siblings for item_id in placed_ids(parse_roadmap(text))]
+    check_placement(scopes, deferrals, tails, features, add_a, add_r, elsewhere, history)
     order = {analysis_name: 0, roadmap_name: 1}
     return sorted(findings, key=lambda f: (order[f.file], f.line))
 
@@ -701,11 +778,12 @@ def start_text(text: str, milestone_id: str, today: date) -> str:
         raise Refusal(f"there is no milestone {milestone_id}")
     if target.value("status") != "planned":
         raise Refusal(f"{milestone_id} is {target.value('status')}, only a planned milestone starts")
-    unfinished = next((m for m in rm.milestones if m.num < target.num and m.value("status") != "shipped"), None)
+    unfinished = next((m for m in rm.milestones if m.num < target.num and m.value("status") not in FINISHED), None)
     if unfinished is not None:
-        raise Refusal(f"{unfinished.id} is not shipped yet")
+        raise Refusal(f"{unfinished.id} is not shipped or dropped yet")
     deadline = (today + timedelta(days=parse_budget(target.value("budget")) or 0)).isoformat()
-    criteria = criteria_hash([line.text for line in target.entries("Release criteria")])
+    criteria = freeze_hash([line.text for line in target.entries("Release criteria")],
+                           today.isoformat(), target.value("budget"))
     changes = {
         target.line_of("status"): "- status: active",
         target.line_of("started"): f"- started: {today.isoformat()}",
@@ -733,7 +811,7 @@ def status_info(text: str, track: str, today: date, tag: Callable[[str], Optiona
     rm = parse_roadmap(text)
     current = first_open(rm.milestones)
     if current is None:
-        raise Refusal("every milestone is shipped")
+        raise Refusal("every milestone is shipped or dropped")
     items, _ = parse_scope(current.entries("Scope"))
     boxes = [CRITERION_BOX.match(line.text) for line in current.entries("Release criteria")]
     started, deadline = parse_date(current.value("started")), parse_date(current.value("deadline"))
@@ -781,7 +859,7 @@ def milestone_label(info: Dict[str, Any]) -> str:
 
 
 def newest_tag_after(listing: str, started: str) -> Optional[str]:
-    first = listing.strip().split("\n")[0]
+    first = next((line for line in listing.strip().split("\n") if not PRERELEASE_TAG.search(line.rpartition(" ")[0])), "")
     if not first:
         return None
     name, _, created = first.rpartition(" ")
@@ -810,6 +888,11 @@ def read_file(path: str) -> str:
 
 def roadmap_name(track: str) -> str:
     return "roadmap.md" if track == "main" else f"roadmap-{track}.md"
+
+
+def sibling_texts(directory: str, track: str) -> List[str]:
+    """The roadmaps of the directory's other tracks: a feature is placed once across all of them."""
+    return [text for name, text in read_tracks(directory).items() if name != track]
 
 
 # The join between the roadmap and the work: br epics carry one roadmap label, work branches the
@@ -864,8 +947,8 @@ class Place(NamedTuple):
 
     @property
     def open(self) -> bool:
-        """In the scope of a milestone that has not shipped: the only place work can still land."""
-        return self.milestone is not None and self.milestone.value("status") != "shipped"
+        """In the scope of a milestone that has not shipped or been dropped: the only place work can still land."""
+        return self.milestone is not None and self.milestone.value("status") not in FINISHED
 
     def describe(self) -> str:
         if self.milestone is not None:
@@ -1033,7 +1116,7 @@ def scope_info(project: Project, track: str) -> Dict[str, Any]:
         raise Refusal(f"there is no {roadmap_name(track)} in {project.dir}")
     current = first_open(rm.milestones)
     if current is None:
-        raise Refusal("every milestone is shipped")
+        raise Refusal("every milestone is shipped or dropped")
     started = current.value("started")
     return {
         "track": track,
@@ -1061,9 +1144,12 @@ def link(project: Project, git: Git, token: str, epic_id: Optional[str], branch:
     item = project.parse_item(token)
     if item is not None:
         place = project.place(item)
-        if not place.open and place.where != "Later":
-            raise Refusal(f"{item.token} is in {place.describe()}; link an item of a milestone not shipped yet, "
-                          "or of Later, or none")
+        if place.where == "Later":
+            raise Refusal(f"{item.token} is in Later; move it into a milestone with /apogee:roadmap add first, "
+                          "or link none")
+        if not place.open:
+            raise Refusal(f"{item.token} is in {place.describe()}; link an item of a milestone not shipped or "
+                          "dropped, or none")
     name = None
     if branch or not epic_id:
         name = branch or current_branch(git)
@@ -1138,7 +1224,7 @@ def ready_info(project: Project) -> Dict[str, Any]:
         prefix = "" if track == "main" else f"{track}: "
         current = first_open(project.roadmaps[track].milestones)
         if current is None:
-            info["halt"].append(f"{prefix}every milestone is shipped; plan the next one with /apogee:roadmap")
+            info["halt"].append(f"{prefix}every milestone is shipped or dropped; plan the next one with /apogee:roadmap")
         elif current.value("status") == "planned":
             info["halt"].append(f"{prefix}{current.id} is not started; run /apogee:roadmap check")
         else:
@@ -1197,7 +1283,7 @@ def tick(project: Project, token: Optional[str], epic_id: Optional[str]) -> Tupl
         raise Refusal(f"{item.token} is in {place.describe()}, not in a milestone's scope; nothing was written")
     m = place.milestone
     if not place.open:
-        raise Refusal(f"{item.token} is in {place.describe()}, which has shipped; nothing was written")
+        raise Refusal(f"{item.token} is in {place.describe()}, which has shipped or been dropped; nothing was written")
     if place.scope.done:
         return f"{item.token} is already ticked in {m.id}", None
     text = project.texts[item.track]
@@ -1215,7 +1301,7 @@ def tick(project: Project, token: Optional[str], epic_id: Optional[str]) -> Tupl
 def audit_info(project: Project) -> Dict[str, Any]:
     epics = [e for e in all_epics(project.need_br()) if e.get("status") != "tombstone"]
     info: Dict[str, List[Any]] = {"tick": [], "open_behind_ticked": [], "orphan": [], "unlinked": [],
-                                  "technical_closed": []}
+                                  "technical_closed": [], "in_finished": []}
     starts = [first_open(rm.milestones) for rm in project.roadmaps.values()]
     since = min((m.value("started") for m in starts if m and parse_date(m.value("started"))), default="")
     groups: Dict[str, Tuple[Item, List[Dict[str, Any]]]] = {}
@@ -1235,10 +1321,15 @@ def audit_info(project: Project) -> Dict[str, Any]:
                 groups.setdefault(label, (item, []))[1].append(epic)
     for item, group in groups.values():
         place = project.place(item)
-        if not place.open or place.scope is None:
-            continue
         ids = [e.get("id") for e in group]
         still_open = [e.get("id") for e in group if not closed(e)]
+        if place.milestone is not None and not place.open:
+            if still_open:
+                info["in_finished"].append({"item": item.token, "milestone": place.milestone.id,
+                                            "status": place.milestone.value("status"), "epics": still_open})
+            continue
+        if place.scope is None:
+            continue
         if place.scope.done and still_open:
             info["open_behind_ticked"].append({"item": item.token, "epics": still_open})
         elif not place.scope.done and not still_open and item.token not in open_others:
@@ -1249,6 +1340,8 @@ def audit_info(project: Project) -> Dict[str, Any]:
 def format_audit(info: Dict[str, Any]) -> str:
     lines = [f"tick {e['item']}: its epics {', '.join(e['epics'])} are closed" for e in info["tick"]]
     lines += [f"{e['item']} is ticked but epics {', '.join(e['epics'])} are open" for e in info["open_behind_ticked"]]
+    lines += [f"{e['item']} is in {e['milestone']}, which is {e['status']}, but epics {', '.join(e['epics'])} are open: "
+              "move the item to a later milestone with a Deferred line" for e in info["in_finished"]]
     lines += [f"epic {e['id']}: {e['label']} names no item of the roadmap" for e in info["orphan"]]
     lines += [f"epic {e['id']} is not linked: {e['title']}" for e in info["unlinked"]]
     lines += [f"technical work closed in the current milestone: {e['id']} {e['title']}" for e in info["technical_closed"]]
@@ -1286,16 +1379,30 @@ def safe_name(key: str) -> str:
     return re.sub(r"[^A-Za-z0-9-]+", "-", key).strip("-")
 
 
+def analysis_section(analysis: str, title: str) -> List[Line]:
+    _, blocks = split_blocks(split_lines(analysis), "## ")
+    section = next((b for b in blocks if b.title("## ") == title), None)
+    return section.entries() if section else []
+
+
 def dependencies(analysis: str) -> Dict[str, List[str]]:
     """`- F-03 needs F-01, F-02` lines of the analysis's Dependencies section."""
-    _, blocks = split_blocks(split_lines(analysis), "## ")
-    section = next((b for b in blocks if b.title("## ") == "Dependencies"), None)
     needs: Dict[str, List[str]] = {}
-    for line in section.entries() if section else []:
+    for line in analysis_section(analysis, "Dependencies"):
         match = DEPENDENCY_LINE.match(line.text)
         if match:
             needs[match.group(1)] = re.findall(ITEM_ID, match.group(2))
     return needs
+
+
+def due_questions(analysis: str, milestone_num: int) -> List[str]:
+    """The open `- Q-01 <question>. answer by: M2` lines whose milestone is this one or an earlier one."""
+    due = []
+    for line in analysis_section(analysis, "Open questions"):
+        match = QUESTION_LINE.match(line.text)
+        if match and int(match.group(3)) <= milestone_num:
+            due.append(f"{match.group(1)} {match.group(2)} (answer by M{match.group(3)})")
+    return due
 
 
 def labelled_non_epics(br: Br) -> Dict[str, List[Dict[str, Any]]]:
@@ -1408,7 +1515,7 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
     body_sections(linear)
     labelled = labelled_non_epics(project.br) if project.br is not None else {}
     youtrack_url = str((config.get("youtrack") or {}).get("url") or "").rstrip("/")
-    published = {kind: dict(project.links.get(kind, {})) for kind in ("milestones", "items", "steps")}
+    published = {kind: dict(project.links.get(kind, {})) for kind in LINK_KINDS}
     needs = dependencies(project.analysis)
     ops: List[Dict[str, Any]] = []
     bodies: List[Dict[str, Any]] = []
@@ -1441,14 +1548,16 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                             "record": {"name": name}})
         for m in project.roadmaps[track].milestones:
             milestone_key = f"{track}:{m.id}"
-            full = m.value("status") != "planned"
+            # A dropped milestone's items keep the body they have: none is asked for.
+            full = m.value("status") not in ("planned", "dropped")
+            dropped = m.value("status") == "dropped"
             for scope in parse_scope(m.entries("Scope"))[0]:
                 item = Item(track, scope.id)
                 in_scope.add(item.token)
                 item_epics = epics.get(item.token, [])
                 steps = {s.get("id") for e in item_epics for s in e["steps"]}
                 tasks = [t for t in labelled.get(item.token, []) if t["id"] not in steps]
-                state = item_state(scope.done, item_epics + tasks)
+                state = "canceled" if dropped and not scope.done else item_state(scope.done, item_epics + tasks)
                 if full and not scope.done and m.value("status") != "shipped" and scope.id not in built \
                         and not tasks and not any(e.get("id") for e in item_epics):
                     unlinked.append(item.token)
@@ -1807,11 +1916,14 @@ def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]]
 
 def record_results(links: Dict[str, Any], ops: List[Dict[str, Any]], results: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
     """links.json after a run: every operation that returned an id is remembered with what it sent."""
-    merged = {kind: dict(links.get(kind, {})) for kind in ("milestones", "items", "steps")}
+    merged = {kind: dict(links.get(kind, {})) for kind in LINK_KINDS}
     merged.update({k: v for k, v in links.items() if k not in merged})
     failed: List[str] = []
     for op in ops:
         kind, _, key = op["key"].partition(":")
+        if f"{kind}s" not in LINK_KINDS:
+            failed.append(f"{op['key']}: not a Linear operation of sync, not recorded")
+            continue
         result = results.get(op["key"]) or {}
         if not result.get("id"):
             failed.append(f"{op['key']}: {result.get('error') or 'not run'}")
@@ -1826,7 +1938,8 @@ def record_results(links: Dict[str, Any], ops: List[Dict[str, Any]], results: Di
 
 def pull_diff(links: Dict[str, Any], snapshot: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     """What the owner changed in Linear: an item moved to another milestone, canceled or gone,
-    and issues nobody published. Titles and bodies are Linear's own and are not compared."""
+    and issues nobody published. Titles and bodies are Linear's own and are not compared. A
+    cancellation the roadmap itself published (a dropped milestone's item) is not the owner's."""
     issues = {str(i.get("id")): i for i in snapshot.get("issues") or []}
     milestones = {key: m.get("name") for key, m in (links.get("milestones") or {}).items()}
     by_name = {name: key for key, name in milestones.items()}
@@ -1837,7 +1950,7 @@ def pull_diff(links: Dict[str, Any], snapshot: Dict[str, Any]) -> Dict[str, List
         if issue is None:
             diff["gone"].append({"item": token, "linear": entry.get("linear")})
             continue
-        if issue.get("status_type") == "canceled":
+        if issue.get("status_type") == "canceled" and entry.get("state") != "canceled":
             diff["canceled"].append({"item": token, "linear": entry.get("linear")})
         now = issue.get("milestone")
         if now != milestones.get(entry.get("milestone")):
@@ -1906,7 +2019,7 @@ def bind_plan(project: Project, snapshot: Dict[str, Any], epics: Dict[str, List[
     """Pairs an already filled Linear project with the roadmap before the first publish, so
     nothing is created twice: milestones by target version or name, issues by title, sub-issues
     by title under a paired issue. Only one-to-one matches are proposed; the rest is listed."""
-    published = {kind: dict(project.links.get(kind, {})) for kind in ("milestones", "items", "steps")}
+    published = {kind: dict(project.links.get(kind, {})) for kind in LINK_KINDS}
     linear_milestones = [m for m in snapshot.get("milestones") or []
                          if m.get("id") not in {e.get("linear") for e in published["milestones"].values()}]
     issues = [i for i in snapshot.get("issues") or []
@@ -1977,7 +2090,7 @@ def bind_apply(project: Project, snapshot: Dict[str, Any], pairs: Dict[str, Any]
                epics: Dict[str, List[Dict[str, Any]]]) -> Tuple[Dict[str, Any], List[str]]:
     """links.json with the pairs of sync/bind.json, as the owner confirmed them. Each entry holds
     what Linear has now, so the next sync changes only what differs from the roadmap."""
-    links = {**project.links, **{kind: dict(project.links.get(kind, {})) for kind in ("milestones", "items", "steps")}}
+    links = {**project.links, **{kind: dict(project.links.get(kind, {})) for kind in LINK_KINDS}}
     milestones = {m.get("id"): m for m in snapshot.get("milestones") or []}
     issues = {i.get("id"): i for i in snapshot.get("issues") or []}
     keys = {f"{track}:{m.id}" for track in project.tracks for m in project.roadmaps[track].milestones}
@@ -2063,7 +2176,7 @@ def run_lint(args: argparse.Namespace) -> int:
     analysis_path = os.path.join(args.dir, "analysis.md")
     roadmap_path = os.path.join(args.dir, roadmap_name(args.track))
     findings = lint_texts(read_file(analysis_path), read_file(roadmap_path), analysis_path, roadmap_path,
-                          all_br_known(git_runner(args.dir)))
+                          all_br_known(git_runner(args.dir)), sibling_texts(args.dir, args.track))
     for finding in findings:
         print(f"{finding.file}:{finding.line}: {finding.rule}: {finding.message}")
     return 1 if findings else 0
@@ -2080,8 +2193,9 @@ def run_start(args: argparse.Namespace) -> int:
     roadmap_path = os.path.join(args.dir, roadmap_name(args.track))
     analysis_path = os.path.join(args.dir, "analysis.md")
     text = read_file(roadmap_path)
-    findings = [f for f in lint_texts(read_file(analysis_path), text, analysis_path, roadmap_path,
-                                      all_br_known(git_runner(args.dir)))
+    analysis = read_file(analysis_path)
+    findings = [f for f in lint_texts(analysis, text, analysis_path, roadmap_path,
+                                      all_br_known(git_runner(args.dir)), sibling_texts(args.dir, args.track))
                 if f.rule not in START_REWRITES]
     if findings:
         for finding in findings:
@@ -2090,6 +2204,8 @@ def run_start(args: argparse.Namespace) -> int:
     updated = start_text(text, args.milestone, args.today or date.today())
     with open(roadmap_path, "w", encoding="utf-8", newline="") as handle:
         handle.write(updated)
+    for question in due_questions(analysis, int(args.milestone[1:])):
+        print(f"note: open question {question}: answer it before the work that needs it")
     return 0
 
 
@@ -2417,6 +2533,11 @@ ready-since:
 
 TODAY = date(2026, 12, 14)
 
+# A second track over the same analysis: it places the two features the main roadmap leaves out.
+ANALYSIS_TWO = ANALYSIS.replace("- F-03 Three\n", "- F-03 Three\n- F-04 Four\n- F-05 Five\n")
+ROADMAP_IOS = re.sub(r"^- F-03 Three.*$", "- none",
+                     ROADMAP.replace("F-01 One", "F-04 Four").replace("F-02 Two", "F-05 Five"), flags=re.M)
+
 
 # (rule id, text replaced once, replacement, "a" for the analysis or "r" for the roadmap, whether
 # the roadmap is the base with M1 started on TODAY)
@@ -2462,9 +2583,13 @@ LINT_CASES: List[Tuple[str, str, str, str, bool]] = [
     ("risk-form", "- It breaks. accept: fine", "- It breaks.", "r", False),
     ("exception-form", "### Exceptions\n", "### Exceptions\n- no date here\n", "r", False),
     ("criteria-frozen", "It works. cmd: `make test`", "It works. cmd: `make check`", "r", True),
+    ("criteria-frozen", "- started: 2026-12-14", "- started: 2026-12-13", "r", True),
+    ("criteria-frozen", "- budget: 10d", "- budget: 11d", "r", True),
     ("deadline-extended", "- deadline: 2026-12-24", "- deadline: 2026-12-26", "r", True),
     ("tail-missing", "\n## Never\n- F-03 Three: no one asked\n", "\n", "r", False),
     ("tail-form", "- F-03 Three: no one asked\n", "- F-03 Three\n", "r", False),
+    ("item-duplicate", "- [ ] F-02 Two", "- [ ] F-02 Two\n- [ ] ~T-01 Again", "r", False),
+    ("item-duplicate", "## Later\n- none", "## Later\n- T-01 Again", "r", False),
     ("feature-placement", "- [ ] F-01 One\n", "", "r", False),
     ("feature-placement", "## Later\n- none", "## Later\n- F-01 One", "r", False),
     ("feature-unknown", "## Later\n- none", "## Later\n- F-99 Ghost", "r", False),
@@ -2571,6 +2696,21 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
     check("item of an epic", (item_of_epic(linked, "e1"), item_of_epic(project({"main": started}, [epic("e2")]), "e2")), ("none", ""))
     refused("link an item in Never", lambda: link(linked, fake_git("feature/one", {}), "F-03", None, None))
     refused("link an item of a shipped milestone", lambda: link(project({"main": shipped}, []), fake_git("feature/one", {}), "F-01", None, None))
+    in_later = project({"main": started.replace("## Later\n- none", "## Later\n- T-09 Idea")}, [])
+
+    def refusal(action: Callable[[], object]) -> str:
+        try:
+            action()
+        except Refusal as exc:
+            return str(exc)
+        return "done"
+
+    check("link refuses an item in Later and says how to move it",
+          refusal(lambda: link(in_later, fake_git("feature/one", {}), "T-09", None, None)),
+          "T-09 is in Later; move it into a milestone with /apogee:roadmap add first, or link none")
+    refused("link an item of a dropped milestone",
+            lambda: link(project({"main": started.replace("- status: active", "- status: dropped", 1)}, []),
+                         fake_git("feature/one", {}), "F-01", None, None))
     refused("link develop", lambda: link(linked, fake_git("develop", {}), "F-01", None, None))
     refused("link off a branch", lambda: link(linked, fake_git(None, {}), "F-01", None, None))
 
@@ -2621,7 +2761,21 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
         "orphan": [{"id": "e4", "label": "roadmap:F-77"}],
         "unlinked": [{"id": "e5", "title": "Epic e5"}],
         "technical_closed": [{"id": "e6", "title": "Epic e6"}],
+        "in_finished": [],
     })
+    lost = audit_info(project({"main": shipped}, [epic("e1", labels=["roadmap:F-01"])]))
+    check("audit names an open epic of an item in a shipped milestone",
+          (lost["in_finished"], lost["tick"]),
+          ([{"item": "F-01", "milestone": "M1", "status": "shipped", "epics": ["e1"]}], []))
+    check("audit leaves a closed epic of a shipped milestone alone",
+          audit_info(project({"main": shipped}, [epic("e1", "closed", ["roadmap:F-01"])]))["in_finished"], [])
+    check("audit says what to do with it", format_audit(lost).splitlines()[0],
+          "F-01 is in M1, which is shipped, but epics e1 are open: move the item to a later milestone "
+          "with a Deferred line")
+    in_dropped = started.replace("- status: active", "- status: dropped", 1)
+    check("audit names an open epic of an item in a dropped milestone too",
+          [e["status"] for e in audit_info(project({"main": in_dropped}, [epic("e1", labels=["roadmap:F-01"])]))["in_finished"]],
+          ["dropped"])
     check("audit agrees", format_audit(audit_info(project({"main": started}, []))), "br and the roadmap agree")
 
     def with_bug(status: str) -> List[Dict[str, Any]]:
@@ -2893,6 +3047,27 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
           [("item:F-01", {"id": results["item:F-01"]["id"], "state": "completed"})])
     partial, failed = record_results({}, first["ops"], {"item:F-01": {"id": "L-1"}, "item:T-01": {"error": "boom"}})
     check("record a partial run", (len(failed), "F-01" in partial["items"], "T-01" in partial["items"]), (5, True, False))
+    foreign, failed = record_results({}, [{"key": "youtrack:TG-1", "record": {}}, first["ops"][2]],
+                                     {"youtrack:TG-1": {"id": "TG-1"}, first["ops"][2]["key"]: {"id": "L-1"}})
+    check("record skips an operation key it does not know and reports it",
+          (failed, sorted(foreign["items"])), (["youtrack:TG-1: not a Linear operation of sync, not recorded"], ["F-01"]))
+    dropped = started.replace("- status: active", "- status: dropped", 1).replace("- [ ] F-01 One", "- [x] F-01 One")
+    gone = sync_plan(project(dropped, {}), config, epics_by_item(project(dropped, {})))
+    check("sync cancels what a dropped milestone did not finish and leaves a ticked item",
+          {op["key"]: op["args"]["state"] for op in gone["ops"] if op["key"].startswith("item:")},
+          {"item:F-01": "completed", "item:T-01": "canceled", "item:F-02": "unstarted"})
+    check("a dropped milestone asks for no full body",
+          {b["item"]: b["length"] for b in gone["bodies"] if b["kind"] == "item"},
+          {"F-01": "short", "T-01": "short", "F-02": "short"})
+    sent, _ = record_results({}, gone["ops"], {op["key"]: {"id": f"L-{n}"} for n, op in enumerate(gone["ops"])})
+    names_sent = {key: m["name"] for key, m in sent["milestones"].items()}
+    entry = sent["items"]["T-01"]
+    canceled_view = {"issues": [{"id": entry["linear"], "milestone": names_sent[entry["milestone"]], "status_type": "canceled"}]}
+    owner_canceled = {**sent, "items": {"T-01": {**entry, "state": "started"}}}
+    check("pull does not report a cancellation the roadmap published, and does report the owner's",
+          ([e["item"] for e in pull_diff({**sent, "items": {"T-01": entry}}, canceled_view)["canceled"]],
+           [e["item"] for e in pull_diff(owner_canceled, canceled_view)["canceled"]]),
+          ([], ["T-01"]))
     try:
         sync_plan(project(started, {}), {}, {})
         check("sync without config", "planned", "refused")
@@ -3045,11 +3220,35 @@ def run_self_test() -> int:
     check("hash notices an edit", criteria_hash([criteria[0].replace("test", "check"), criteria[1]]) != "6ba3f674", True)
     check("hash notices a removal", criteria_hash(criteria[:1]) != "6ba3f674", True)
     check("hash joins with newlines", criteria_hash(["A", "B"]), "23519a43")
+    check("freeze hash covers the criteria, started and budget",
+          (freeze_hash(criteria, "2026-12-14", "10d"), freeze_hash(criteria, "2026-12-15", "10d") != "6de40e26",
+           freeze_hash(criteria, "2026-12-14", "11d") != "6de40e26", freeze_hash(criteria, "2026-12-14", "10d") != "6ba3f674",
+           freeze_hash([criteria[0].replace("[ ]", "[x]"), criteria[1]], "2026-12-14", "10d")),
+          ("6de40e26", True, True, True, "6de40e26"))
+    legacy = started.replace("- criteria-hash: 6de40e26", "- criteria-hash: 6ba3f674")
+    check("a criteria-only hash of an older version still lints clean", rules(ANALYSIS, legacy), [])
+    check("started and budget moved together with the deadline trip the freeze",
+          (rules(ANALYSIS, started.replace("- started: 2026-12-14", "- started: 2026-12-16")
+                 .replace("- deadline: 2026-12-24", "- deadline: 2026-12-26").replace("\ndeadline: 2026-12-24", "\ndeadline: 2026-12-26")),
+           rules(ANALYSIS, started.replace("- budget: 10d", "- budget: 12d", 1)
+                 .replace("- deadline: 2026-12-24", "- deadline: 2026-12-26").replace("\ndeadline: 2026-12-24", "\ndeadline: 2026-12-26"))),
+          (["criteria-frozen"], ["criteria-frozen"]))
+    legacy_noted = legacy.replace("### Exceptions\n", "### Exceptions\n- 2026-12-16 hash upgraded\n", 1)
+    upgraded_text, upgraded_message = except_text(legacy_noted, "M1", date(2026, 12, 16))
+    check("except writes the new form over an older hash", (upgraded_message, "- criteria-hash: 6de40e26" in upgraded_text),
+          ("recorded the criteria of M1", True))
+    ready_noted = noted.replace("- status: active", "- status: ready").replace("ready-since:", "ready-since: 2026-12-20")
+    try:
+        except_text(ready_noted, "M1", date(2026, 12, 16))
+        check("except on a ready milestone", "recorded", "refused")
+    except Refusal as exc:
+        check("except on a ready milestone says to go through check", "/apogee:roadmap check" in str(exc), True)
+    check("except refuses a line dated after today", raises(lambda: except_text(noted, "M1", date(2026, 12, 15))), True)
 
     before, after = ROADMAP.split("\n"), started.split("\n")
     changed = sorted(new for old, new in zip(before, after) if old != new)
     check("start rewrites only its lines", changed, sorted([
-        "- status: active", "- started: 2026-12-14", "- deadline: 2026-12-24", "- criteria-hash: 6ba3f674", "deadline: 2026-12-24",
+        "- status: active", "- started: 2026-12-14", "- deadline: 2026-12-24", "- criteria-hash: 6de40e26", "deadline: 2026-12-24",
     ]))
     check("start keeps the line count", len(before), len(after))
     check("start keeps CRLF", start_text(ROADMAP.replace("\n", "\r\n"), "M1", TODAY), started.replace("\n", "\r\n"))
@@ -3081,14 +3280,27 @@ def run_self_test() -> int:
     check("tag after started", newest_tag_after("5.6.0 2026-12-15\n5.5.0 2026-12-01\n", "2026-12-14"), "5.6.0")
     check("tag on the start day", newest_tag_after("5.6.0 2026-12-14\n", "2026-12-14"), None)
     check("no tags", newest_tag_after("", "2026-12-14"), None)
+    check("a pre-release tag is not the release",
+          (newest_tag_after("5.7.0-rc.1 2026-12-16\n5.6.0 2026-12-15\n", "2026-12-14"),
+           newest_tag_after("v6.0.0-beta.2 2026-12-16\n6.0.0-alpha.1 2026-12-15\n", "2026-12-14"),
+           newest_tag_after("5.7.0-rc.1 2026-12-16\n5.5.0 2026-12-01\n", "2026-12-14")),
+          ("5.6.0", None, None))
+    check("a name that only looks like a pre-release is a tag", newest_tag_after("release-candidate 2026-12-15\n", "2026-12-14"),
+          "release-candidate")
 
     with tempfile.TemporaryDirectory() as tmp:
-        for name, text in (("analysis.md", ANALYSIS), ("roadmap.md", ROADMAP), ("roadmap-ios.md", ROADMAP)):
+        for name, text in (("analysis.md", ANALYSIS_TWO), ("roadmap.md", ROADMAP), ("roadmap-ios.md", ROADMAP_IOS)):
             with open(os.path.join(tmp, name), "w", encoding="utf-8", newline="") as handle:
                 handle.write(text)
         check("cli lint clean", run(["lint", tmp]), (0, ""))
         check("cli lint track", run(["lint", tmp, "--track", "ios"]), (0, ""))
         check("cli lint missing track", run(["lint", tmp, "--track", "web"])[0], 2)
+        with open(os.path.join(tmp, "roadmap-ios.md"), "w", encoding="utf-8", newline="") as handle:
+            handle.write(ROADMAP)
+        code, out = run(["lint", tmp, "--track", "ios"])
+        check("cli lint of a feature placed in two tracks", (code, out.count("feature-placement")), (1, 5))
+        with open(os.path.join(tmp, "roadmap-ios.md"), "w", encoding="utf-8", newline="") as handle:
+            handle.write(ROADMAP_IOS)
         check("cli lint missing dir", run(["lint", os.path.join(tmp, "nope")])[0], 2)
         check("cli bad date", run(["status", tmp, "--today", "soon"])[0], 2)
         check("cli start refuses", run(["start", tmp, "M2", "--today", "2026-12-14"])[0], 1)
@@ -3103,6 +3315,65 @@ def run_self_test() -> int:
 
     shipped = started.replace("- status: active", "- status: shipped", 1).replace(
         "- released-as:\n", "- released-as: v1.2.0\n", 1)
+    check("a shipped milestone holds no unticked must-have, a ticked one or a nice-to-have may stay",
+          ("shipped-open" in rules(ANALYSIS, shipped),
+           "shipped-open" in rules(ANALYSIS, shipped.replace("- [ ] F-01 One", "- [x] F-01 One"))),
+          (True, False))
+    check("the finding for it names the line", [f.line for f in lint_texts(ANALYSIS, shipped, "a", "r") if f.rule == "shipped-open"],
+          [next(no for no, line in enumerate(shipped.split("\n"), 1) if line == "- [ ] F-01 One")])
+
+    def moved_to_later(text: str) -> str:
+        return (text.replace("### Scope\n- [ ] F-02 Two\n", "### Scope\n- [ ] F-03 Three\n")
+                .replace("## Later\n- none", "## Later\n- F-02 Two"))
+
+    check("a deferral is history once its milestone shipped, and still checked before",
+          ("deferred-placement" in rules(ANALYSIS, moved_to_later(shipped)),
+           "deferred-placement" in rules(ANALYSIS, moved_to_later(ROADMAP)),
+           "deferred-placement" in rules(ANALYSIS, moved_to_later(started.replace("- status: active", "- status: dropped", 1)))),
+          (False, True, False))
+
+    dropped_m1 = (started.replace("- status: active", "- status: dropped", 1).replace("current: M1", "current: M2", 1)
+                  .replace("\ndeadline: 2026-12-24\n", "\ndeadline:\n", 1))
+    many = "- [ ] F-01 One\n- [ ] T-01 Check\n- [ ] T-02 a\n- [ ] T-03 b\n- [ ] T-04 c\n- [ ] T-05 d"
+    check("a dropped milestone lints clean and its items count as placed",
+          (rules(ANALYSIS, dropped_m1), rules(ANALYSIS, dropped_m1.replace("- [ ] F-01 One\n- [ ] ~T-01 Check", many))),
+          ([], []))
+    check("the same scope in an active milestone is over the cap",
+          rules(ANALYSIS, started.replace("- [ ] F-01 One\n- [ ] ~T-01 Check", many)), ["scope-size"])
+    check("a milestone dropped before it started lints clean",
+          rules(ANALYSIS, ROADMAP.replace("- status: planned", "- status: dropped", 1).replace("current: M1", "current: M2", 1)), [])
+    check("a dropped milestone has no released-as, and is not the current one",
+          ("released-as" in rules(ANALYSIS, dropped_m1.replace("- released-as:", "- released-as: 1.0.0", 1)),
+           status_info(dropped_m1, "main", TODAY, lambda since: None)["current"]),
+          (True, "M2"))
+    check("the next milestone starts after a dropped one", "- status: active" in start_text(dropped_m1, "M2", TODAY), True)
+    check("a dropped milestone after one not finished is out of order", "status-order" in rules(
+        ANALYSIS, ROADMAP.replace("- status: planned\n- target: 1.1.0", "- status: dropped\n- target: 1.1.0")), True)
+
+    questions = ANALYSIS.replace("## Open questions\n- none",
+                                 "## Open questions\n- Q-01 Does a refund need a second approval. answer by: M2\n"
+                                 "- Q-02 Which provider? answer by: M1\n- Q-03 No milestone yet\n- Q-04 Late one. answer by: M3")
+    check("open questions due at a milestone or before it",
+          (due_questions(questions, 1), due_questions(questions, 2), due_questions(ANALYSIS, 5)),
+          (["Q-02 Which provider? (answer by M1)"],
+           ["Q-01 Does a refund need a second approval (answer by M2)", "Q-02 Which provider? (answer by M1)"], []))
+    with tempfile.TemporaryDirectory() as tmp_q:
+        for name, text in (("analysis.md", questions), ("roadmap.md", ROADMAP)):
+            with open(os.path.join(tmp_q, name), "w", encoding="utf-8", newline="") as handle:
+                handle.write(text)
+        check("start prints a note for each open question that is due, and still starts",
+              run(["start", tmp_q, "M1", "--today", "2026-12-14"]),
+              (0, "note: open question Q-02 Which provider? (answer by M1): answer it before the work that needs it\n"))
+
+    placed_apart = [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r", NO_BR, [ROADMAP_IOS])]
+    check("two tracks over one analysis: each lints clean next to the other",
+          (placed_apart, [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP_IOS, "a", "r", NO_BR, [ROADMAP])]), ([], []))
+    check("a track alone misses the features of the other",
+          [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r")], ["feature-placement", "feature-placement"])
+    check("a feature placed in both tracks is a finding in each",
+          ([f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r", NO_BR, [ROADMAP])].count("feature-placement"),
+           [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r", NO_BR, [ROADMAP_IOS, ROADMAP_IOS])].count("feature-placement")),
+          (5, 0))
     check("target below a shipped release", "target-order" in rules(ANALYSIS, shipped), True)
     check("target above a shipped release", "target-order" in rules(ANALYSIS, shipped.replace("- target: 1.1.0", "- target: 1.3.0")), False)
     coded_line = "- [ ] F-01 One (W4)"

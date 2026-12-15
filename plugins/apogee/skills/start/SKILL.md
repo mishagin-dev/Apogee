@@ -89,8 +89,9 @@ Decide the item before opening the branch, first match wins:
 4. `feature` → `roadmap.py scope --json`. It refuses with "there is no roadmap": skip this
    section and the link below. Otherwise ask one `AskUserQuestion`, four options: the two open
    items of the current milestone closest to the slug (must-haves first), "Add to the roadmap"
-   (run `/apogee:roadmap add <description>`, then use the id it placed), "Technical, no item"
-   (`none`). The question text lists the other open items as `<item> <text>`, so the owner can
+   (run `/apogee:roadmap add <description>`, then use the id it placed; `add` may leave the idea
+   in `Later`, which `link` refuses: then the branch is linked `none` and the report says the idea
+   is in `Later`), "Technical, no item" (`none`). The question text lists the other open items as `<item> <text>`, so the owner can
    type one under "Other". Unattended: the open item the slug plainly names, else `none`, and
    say so in the report.
 
@@ -179,8 +180,10 @@ Skip when there is no `.beads/` at the repo root.
 
 When an item was decided above: `roadmap.py link <item> --branch <branch>`, plus
 `--epic <epicId>` in a beads project. It labels the epic and records the item in the branch's git
-config. A refusal (an item of a shipped milestone, in `Later` or `Never`, unknown) is shown to
-the owner; the branch stays open, and the item is decided again rather than written by hand.
+config. A refusal (an item of a shipped or dropped milestone, in `Later` or `Never`, unknown) is
+shown to the owner; the branch stays open, and the item is decided again rather than written by
+hand. An item in `Later` is moved into a milestone with `/apogee:roadmap add` first; until then
+the branch is linked `none`.
 
 **Linear.** After the link, when `docs/apogee/roadmap/links.json` exists in the main checkout,
 bring Linear level the way `/apogee:finish` does, without asking: the `publish` steps 1–6 of

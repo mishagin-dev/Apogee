@@ -29,7 +29,10 @@ keys, ids and keywords stay as [format.md](references/format.md) writes them.
 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py"`: `roadmap.py lint <dir>`,
 `roadmap.py status <dir>`, `roadmap.py start <dir> <milestone>` and `roadmap.py except <dir>
 <milestone>` (records changed criteria after their Exceptions line). Structure, caps, dates and the
-criteria freeze are checked by the script, not by the model's reading of its own output.
+criteria freeze are checked by the script, not by the model's reading of its own output. A project
+with several tracks runs `lint`, `status`, `start` and `except` once per track, with `--track
+<name>` (the default is `main`); the analysis is shared, and `lint` judges that each feature is
+placed once across all the tracks.
 
 The same script joins the roadmap to the work, so the other skills never spell a label or a
 config key themselves: `scope` (the current milestone's items), `link` (an item to a br epic and
@@ -63,8 +66,9 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
 - **A milestone is not a release number.** It has a name (`M1 MVP`); the number is whatever
   `/apogee:release` derives. A shipped milestone records `released-as: <tag>`. Never write a
   version number as a milestone name; the version the owner means it to ship as is its `target`.
-- **The deadline is set once**, by `roadmap.py start`, and is never edited by hand. The one
-  extension is an Exceptions line (see [ship.md](references/ship.md)).
+- **The deadline is set once**, by `roadmap.py start`. It changes only through the one extension:
+  an Exceptions line that names the new deadline, within the cap (see
+  [ship.md](references/ship.md)). `started` and `budget` never change.
 - **A lint failure is fixed by moving scope to a later milestone**, never by rewording, merging
   or shrinking items to pass a cap. The caps exist to force the cut.
 - **Criteria are frozen from the start of a milestone.** Changing one needs a dated line under
@@ -95,13 +99,17 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
    (`${CLAUDE_PLUGIN_ROOT}/skills/roadmap/references/slicing.md`), and asks for an argument to
    defer each must-have of the first milestone, one line each. An item stays only if the
    end-to-end path breaks without it.
-6. **Lint, then confirm.** Run `roadmap.py lint`; fix by moving scope out. Then ask the owner,
+6. **Lint, then confirm.** Run `roadmap.py lint` (per track, with several); fix by moving scope out.
+   Then ask the owner,
    through `AskUserQuestion`, to confirm the MVP line: the must-haves of `M1` and what was
    deferred, with the recommended cut first. A second question in the same call sets the
    targets: the proposed `X.Y.Z` of each milestone (for `adopt`, counted up from the project's
    latest tag), the owner's choice written into `target`.
-7. **Start.** `roadmap.py start <dir> M1` writes `started`, `deadline` and the criteria hash.
-   Tell the owner the date. Each later milestone starts when the one before it is `shipped`.
+7. **Start.** `roadmap.py start <dir> M1` (per track, with several) writes `started`, `deadline`
+   and the criteria hash. Tell the owner the date. Each later milestone starts when the one before
+   it is `shipped` or `dropped`. `start` prints a note for each open question of `analysis.md`
+   whose `answer by` is this milestone or an earlier one: put each to the owner, through
+   `AskUserQuestion`, before the work that needs the answer.
 8. **One plan, not two.** In `docs/apogee/ai-context/progress.md`, replace the bodies of `Next
    Steps`, `Future Phases` and `Deferred Work` with one line each, "See `docs/apogee/roadmap/`".
    For `adopt`, what they held was read by the inventory and is now in the analysis or the
@@ -128,25 +136,33 @@ gets `M1`, not "0.1.0".
 [ship.md](references/ship.md). Run it when the owner asks whether to ship, when the reminder says
 a milestone is overdue or ready, and after a release.
 
-1. `roadmap.py status <dir>`: the milestone, days left, open scope, open criteria.
-2. **Reconcile with tags.** A `tag_after_start` on an `active` or `ready` milestone: ask whether
-   that tag shipped it. If yes, set `shipped` and `released-as`, then start the next milestone
-   with `roadmap.py start`. If no, leave it and go on. A `released-as` other than the milestone's
+1. `roadmap.py status <dir>`: the milestone, days left, open scope, open criteria. With several
+   tracks, once per track (`--track`), and the rest of `check` per track.
+2. **Reconcile with tags.** A `tag_after_start` on an `active` or `ready` milestone (a final tag:
+   a pre-release one is not offered): ask whether that tag shipped it. If yes, first move the
+   milestone's open must-haves to a later milestone with a Deferred line each (lint refuses a
+   shipped milestone that holds one; see [ship.md](references/ship.md)), then set `shipped` and
+   `released-as`, then start the next milestone with `roadmap.py start`. If no, leave it and go
+   on. A `released-as` other than the milestone's
    `target` is named in the report; when lint then reports `target-order`, the later targets are
    raised, with the owner's choice of numbers.
 3. **Reconcile with br** (beads projects): `roadmap.py audit`. Each finding is a question to the
    owner through `AskUserQuestion`, never a silent fix: an item whose epics are all closed
    (`roadmap.py tick <item>`), a ticked item with an epic still open (untick it, or close the
    epic), a label naming no item (`roadmap.py link <item> --epic <id>`, or `none`), an epic not
-   linked at all (link it, or leave it out of `run-plan`). Technical work closed in the milestone
-   is listed in the report: it is where time went that the scope does not show.
+   linked at all (link it, or leave it out of `run-plan`), an open epic whose item sits in a
+   shipped or dropped milestone (move the item to a later milestone with a Deferred line, or close
+   the epic). Technical work closed in the milestone is listed in the report: it is where time
+   went that the scope does not show.
 4. **Verify each criterion.** A `cmd:` is run. A `manual:` is performed when this session can do
    it; otherwise ask the owner or leave it `UNVERIFIED`. Tick what passed.
 5. **Verdict**, as [ship.md](references/ship.md) defines: `SHIP`, or `NOT YET: <blockers>`
    listing blockers only.
 6. On `SHIP`: set `status: ready` and `ready-since` to today. Write the open nice-to-haves and the
    non-blocking findings as known issues for the release notes. Name `/apogee:release` as the next
-   step. This skill cannot run it: the user starts it.
+   step. This skill cannot run it: the user starts it. A `ready` milestone whose criteria must
+   change first returns to `active` here (`status: active`, and `ready-since` emptied
+   in the frontmatter); `roadmap.py except` refuses a `ready` one.
 7. **Past the deadline**, ask the cut question of [ship.md](references/ship.md) before anything
    else.
 

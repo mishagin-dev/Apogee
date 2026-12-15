@@ -29,10 +29,14 @@ report it and stop.
 </rules>
 
 <workflow>
-**run** — the brief gives the path of `ops.json` and of `results.json` beside it.
-1. Read `ops.json`: `{"ops": [{"key", "tool", "args", "record", "block"}]}`, in order. `tool` is
-   `linear.save_issue`, `linear.save_milestone`, `youtrack.update_issue` or
-   `youtrack.add_issue_comment`. `record` and `block` are not sent as they are.
+**run** — the brief gives the path of the operations file and of the results file beside it:
+`ops.json` and `results.json` for a Linear run, `yt-ops.json` and `yt-results.json` for a
+YouTrack one. Write only the results file the brief names.
+1. Read the operations file: `{"ops": [{"key", "tool", "args", "record", "block"}]}`, in order.
+   `tool` is `linear.save_issue`, `linear.save_milestone`, `youtrack.update_issue` or
+   `youtrack.add_issue_comment`. `record` and `block` are not sent as they are. A Linear `state`
+   argument is a Linear status type (`unstarted`, `started`, `completed`, `canceled`) and goes
+   as written: `canceled` too, for an item the roadmap gave up.
 2. In `args`, replace a string `@file:<name>` with the full content of `<name>` in the same
    directory, unchanged; `@title:<name>` with the first line of `<name>` without its leading
    `# `; `@rest:<name>` with what follows that first line, leading blank lines dropped. Replace
@@ -49,7 +53,7 @@ report it and stop.
 3. Call the tool with the args. Its result is `{"id": ...}`: for an issue its identifier
    (`MIS-37`), for a milestone its id, for a YouTrack call the issue id. A failed call is
    `{"error": "<the message, one line>"}`; go on with the next operation.
-4. After each operation, write the whole `results.json`, `{"<key>": {...}, ...}`, so a run cut
+4. After each operation, write the whole results file, `{"<key>": {...}, ...}`, so a run cut
    short still records what was done.
 
 **snapshot** — the brief gives a Linear project and the path of `snapshot.json`.
