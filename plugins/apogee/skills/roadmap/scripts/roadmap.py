@@ -1341,6 +1341,7 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
     ops: List[Dict[str, Any]] = []
     bodies: List[Dict[str, Any]] = []
     notes: List[str] = []
+    unlinked: List[str] = []
     in_scope: set = set()
 
     def ref(kind: str, key: str) -> str:
@@ -1373,6 +1374,8 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                 in_scope.add(item.token)
                 item_epics = epics.get(item.token, [])
                 state = item_state(scope.done, item_epics)
+                if full and not scope.done and not item_epics and m.value("status") != "shipped":
+                    unlinked.append(item.token)
                 blocked = sorted(Item(track, other).token for other in needs.get(scope.id, []))
                 youtrack = published["items"].get(item.token, {}).get("youtrack")
                 block = {"title": beads_title, "text": beads_text(item_epics)}
@@ -1382,6 +1385,10 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                     for step in epic_info["steps"]:
                         ops += step_ops(step, item, milestone_key, team, linear_project, published, ref, bodies,
                                         {"title": beads_title, "text": str(step.get("id"))})
+    if project.br is not None and unlinked:
+        notes.append(f"{', '.join(unlinked)}: no br epic linked, so the beads block stays empty and the full body "
+                     "has no epic to draw on; link the epic that does the work (roadmap.py link <item> --epic <id>) "
+                     "and run sync again, or say in the report that there is none")
     for token, known in sorted(published["items"].items()):
         if known.get("linear") and token not in in_scope:
             notes.append(f"{token} ({known['linear']}) is no longer in a milestone's scope; "
@@ -1530,21 +1537,44 @@ def script_of(text: str) -> Optional[str]:
     return max(shares, key=lambda k: shares[k]) if shares else None
 
 
+def ids_in(text: str, br_ids: List[str]) -> List[str]:
+    """Item ids and br ids in `text`. A br id also counts by its hash alone (`zlg9`, `zlg9.3` for
+    `core-zlg9.3`), the way people shorten it; a hash with no digit could be a word and is skipped."""
+    found = set(ITEM_IN_TEXT.findall(text))
+    for i in br_ids:
+        if re.search(rf"(?<![\w.-]){re.escape(i)}(?![\w-])", text):
+            found.add(i)
+            continue
+        short = i.split(".")[0].rsplit("-", 1)[-1] + i[len(i.split(".")[0]):]
+        if short != i and re.search(r"\d", short.split(".")[0]) and \
+                re.search(rf"(?<![\w.-]){re.escape(short)}(?![\w-])", text):
+            found.add(short)
+    return sorted(f for f in found if not any(o.startswith(f"{f}.") for o in found))
+
+
 def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]], owner_script: Optional[str],
                  br_ids: List[str]) -> List[str]:
     """What stops a run: a body file missing or empty, written in another script than the roadmap,
-    or naming an internal id (an item id, a br id, a step number in a title) the owner never reads."""
+    or naming an internal id (an item id, a br id, a step number in a title) the owner never reads.
+    A title or milestone name sent as it is comes from the roadmap's own line, so an id there is
+    refused too, with the line to fix."""
     titled: set = set()
     files: List[str] = []
+    problems = []
     for op in ops:
-        for value in op.get("args", {}).values():
+        for key, value in op.get("args", {}).items():
             match = BODY_REF.match(value) if isinstance(value, str) else None
             if match:
                 if match.group(2) not in files:
                     files.append(match.group(2))
                 if match.group(1) == "title":
                     titled.add(match.group(2))
-    problems = []
+            elif key in ("title", "name") and isinstance(value, str):
+                found = ids_in(value, br_ids) + STEP_NUMBER.findall(value)
+                if found:
+                    where = "the milestone's heading" if key == "name" else "the item's line"
+                    problems.append(f"{op.get('key')}: the {key} \"{value}\" names {', '.join(found)}; it is {where} "
+                                    "in the roadmap: reword it there, then roadmap.py sync again")
     for name in files:
         text = (read(name) or "").strip()
         if not text:
@@ -1554,8 +1584,7 @@ def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]]
         # mostly Latin; only one with little of the owner's script is refused.
         if owner_script and script_shares(text).get(owner_script, 0.0) < OWNER_SHARE:
             problems.append(f"{name}: written in {script_of(text)}, the roadmap is in {owner_script}")
-        found = sorted(set(ITEM_IN_TEXT.findall(text)) |
-                       {i for i in br_ids if re.search(rf"(?<![\w.-]){re.escape(i)}(?![\w-])", text)})
+        found = ids_in(text, br_ids)
         if name in titled:
             found += STEP_NUMBER.findall(text.splitlines()[0].lstrip("# "))
         if found:
@@ -1949,8 +1978,9 @@ def run_sync_check(project: Project) -> int:
         except OSError:
             return None
 
-    br_ids = [str(i) for infos in epics_by_item(project).values() for e in infos
-              for i in [e.get("id")] + [s.get("id") for s in e["steps"]] if i]
+    # Every br issue, not only the linked epics: an id the owner never reads is one in any case.
+    br_ids = [str(e["id"]) for e in issues(project.br(["list", "--json", "-a", "--limit", "0"]))
+              if e.get("id")] if project.br is not None else []
     problems = check_bodies(ops["ops"], read, roadmap_script(project), br_ids)
     if problems:
         raise Refusal("\n".join(problems + ["fix the files, then run roadmap.py sync --check again"]))
@@ -2392,6 +2422,22 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
            "item-T-01.md: not written",
            "item-F-02.md: written in LATIN, the roadmap is in CYRILLIC",
            "step-e2-1.md: names S2; ids go only into the beads block, which the script adds"])
+    coded = [{"key": "item:F-02", "args": {"title": "Export (core-zlg9, F-01)", "description": "@file:none.md"}},
+             {"key": "milestone:main:M2", "args": {"name": "1.1.0 — Sync zlg9.3"}},
+             {"key": "item:T-01", "args": {"id": "L-1", "title": "Check v2 in 2026"}}]
+    check("sync check refuses ids in titles and milestone names",
+          check_bodies(coded, {"none.md": ru}.get, "CYRILLIC", ["core-zlg9", "core-zlg9.3", "core-abc"]),
+          ["item:F-02: the title \"Export (core-zlg9, F-01)\" names F-01, core-zlg9; it is the item's line in the "
+           "roadmap: reword it there, then roadmap.py sync again",
+           "milestone:main:M2: the name \"1.1.0 — Sync zlg9.3\" names zlg9.3; it is the milestone's heading in the "
+           "roadmap: reword it there, then roadmap.py sync again"])
+    check("a br hash without a digit is not looked for alone", ids_in("abc and core-abc", ["core-abc"]), ["core-abc"])
+    linked_none = Project("dir", {"main": started}, fake_br([]), lambda since: None, {}, analysis)
+    check("sync names the items of a started milestone with no epic",
+          [n for n in sync_plan(linked_none, config, {})["notes"] if "no br epic" in n],
+          ["F-01, T-01: no br epic linked, so the beads block stays empty and the full body has no epic to "
+           "draw on; link the epic that does the work (roadmap.py link <item> --epic <id>) and run sync again, "
+           "or say in the report that there is none"])
     check("script groups Japanese", script_of("\u3072\u3089\u30ab\u30bf\u6f22"), "CJK")
     check("script skips code spans", script_of(f"{ru} `make test` {ru}"), "CYRILLIC")
     old_step = json.loads(json.dumps(links))
