@@ -78,10 +78,13 @@ schema of one issue to offer them).
 
    Titles are not body files: an issue's title is the item's line in the roadmap, a milestone's
    name its heading, sent as they are. They carry no code at all: no id, nor anything shaped
-   like one (`core-zlg9`, `cxi5.17.1.12`, a plan's `E5` or `S7`, a file name); the rule is
-   [format.md](format.md), Scope. `lint` refuses most of these already, `sync --check` the `br`
-   ids of every database of the project, and a code in one is fixed in the roadmap, not in
-   `ops.json`.
+   like one (`core-zlg9`, `cxi5.17.1.12`, a plan's `E5` or `W4`, a file name); the rule is
+   [format.md](format.md), Scope. `lint` refuses these in the roadmap, and `sync` itself refuses
+   to write the operations while a title carries a code: it names the roadmap lines to reword and
+   writes nothing. `sync` checks every title it is about to send, those of shipped milestones
+   too, which `lint` leaves alone. A `br` id is a code in full, as `<prefix>-<hash>` or as a hash
+   with a step number; its slug counts only together with one of these, and `<prefix>-<word>`
+   (`core-data`) is not one. A code in a title is fixed in the roadmap, not in `ops.json`.
 
    A note may instead name items whose **roadmap label is on a `br` task or bug**: the beads
    block lists epics only. Make an epic the issue's parent and link it, or accept the item
@@ -122,8 +125,9 @@ schema of one issue to offer them).
      and description are the owner's, and no run resets them from `br`.
 3. **Check**: `roadmap.py sync --check`. It refuses a body file not written, one in another
    writing system than the roadmap, one naming an item id or the id of any `br` issue, and a
-   title (an issue's, a milestone's, a sub-issue's first line) carrying a code as step 1 says;
-   fix the file (or the roadmap line, then `sync`) and check again. Nothing runs before it
+   title (an issue's, a milestone's, a sub-issue's first line) carrying a code as step 1 says,
+   which `sync` already refused in the roadmap's own lines and `--check` checks again with the
+   bodies; fix the file (or the roadmap line, then `sync`) and check again. Nothing runs before it
    passes. A pass is mechanical: it does not see an invented fact or a missed link; read the
    titles and bodies once more before running.
 4. **Run**: `apogee:tracker`, job `run`, with the paths of `sync/ops.json` and

@@ -137,7 +137,12 @@ by_id = {e["id"]: e for e in epics}
 if args[0] == "ready":
     print(json.dumps([e for e in epics if e["status"] != "closed"]))
 elif args[0] == "list":
-    print(json.dumps({"issues": epics, "has_more": False}))
+    # A list without `-t` also holds a slugged task, which `ready` and `audit` never see.
+    task = [] if "-t" in args else [{"id": "proj-sign-in-zq4x", "title": "Sign in flow", "status": "open",
+                                     "issue_type": "task", "labels": []}]
+    print(json.dumps({"issues": epics + task, "has_more": False}))
+elif args[:3] == ["config", "get", "issue_prefix"]:
+    print(json.dumps({"key": "issue_prefix", "value": "proj"}))
 elif args[0] == "show":
     print(json.dumps([by_id[args[1]]] if args[1] in by_id else []))
 elif args[:2] == ["label", "add"]:
@@ -178,6 +183,16 @@ expect_line "tick writes the box" "$proj/docs/apogee/roadmap/roadmap.md" "- [x] 
 expect_rc "a ticked roadmap lints clean" 0 python3 "$script" lint "$proj/docs/apogee/roadmap"
 run in_proj audit
 [ "$out" = "epic e3 is not linked: Loose" ] && verdict "audit names the unlinked epic" ok || verdict "audit: $out" bad
+# The br path of the title check: the stub's prefix and slugged task, read from the project of the
+# directory given, wherever lint runs from.
+cp "$proj/docs/apogee/roadmap/roadmap.md" "$sb/roadmap.good"
+sed 's/^\(- \[.\] F-01 .*\)$/\1 (proj-zq4x)/' "$sb/roadmap.good" > "$proj/docs/apogee/roadmap/roadmap.md"
+run env PATH="$sb/bin:$PATH" python3 "$script" lint "$proj/docs/apogee/roadmap"
+if [ "$rc" -eq 1 ] && grep -q 'names proj-zq4x' <<<"$out"; then verdict "lint refuses a br id shortened to prefix and hash" ok; else verdict "lint, shortened br id (exit $rc): $out" bad; fi
+sed 's/^\(- \[.\] F-01 .*\)$/\1 (proj-data)/' "$sb/roadmap.good" > "$proj/docs/apogee/roadmap/roadmap.md"
+run env PATH="$sb/bin:$PATH" python3 "$script" lint "$proj/docs/apogee/roadmap"
+[ "$rc" -eq 0 ] && verdict "lint passes the prefix before an ordinary word" ok || verdict "lint, prefix and word (exit $rc): $out" bad
+cp "$sb/roadmap.good" "$proj/docs/apogee/roadmap/roadmap.md"
 rm -r "$proj/.beads"
 expect_rc "link an epic without beads" 2 in_proj link F-01 --epic e1
 
@@ -192,6 +207,15 @@ echo '{"linear": {"team": "T", "projects": {"main": "P"}, "beads_title": "Links"
 run in_proj sync
 grep -q '^write .*item-F-01.md: item F-01 ' <<<"$out" && verdict "sync names the bodies to write" ok || verdict "sync names the bodies: $out" bad
 expect_rc "sync --check refuses bodies not written" 1 in_proj sync --check
+# A plan number in an item's line is refused by lint and by sync, which leaves ops.json as it was.
+cp "$rm_dir/roadmap.md" "$sb/roadmap.good"
+cp "$rm_dir/sync/ops.json" "$sb/ops.good"
+sed 's/^\(- \[.\] F-01 .*\)$/\1 (R38)/' "$sb/roadmap.good" > "$rm_dir/roadmap.md"
+expect_rc "lint refuses a plan number in an item line" 1 python3 "$script" lint "$rm_dir"
+expect_rc "sync refuses a plan number in an item line" 1 in_proj sync
+grep -q 'names R38' <<<"$out" && verdict "sync names the code to reword" ok || verdict "sync names the code to reword: $out" bad
+cmp -s "$sb/ops.good" "$rm_dir/sync/ops.json" && verdict "a refused sync leaves ops.json as it was" ok || verdict "a refused sync leaves ops.json as it was" bad
+cp "$sb/roadmap.good" "$rm_dir/roadmap.md"
 python3 -c 'import json, sys
 ops = json.load(open(sys.argv[1]))["ops"]
 json.dump({op["key"]: {"id": "L-%d" % n} for n, op in enumerate(ops)}, open(sys.argv[2], "w"))' "$rm_dir/sync/ops.json" "$rm_dir/sync/results.json"
