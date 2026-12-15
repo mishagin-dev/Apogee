@@ -214,8 +214,13 @@ expect_rc "sync --check refuses bodies not written" 1 in_proj sync --check
 cp "$rm_dir/roadmap.md" "$sb/roadmap.fresh"
 sed 's/^\(- \[.\] F-01 .*\)$/\1 changed/' "$sb/roadmap.fresh" > "$rm_dir/roadmap.md"
 run in_proj sync --check
-if [ "$rc" -eq 1 ] && grep -q 'roadmap changed' <<<"$out"; then verdict "sync --check refuses operations older than the roadmap" ok; else verdict "sync --check, stale (exit $rc): $out" bad; fi
+if [ "$rc" -eq 1 ] && grep -q 'roadmap or its tracker files changed' <<<"$out"; then verdict "sync --check refuses operations older than the roadmap" ok; else verdict "sync --check, stale (exit $rc): $out" bad; fi
 cp "$sb/roadmap.fresh" "$rm_dir/roadmap.md"
+cp "$rm_dir/trackers.json" "$sb/trackers.fresh"
+sed 's/"beads_title": "Links"/"beads_title": "Other"/' "$sb/trackers.fresh" > "$rm_dir/trackers.json"
+run in_proj sync --check
+if [ "$rc" -eq 1 ] && grep -q 'tracker files changed' <<<"$out"; then verdict "sync --check refuses operations older than trackers.json" ok; else verdict "sync --check, stale trackers (exit $rc): $out" bad; fi
+cp "$sb/trackers.fresh" "$rm_dir/trackers.json"
 # A plan number in an item's line is refused by lint and by sync, which leaves ops.json as it was.
 cp "$rm_dir/roadmap.md" "$sb/roadmap.good"
 cp "$rm_dir/sync/ops.json" "$sb/ops.good"

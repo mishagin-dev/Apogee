@@ -67,7 +67,7 @@ import sys
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Any, Callable, Dict, List, NamedTuple, NoReturn, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, NoReturn, Optional, Tuple
 
 FIELD_ORDER = ("status", "target", "released-as", "budget", "started", "deadline", "criteria-hash", "depends")
 STATUSES = ("planned", "active", "ready", "shipped")
@@ -97,7 +97,8 @@ DEFERRED_ITEM = re.compile(rf"^- ({ITEM_ID}) .+ → ([^\s:]+): \S")
 CRITERION = re.compile(rf"^{CHECKBOX}.+?\. (cmd|manual): (.+)$")
 CMD_BODY = re.compile(r"^`[^`]+`$")
 MANUAL_BODY = re.compile(r"^.+ → .+$")
-BACKTICKED = re.compile(r"`[^`]*`")
+# A code span: an inline one stays on its line, a fenced block runs from three backticks to three.
+BACKTICKED = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
 KEYWORD = re.compile(r"\b(?:cmd|manual): ")
 RISK_ITEM = re.compile(r"^- .+\. (?:mitigate|accept): \S")
 EXCEPTION_ITEM = re.compile(r"^- (\d{4}-\d{2}-\d{2}) \S")
@@ -1159,6 +1160,14 @@ def format_ready(info: Dict[str, Any]) -> str:
     return "\n".join(lines) or "no ready epics"
 
 
+def open_labelled(br: Br) -> Dict[str, List[str]]:
+    """Item token -> ids of the open br issues other than epics that carry its roadmap label: the
+    item is not done while one is."""
+    found = {token: [str(i["id"]) for i in labelled if not closed(i)]
+             for token, labelled in labelled_non_epics(br).items()}
+    return {token: ids for token, ids in found.items() if ids}
+
+
 def tick(project: Project, token: Optional[str], epic_id: Optional[str]) -> Tuple[str, Optional[Tuple[str, str]]]:
     """The message, and the track and new text when something is to be written."""
     if epic_id:
@@ -1179,8 +1188,10 @@ def tick(project: Project, token: Optional[str], epic_id: Optional[str]) -> Tupl
     if epic_id:
         siblings = [e.get("id") for e in all_epics(project.need_br())
                     if item.label in (e.get("labels") or []) and e.get("id") != epic_id and not closed(e)]
-        if siblings:
-            return f"not yet: {item.token} still has open epics {', '.join(map(str, siblings))}", None
+        others = open_labelled(project.need_br()).get(item.token, [])
+        if siblings or others:
+            kind = "issues" if others else "epics"
+            return f"not yet: {item.token} still has open {kind} {', '.join(map(str, siblings + others))}", None
     place = project.place(item)
     if place.milestone is None or place.scope is None:
         raise Refusal(f"{item.token} is in {place.describe()}, not in a milestone's scope; nothing was written")
@@ -1208,6 +1219,7 @@ def audit_info(project: Project) -> Dict[str, Any]:
     starts = [first_open(rm.milestones) for rm in project.roadmaps.values()]
     since = min((m.value("started") for m in starts if m and parse_date(m.value("started"))), default="")
     groups: Dict[str, Tuple[Item, List[Dict[str, Any]]]] = {}
+    open_others = open_labelled(project.need_br())
     for epic in epics:
         labels = roadmap_labels(epic)
         if not labels and not closed(epic):
@@ -1229,7 +1241,7 @@ def audit_info(project: Project) -> Dict[str, Any]:
         still_open = [e.get("id") for e in group if not closed(e)]
         if place.scope.done and still_open:
             info["open_behind_ticked"].append({"item": item.token, "epics": still_open})
-        elif not place.scope.done and not still_open:
+        elif not place.scope.done and not still_open and item.token not in open_others:
             info["tick"].append({"item": item.token, "epics": ids})
     return info
 
@@ -1371,9 +1383,11 @@ def body_sections(linear: Dict[str, Any]) -> Dict[str, str]:
     return found
 
 
-def roadmap_fingerprint(project: Project) -> str:
-    """What `sync` was built from: a change of any track's text makes its operations stale."""
-    text = "\n".join(f"{track}\n{project.texts[track]}" for track in project.tracks)
+def inputs_fingerprint(project: Project, config: Dict[str, Any]) -> str:
+    """What `sync_plan` reads from files: the tracks' texts, analysis.md, trackers.json and links.json.
+    A change in any of them makes the operations written from the old ones stale."""
+    inputs = {"texts": project.texts, "analysis": project.analysis, "trackers": config, "links": project.links}
+    text = json.dumps(inputs, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
 
 
@@ -1432,7 +1446,8 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                 item = Item(track, scope.id)
                 in_scope.add(item.token)
                 item_epics = epics.get(item.token, [])
-                tasks = labelled.get(item.token, [])
+                steps = {s.get("id") for e in item_epics for s in e["steps"]}
+                tasks = [t for t in labelled.get(item.token, []) if t["id"] not in steps]
                 state = item_state(scope.done, item_epics + tasks)
                 if full and not scope.done and m.value("status") != "shipped" and scope.id not in built \
                         and not tasks and not any(e.get("id") for e in item_epics):
@@ -1581,14 +1596,13 @@ BR_HASH = r"(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{4,8}"
 
 SCRIPT_GROUPS = {"HIRAGANA": "CJK", "KATAKANA": "CJK"}
 OWNER_SHARE = 0.3
-CODE_SPAN = re.compile(r"`[^`]*`")
 
 
 def script_shares(text: str) -> Dict[str, float]:
     """The share of `text`'s letters in each writing system (LATIN, CYRILLIC, CJK, ...). Code spans
     are skipped, since commands stay in their own script; Japanese kana count with the kanji."""
     counts: Dict[str, int] = {}
-    for ch in CODE_SPAN.sub(" ", text):
+    for ch in BACKTICKED.sub(" ", text):
         name = unicodedata.name(ch, "") if ch.isalpha() else ""
         if name:
             group = SCRIPT_GROUPS.get(name.split()[0], name.split()[0])
@@ -1698,17 +1712,36 @@ def check_op_titles(ops: List[Dict[str, Any]], known: BrKnown) -> List[str]:
     return problems
 
 
-def has_heading(text: str, heading: str) -> bool:
-    """A line that starts with `heading` once its markdown marks (`#`, `*`, `_`, `>`) are left off."""
-    wanted = heading.lower()
-    return any(line.lstrip("#*_> \t").lower().startswith(wanted) for line in text.splitlines())
+LEADING_MARKS = re.compile(r"^(?:[\s#*_>|+-]|\d+[.)])*")
+
+
+def heading_text(heading: str) -> str:
+    return heading.strip().rstrip(":").strip().lower()
+
+
+def starts_with(line: str, heading: str) -> bool:
+    """`line` opens with the whole word(s) of `heading`: `Resulting` does not open with `Result`,
+    `Result_` (an emphasis mark) does."""
+    return line.startswith(heading) and not line[len(heading):][:1].isalnum()
+
+
+def has_heading(text: str, heading: str, others: Iterable[str] = ()) -> bool:
+    """Some line starts with `heading` once its list marker, table bar and markdown marks are left
+    off. A line that opens with a longer heading of `others` that begins with this one is that one's."""
+    wanted = heading_text(heading)
+    longer = [o for o in map(heading_text, others) if o != wanted and o.startswith(wanted)]
+    for line in text.splitlines():
+        line = LEADING_MARKS.sub("", line).lower()
+        if starts_with(line, wanted) and not any(starts_with(line, o) for o in longer):
+            return True
+    return False
 
 
 def item_body_problems(name: str, text: str, length: str, sections: Dict[str, str]) -> List[str]:
     """A full item body has every section, a short one the result."""
     wanted = [sections["result"]] if length == "short" else [sections[key] for key in SECTION_KEYS]
     return [f"{name}: no \"{heading}\" section; a {length} body has {', '.join(wanted)}"
-            for heading in wanted if not has_heading(text, heading)]
+            for heading in wanted if not has_heading(text, heading, sections.values())]
 
 
 def sub_issue_problems(name: str, text: str) -> List[str]:
@@ -1757,11 +1790,18 @@ def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]]
             problems += sub_issue_problems(name, text)
         # A code span excuses what is a code by shape only (`A4`, a command); an id br or the
         # roadmap knows is a reference to work wherever it stands.
-        found = sorted(set(ids_in(text, known)) | set(title_codes(CODE_SPAN.sub(" ", text), known, files=False)))
+        known_ids = set(ids_in(text, known))
+        by_shape = set(title_codes(BACKTICKED.sub(" ", text), known, files=False))
         if name in titled:
-            found = sorted(set(found) | set(title_codes(text.splitlines()[0].lstrip("# "), known)))
-        if found:
-            problems.append(f"{name}: names {', '.join(found)}; ids go only into the beads block, which the script adds")
+            first = text.splitlines()[0].lstrip("# ")
+            known_ids |= set(ids_in(first, known))
+            by_shape |= set(title_codes(first, known))
+        if known_ids:
+            problems.append(f"{name}: names {', '.join(sorted(known_ids))}; "
+                            "ids go only into the beads block, which the script adds")
+        if by_shape - known_ids:
+            problems.append(f"{name}: names {', '.join(sorted(by_shape - known_ids))}; a reference to work is left "
+                            "out, a literal name (a product, a key) goes inside backticks")
     return problems
 
 
@@ -2129,7 +2169,7 @@ def run_sync(args: argparse.Namespace) -> int:
     problems = check_op_titles(plan["ops"], all_br_known(git_runner(os.getcwd())))
     if problems:
         raise Refusal("\n".join(problems))
-    write_json(sync_path(project, "ops.json"), {"ops": plan["ops"], "roadmap_hash": roadmap_fingerprint(project)})
+    write_json(sync_path(project, "ops.json"), {"ops": plan["ops"], "inputs_hash": inputs_fingerprint(project, config)})
     plan["ops_file"] = sync_path(project, "ops.json")
     plan["bodies"] = [{**b, "file": sync_path(project, b["file"])} for b in plan["bodies"]]
     report(plan, args.json, format_sync)
@@ -2176,17 +2216,18 @@ def all_br_known(git: Git) -> BrKnown:
     return BrKnown(ids, sorted(prefixes))
 
 
-def stale_ops(ops: Dict[str, Any], project: Project) -> bool:
+def stale_ops(ops: Dict[str, Any], project: Project, config: Dict[str, Any]) -> bool:
     """Operations written by an older version carry no fingerprint and are not judged stale."""
-    return "roadmap_hash" in ops and ops["roadmap_hash"] != roadmap_fingerprint(project)
+    return "inputs_hash" in ops and ops["inputs_hash"] != inputs_fingerprint(project, config)
 
 
 def run_sync_check(project: Project, config: Dict[str, Any]) -> int:
     ops = read_json(sync_path(project, "ops.json"), None)
     if ops is None:
         raise Refusal("there is no sync/ops.json: run roadmap.py sync first")
-    if stale_ops(ops, project):
-        raise Refusal("the roadmap changed since sync wrote the operations: run roadmap.py sync again")
+    if stale_ops(ops, project, config):
+        raise Refusal("the roadmap or its tracker files changed since sync wrote the operations: "
+                      "run roadmap.py sync again")
     sections = body_sections(config.get("linear") or {})
 
     def read(name: str) -> Optional[str]:
@@ -2583,6 +2624,18 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
     })
     check("audit agrees", format_audit(audit_info(project({"main": started}, []))), "br and the roadmap agree")
 
+    def with_bug(status: str) -> List[Dict[str, Any]]:
+        return [epic("e1", "closed", ["roadmap:F-01"]), {**epic("b1", status, ["roadmap:F-01"]), "issue_type": "bug"}]
+
+    check("tick waits for an open labelled bug",
+          tick(project({"main": started}, with_bug("open")), None, "e1"), ("not yet: F-01 still has open issues b1", None))
+    check("tick goes once the labelled bug is closed",
+          tick(project({"main": started}, with_bug("closed")), None, "e1")[0], "ticked F-01 in M1")
+    check("audit does not propose a tick while a labelled bug is open, and does once it is closed",
+          (audit_info(project({"main": started}, with_bug("open")))["tick"],
+           audit_info(project({"main": started}, with_bug("closed")))["tick"]),
+          ([], [{"item": "F-01", "epics": ["e1"]}]))
+
 
 def self_test_tracker(started: str, check: Callable[[str, object, object], None]) -> None:
     ru = "\u0428\u0430\u0433 \u0433\u043e\u0442\u043e\u0432"  # Cyrillic text, kept out of the file by the language policy
@@ -2647,7 +2700,8 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
            "item-F-01.md: names F-01; ids go only into the beads block, which the script adds",
            "item-T-01.md: not written",
            "item-F-02.md: written in LATIN, the roadmap is in CYRILLIC",
-           "step-e2-1.md: names S2, S3; ids go only into the beads block, which the script adds"])
+           "step-e2-1.md: names S2, S3; a reference to work is left out, a literal name (a product, a key) goes "
+           "inside backticks"])
     coded = [{"key": "item:F-02", "args": {"title": "Export (core-zlg9, F-01)", "description": "@file:none.md"}},
              {"key": "milestone:main:M2", "args": {"name": "1.1.0 — Sync zlg9.3"}},
              {"key": "item:T-01", "args": {"id": "L-1", "title": "Check v2 in 2026"}}]
@@ -2686,13 +2740,34 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
           ([], ['b.md: the first line must be "# <title>"'], ['b.md: the first line must be "# <title>"'],
            ['b.md: no text after the title']))
     ids_message = "b.md: names {}; ids go only into the beads block, which the script adds"
-    check("a plan number or a prefixed br hash in a body is refused",
-          body_problems(body_item("short"), "Result: see R38 and core-zz9q"), [ids_message.format("R38, core-zz9q")])
+    shape_message = ("b.md: names {}; a reference to work is left out, a literal name (a product, a key) goes "
+                     "inside backticks")
+    check("a plan number or a prefixed br hash in a body is refused, in the message for what is a code by shape",
+          body_problems(body_item("short"), "Result: see R38 and core-zz9q"), [shape_message.format("R38, core-zz9q")])
     check("the same in a code span passes, and so does a file name",
           body_problems(body_item("short"), "Result: type `R38` or `core-zz9q`, edit deploy.py"), [])
+    check("an id br knows is refused in a code span too, with the message for ids",
+          body_problems(body_item("short"), "Result: run `core-zlg9` and `R38`, see F-01"),
+          [ids_message.format("F-01, core-zlg9")])
+    check("a fenced block is a code span, an unpaired backtick or a span over a line break is not",
+          (body_problems(body_item("short"), "Result: a\n```\nR38\nE5\n```"),
+           body_problems(body_item("short"), "Result: a ` R38"),
+           body_problems(body_item("short"), "Result: a `x\nR38 y` E5")),
+          ([], [shape_message.format("R38")], [shape_message.format("E5, R38")]))
     check("a sub-issue's title keeps the file name rule, its text does not",
           (body_problems(body_step(), "# Edit deploy.py\ntext"), body_problems(body_step(), "# Edit\ntext in deploy.py")),
-          ([ids_message.format("deploy.py")], []))
+          ([shape_message.format("deploy.py")], []))
+    check("a heading may be a list item, a numbered line or a table row, and must be a whole word",
+          [has_heading(t, "Result") for t in ("- **Result:** a", "1. Result", "2) Result", "| Result | a |",
+                                               "* __Result__", "Resulting mess", "a Result")],
+          [True, True, True, True, True, False, False])
+    check("a configured trailing colon is ignored, and a heading that begins another is not satisfied by it",
+          (has_heading("Done when: a", "Done when:"),
+           has_heading("Done check: a", "Done", ["Done", "Done check"]), has_heading("Done: a", "Done", ["Done", "Done check"]),
+           has_heading("Done check: a", "Done check", ["Done", "Done check"])),
+          (True, False, True, True))
+    check("a criterion with a code span still counts its keywords outside the span",
+          (criterion_ok("- [ ] Runs. cmd: `make test`"), criterion_ok("- [ ] Runs. cmd: `a cmd: b`")), (True, True))
     check("a milestone body has no sections to check",
           body_problems([{"key": "milestone:main:M1", "args": {"description": "@file:b.md"}}], "text"), [])
     check("a short br hash that could be a word or a number is not looked for alone",
@@ -2763,11 +2838,19 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("only an open task leaves the item unstarted",
           {op["key"]: op["args"]["state"] for op in sync_plan(on_task, config, epics_by_item(on_task))["ops"]
            if op["key"] == "item:T-01"}, {"item:T-01": "unstarted"})
+    in_steps = {**epic("e1.1", "closed", ["roadmap:F-01"]), "issue_type": "task"}
+    on_step = Project("dir", {"main": started}, fake_br([e1, in_steps]), lambda since: None, {}, analysis)
+    stepped = {op["key"]: op for op in sync_plan(on_step, config, epics_by_item(on_step))["ops"]}
+    check("a labelled issue that is a step of the item's epic is not listed twice",
+          stepped["item:F-01"]["block"]["text"], "e1; e1.1")
     stale = project(started, {})
-    fresh = {"ops": [], "roadmap_hash": roadmap_fingerprint(stale)}
-    check("operations of the same roadmap are current, of a changed one stale, of an older version are not judged",
-          (stale_ops(fresh, stale), stale_ops(fresh, project(started.replace("One", "Uno"), {})),
-           stale_ops({"ops": []}, stale)), (False, True, False))
+    fresh = {"ops": [], "inputs_hash": inputs_fingerprint(stale, config)}
+    changed = {"linear": {**config["linear"], "beads_title": "Other"}}
+    check("operations of the same inputs are current, of changed ones stale, of an older version are not judged",
+          (stale_ops(fresh, stale, config), stale_ops(fresh, project(started.replace("One", "Uno"), {}), config),
+           stale_ops(fresh, stale, changed), stale_ops(fresh, project(started, {"items": {}}), config),
+           stale_ops(fresh, Project("dir", {"main": started}, None, lambda since: None, {}, analysis + "\n"), config),
+           stale_ops({"ops": []}, stale, config)), (False, True, True, True, True, False))
     check("sync names the items of a started milestone with no epic",
           [n for n in sync_plan(linked_none, config, {})["notes"] if "no br epic" in n],
           ["F-01, T-01: no br epic linked, so the beads block stays empty and the full body has no epic to "

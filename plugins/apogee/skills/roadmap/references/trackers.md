@@ -89,7 +89,8 @@ needed only for `intake` and the after-finish update; `done_state` is one of the
    (`core-data`) is not one. A code in a title is fixed in the roadmap, not in `ops.json`.
 
    A roadmap label on a `br` task or bug counts as the item's link: its id goes into the beads
-   block and its status into the item's state. Only epics give sub-issues.
+   block (unless it is a step of one of the item's epics), its status into the item's state, and
+   `tick` and `audit` wait for it to close. Only epics give sub-issues.
 2. **Write each body file** it names, in the owner's language, before anything runs. A body is
    written once, when the issue or milestone is created; later runs change only the structure
    (title, milestone, state, blockers, sub-issues, the YouTrack link, the beads block), so the
@@ -128,13 +129,13 @@ needed only for `intake` and the after-finish update; `done_state` is one of the
      and description in `br`, the plan. A step published before this format is named `(rewrite)`
      once (a rename made in Linear before that is not seen, and is replaced); after that its title
      and description are the owner's, and no run resets them from `br`.
-3. **Check**: `roadmap.py sync --check`. It refuses operations older than the roadmap (run `sync`
-   again), a body file not written, one in another writing system than the roadmap, a full item
-   body without one of the three sections (a short one without the result), a sub-issue whose
-   first line is not `# <title>` or that has no text after it, a body carrying a code (an item
-   id or a `br` id anywhere, backticks included; a plan number or a step number outside
-   backticks; a file name is allowed), and
-   a title (an issue's, a milestone's, a sub-issue's first line) carrying a code as step 1 says,
+3. **Check**: `roadmap.py sync --check`. It refuses operations older than their inputs (the
+   tracks' texts, `analysis.md`, `trackers.json`, `links.json`: run `sync` again), a body file
+   not written, one in another writing system than the roadmap, a full item body without one of
+   the three sections (a short one without the result), a sub-issue whose first line is not
+   `# <title>` or that has no text after it, a body carrying a code (an item id or a `br` id
+   anywhere, backticks included; a plan number, a step number or `<prefix>-<hash>` outside
+   backticks; a file name is allowed), and a title (an issue's, a milestone's, a sub-issue's first line) carrying a code as step 1 says,
    which `sync` already refused in the roadmap's own lines and `--check` checks again with the
    bodies; fix the file (or the roadmap line, then `sync`) and check again. Nothing runs before it
    passes. A pass is mechanical: it does not see an invented fact or a missed link; read the
