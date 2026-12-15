@@ -8,7 +8,7 @@ import re
 from datetime import date
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .model import Refusal
+from .model import InputError, Refusal
 from .codes import NO_BR, BrKnown, ids_in, title_codes
 from .lint import criterion_ok
 from .links import (
@@ -380,6 +380,19 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
     message, change = tick(project({"main": started}, open_epic), "F-01", None)
     check("tick without --epic goes once the epic is closed", (message, ticked(change)),
           ("ticked F-01 in M1", ["- [x] F-01 One"]))
+    check("tick names open epics and open issues each by its kind",
+          tick(project({"main": started}, [epic("e2", labels=["roadmap:F-01"]), with_bug("open")[1]]), "F-01", None),
+          ("not yet: F-01 still has open epics e2 and issues b1", None))
+    refused("tick refuses an item in Never before it looks for open epics",
+            lambda: tick(project({"main": started}, [epic("e7", labels=["roadmap:F-03"])]), "F-03", None))
+
+    def broken_br(args: List[str]) -> Any:
+        raise InputError("br list: no such file")
+
+    message, change = tick(Project("dir", {"main": started}, broken_br, lambda since: None), "F-01", None)
+    check("tick without --epic goes on when br cannot be read, and says so", (message, ticked(change)),
+          ("ticked F-01 in M1; warning: br could not be read (br list: no such file), so open epics of F-01 "
+           "were not checked", ["- [x] F-01 One"]))
     message, change = tick(Project("dir", {"main": started}, None, lambda since: None), "F-01", None)
     check("tick in a project without br", (message, ticked(change)), ("ticked F-01 in M1", ["- [x] F-01 One"]))
     check("audit does not propose a tick while a labelled bug is open, and does once it is closed",
@@ -576,6 +589,9 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
            op_title_notes([{"key": "item:F-01", "args": {"title": lone}},
                            {"key": "milestone:main:M1", "args": {"name": f"1.0.0 — {lone}"}}], known)),
           ([], [note.format("item:F-01"), note.format("milestone:main:M1")]))
+    check("a slug that opens a title with a capital is noted too",
+          op_title_notes([{"key": "item:F-01", "args": {"title": "Stand-caddyfile for the stand"}}], known),
+          [note.format("item:F-01")])
     check("a slug with another form of its id is refused and gives no extra note",
           (len(check_op_titles([{"key": "item:F-01", "args": {"title": "stand-caddyfile (core-zlg9)"}}], known)),
            op_title_notes([{"key": "item:F-01", "args": {"title": "stand-caddyfile (core-zlg9)"}}], known)),

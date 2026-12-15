@@ -74,12 +74,14 @@ def lone_slugs(text: str, known: BrKnown) -> List[Tuple[str, str]]:
     """The multi-word slugs of known br ids that stand in `text` while no other form of their id
     does, as (slug, issue id). Such a slug may be ordinary words (`app-store`), so `ids_in` does not
     count it; it is only worth a note. An epic and its steps share a slug: the epic is the one named,
-    and a form of any of them names the slug."""
+    and a form of any of them names the slug. The slug is matched without regard to case, since a
+    title starts with a capital (`Sign-in flow`); the id forms are not."""
     found: Dict[str, str] = {}
     spoken: set = set()
+    lowered = text.lower()
     for i in known.ids:
         forms, slug = br_mentions(i, known.prefixes)
-        if not (slug and named(slug, text)):
+        if not (slug and named(slug, lowered)):
             continue
         if any(named(form, text) for form in forms):
             spoken.add(slug)

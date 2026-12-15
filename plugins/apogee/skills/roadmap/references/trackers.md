@@ -156,7 +156,8 @@ needed only for `intake` and the after-finish update; `done_state` is one of the
    all of them together. Its brief names each body file and, beside it, the sources step 2
    gives for that body: the item's line in the roadmap and its feature in `analysis.md`, the
    epic to read (`br show <id>`), the milestone's criteria, and for a feature that is as-is
-   its `CHANGELOG.md` entry, commits and tests. It asks one thing: every statement of a body
+   its `CHANGELOG.md` entry, commits and tests. It says these sources are what the bodies are
+   checked against (planned work has no code yet), and asks one thing: every statement of a body
    that no source supports, or that a source contradicts. A finding is fixed in the body file
    (the statement goes, or the section says that no source says), then `sync --check` again;
    the agent is not called a second time for the same bodies. A run that wrote only short

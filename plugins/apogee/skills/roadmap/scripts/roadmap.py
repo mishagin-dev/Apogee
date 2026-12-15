@@ -41,12 +41,14 @@ ask `br` only when that project has .beads/.
           (branch.<name>.apogeeRoadmap): with --branch, or on the current branch without --epic
   item    prints the item recorded for a branch, or carried by an epic's label, or nothing
   ready   the ready epics split into run, deferred, unlinked and stale, and what halts a run
-  tick    ticks the item's scope line; with --epic only once that epic is closed and no other
-          open epic carries the same label (else "not yet", exit 0)
+  tick    ticks the item's scope line; with --epic only once that epic is closed, and in a project
+          with br only while no other open epic or labelled issue carries the item (else "not yet",
+          exit 0)
   audit   where br and the roadmap disagree
   sync    writes sync/ops.json, the Linear operations that publish what changed since links.json,
           and names the bodies to write for new issues and milestones (trackers.json configures it);
-          --check refuses a run whose bodies are missing, in another script or naming an id
+          --check refuses a run whose bodies are missing, in another script or naming an id;
+          both print a note for a title that holds a br issue's slug alone
   record  merges sync/results.json, written by the apogee:tracker agent, into links.json
   pull    compares sync/snapshot.json, Linear as the agent read it, with links.json
   bind    before the first publish to a filled Linear project: pairs its milestones, issues and

@@ -15,6 +15,12 @@ it.
 The brief names the document (or documents) and may add criteria of its own, such as a writing
 checklist; you do not see the caller's conversation or what the author intended, which is the
 point. The repository is the source of truth; its docs and changelog are evidence, not proof.
+
+A brief may instead name the sources of a document that describes work, not code: a roadmap
+line, a plan, an issue (`br show <id>`), release criteria, a changelog entry. Then those sources
+are what its statements are checked against for that call: a statement none of them supports,
+or one of them contradicts, is the finding; a statement they support is not reported for having
+no code behind it yet.
 </context>
 
 <rules>
