@@ -66,32 +66,34 @@ import sys
 from datetime import date
 from typing import Any, Callable, Dict, List, NoReturn, Optional, Tuple
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# The modules live beside this file, wherever it is started from and whatever links to it.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-from roadmap_lib.model import (
-    TAG_VERSION, InputError, Refusal, parse_budget, parse_date, parse_scope, parse_version, plural,
-    read_file, roadmap_name,
-)
-from roadmap_lib.codes import NO_BR, BrKnown
-from roadmap_lib.lint import (
-    START_REWRITES, criteria_hash, except_text, format_status, freeze_hash, lint_texts, start_text,
-    status_info,
-)
-from roadmap_lib.links import (
-    LINKS_FILE, Git, Project, audit_info, br_runner, branch_items, epics_by_item, format_audit,
-    format_ready, format_scope, git_runner, git_tag_after, issues, item_of_branch, item_of_epic,
-    link, load_project, newest_tag_after, project_root, read_json, ready_info, scope_info,
-    sibling_texts, tick, with_open_branches, write_json,
-)
-from roadmap_lib.tracker import (
-    SYNC_DIR, TRACKERS_FILE, bind_apply, bind_plan, body_sections, check_bodies, check_op_titles,
-    due_questions, format_bind, format_pull, inputs_fingerprint, pull_diff, record_results,
-    script_of, set_linear, set_youtrack, stale_ops, sync_plan,
-)
-from roadmap_lib.selftest import (
-    ANALYSIS, ANALYSIS_TWO, LINT_CASES, ROADMAP, ROADMAP_IOS, TODAY, self_test_links,
-    self_test_tracker,
-)
+try:
+    from roadmap_lib.model import (
+        TAG_VERSION, InputError, Refusal, parse_budget, parse_date, parse_scope, parse_version, plural,
+        read_file, roadmap_name,
+    )
+    from roadmap_lib.codes import NO_BR, BrKnown
+    from roadmap_lib.lint import (
+        START_REWRITES, criteria_hash, except_text, format_status, freeze_hash, lint_texts, start_text,
+        status_info,
+    )
+    from roadmap_lib.links import (
+        LINKS_FILE, Git, Project, audit_info, br_runner, branch_items, epics_by_item, format_audit,
+        format_ready, format_scope, git_runner, git_tag_after, issues, item_of_branch, item_of_epic,
+        link, load_project, newest_tag_after, project_root, read_json, ready_info, scope_info,
+        sibling_texts, tick, with_open_branches, write_json,
+    )
+    from roadmap_lib.tracker import (
+        SYNC_DIR, TRACKERS_FILE, bind_apply, bind_plan, body_sections, check_bodies, check_op_titles,
+        due_questions, format_bind, format_pull, inputs_fingerprint, pull_diff, record_results,
+        script_of, set_linear, set_youtrack, stale_ops, sync_plan,
+    )
+except ImportError as error:
+    # Not exit 1, which lint and a refusal use: a missing module is a broken tool.
+    print(f"roadmap.py: cannot load roadmap_lib: {error}", file=sys.stderr)
+    sys.exit(2)
 
 
 def iso_date(value: str) -> date:
@@ -411,6 +413,12 @@ def run_self_test() -> int:
     import contextlib
     import io
     import tempfile
+
+    # Imported here so that no other command depends on the self-test module loading.
+    from roadmap_lib.selftest import (
+        ANALYSIS, ANALYSIS_TWO, LINT_CASES, ROADMAP, ROADMAP_IOS, TODAY, self_test_links,
+        self_test_tracker,
+    )
 
     failures: List[str] = []
 

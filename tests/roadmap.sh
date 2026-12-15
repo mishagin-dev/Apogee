@@ -138,6 +138,8 @@ expect_rc "lint --track reads roadmap-<track>.md" 0 python3 "$script" lint "$tra
 expect_rc "lint without the track has no roadmap.md" 2 python3 "$script" lint "$track"
 expect_rc "lint of a missing directory" 2 python3 "$script" lint "$sb/nowhere"
 expect_rc "the self-test runs isolated, from another directory" 0 bash -c 'cd / && exec python3 -I "$1" --test' _ "$script"
+ln -s "$script" "$sb/rm-link.py"
+expect_rc "a symlink to the script finds its modules" 0 bash -c 'cd / && exec python3 -I "$@"' _ "$sb/rm-link.py" lint "$track" --track ios
 
 # Two tracks over one analysis: the ios track places features of its own (F-101 to F-110), and each
 # track lints clean beside the other. The same text in both tracks places every feature twice.

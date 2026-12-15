@@ -349,7 +349,7 @@ and every review paid for reading it whole.
 layer. Beside it, the `roadmap_lib/` package holds the rest: `model` (the text and its parsing),
 `codes` (what a title must not carry), `lint`, `links` (br and git), `tracker` and `selftest`
 (fixtures and checks). The entry anchors its imports on its own directory
-(`sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))`), so it runs from any working
+(`sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))`), so it runs from any working
 directory and under `python3 -I`. Stdlib only. `roadmap.py --test` still runs the self-tests;
 `run_self_test` stays in the entry because it drives `main`.
 
