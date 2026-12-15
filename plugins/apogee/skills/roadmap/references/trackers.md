@@ -68,11 +68,13 @@ schema of one issue to offer them).
      paired issues again; Linear keeps one relation, and the ones a project filled by hand lacked
      are added.
 1. `roadmap.py sync`. It prints the number of operations, the body files to write, and notes.
-   "Linear is level with the roadmap": done. A note naming items with **no br epic linked**
-   comes first: for each, find the epic that does its work (`br list`, by title and
-   description) and link it (`roadmap.py link <item> --epic <id>`), then `sync` again; the beads
-   block and the full body both draw on it. An item with no epic in `br` stays unlinked, and the
-   report says so.
+   "Linear is level with the roadmap": done, unless a note names items with **no br epic
+   linked** (it is printed first among the notes). Act on that note before anything else: for
+   each item, find the epic that does its work (`br list`, by title and description) and link it
+   (`roadmap.py link <item> --epic <id>`), then `sync` again; the beads block and the full body
+   both draw on it. An item with no epic in `br` stays unlinked, and the report says so. A
+   feature `analysis.md` records as `[as-is: shipped]` or `[as-is: working-unreleased]` is not
+   named: its work exists without an epic.
 
    Titles are not body files: an issue's title is the item's line in the roadmap, a milestone's
    name its heading, sent as they are. They follow the same rule as the bodies below, so an id
@@ -119,7 +121,8 @@ schema of one issue to offer them).
    titles and bodies once more before running.
 4. **Run**: `apogee:tracker`, job `run`, with the paths of `sync/ops.json` and
    `sync/results.json`. When the session does not offer `apogee:tracker`, the main session runs
-   the job itself, exactly as the agent's own instructions give it (`${CLAUDE_PLUGIN_ROOT}/agents/tracker.md`), and says so in the report.
+   the job itself, exactly as the agent's own instructions give it
+   (`${CLAUDE_PLUGIN_ROOT}/agents/tracker.md`), and says so in the report.
 5. `roadmap.py record`. Failed operations are reported; the next `publish` retries them.
 6. Report: created, updated, failed, and the notes (an item that left the scope is not moved in
    Linear by the script: the owner moves or cancels it there, or `pull` brings it back).

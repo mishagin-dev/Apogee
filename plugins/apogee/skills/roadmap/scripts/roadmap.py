@@ -1275,6 +1275,16 @@ def dependencies(analysis: str) -> Dict[str, List[str]]:
     return needs
 
 
+def existing_work(analysis: str) -> set:
+    """The features an `adopt` analysis records as already built: they may have no epic at all."""
+    found = set()
+    for line in analysis.splitlines():
+        match, tag = FEATURE_LINE.match(line), AS_IS.search(line)
+        if match and tag and tag.group(1).strip() in ("shipped", "working-unreleased"):
+            found.add(match.group(1))
+    return found
+
+
 def epics_by_item(project: Project) -> Dict[str, List[Dict[str, Any]]]:
     """Each item's epics with their steps (`steps`: id, title, status), when the project has br."""
     if project.br is None:
@@ -1342,6 +1352,7 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
     bodies: List[Dict[str, Any]] = []
     notes: List[str] = []
     unlinked: List[str] = []
+    built = existing_work(project.analysis)
     in_scope: set = set()
 
     def ref(kind: str, key: str) -> str:
@@ -1374,7 +1385,8 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                 in_scope.add(item.token)
                 item_epics = epics.get(item.token, [])
                 state = item_state(scope.done, item_epics)
-                if full and not scope.done and not item_epics and m.value("status") != "shipped":
+                if full and not scope.done and m.value("status") != "shipped" and scope.id not in built \
+                        and not any(e.get("id") for e in item_epics):
                     unlinked.append(item.token)
                 blocked = sorted(Item(track, other).token for other in needs.get(scope.id, []))
                 youtrack = published["items"].get(item.token, {}).get("youtrack")
@@ -1386,7 +1398,7 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                         ops += step_ops(step, item, milestone_key, team, linear_project, published, ref, bodies,
                                         {"title": beads_title, "text": str(step.get("id"))})
     if project.br is not None and unlinked:
-        notes.append(f"{', '.join(unlinked)}: no br epic linked, so the beads block stays empty and the full body "
+        notes.insert(0,f"{', '.join(unlinked)}: no br epic linked, so the beads block stays empty and the full body "
                      "has no epic to draw on; link the epic that does the work (roadmap.py link <item> --epic <id>) "
                      "and run sync again, or say in the report that there is none")
     for token, known in sorted(published["items"].items()):
@@ -1539,17 +1551,22 @@ def script_of(text: str) -> Optional[str]:
 
 def ids_in(text: str, br_ids: List[str]) -> List[str]:
     """Item ids and br ids in `text`. A br id also counts by its hash alone (`zlg9`, `zlg9.3` for
-    `core-zlg9.3`), the way people shorten it; a hash with no digit could be a word and is skipped."""
+    `core-zlg9.3`), the way people shorten it, when the hash cannot be a word or a number: four
+    characters or more, letters and digits both. An epic's id inside its step's (`zlg9` in
+    `zlg9.3`) is not a mention of the epic."""
+    def named(token: str) -> bool:
+        return re.search(rf"(?<![\w.-]){re.escape(token)}(?![\w-]|\.\d)", text) is not None
+
     found = set(ITEM_IN_TEXT.findall(text))
     for i in br_ids:
-        if re.search(rf"(?<![\w.-]){re.escape(i)}(?![\w-])", text):
+        base = i.split(".")[0]
+        hash_part = base.rsplit("-", 1)[-1]
+        if named(i):
             found.add(i)
-            continue
-        short = i.split(".")[0].rsplit("-", 1)[-1] + i[len(i.split(".")[0]):]
-        if short != i and re.search(r"\d", short.split(".")[0]) and \
-                re.search(rf"(?<![\w.-]){re.escape(short)}(?![\w-])", text):
-            found.add(short)
-    return sorted(f for f in found if not any(o.startswith(f"{f}.") for o in found))
+        elif hash_part != base and len(hash_part) >= 4 and re.search(r"\d", hash_part) and \
+                re.search(r"[a-z]", hash_part) and named(hash_part + i[len(base):]):
+            found.add(hash_part + i[len(base):])
+    return sorted(found)
 
 
 def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]], owner_script: Optional[str],
@@ -1570,7 +1587,7 @@ def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]]
                 if match.group(1) == "title":
                     titled.add(match.group(2))
             elif key in ("title", "name") and isinstance(value, str):
-                found = ids_in(value, br_ids) + STEP_NUMBER.findall(value)
+                found = ids_in(value, br_ids)
                 if found:
                     where = "the milestone's heading" if key == "name" else "the item's line"
                     problems.append(f"{op.get('key')}: the {key} \"{value}\" names {', '.join(found)}; it is {where} "
@@ -2431,8 +2448,23 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
            "roadmap: reword it there, then roadmap.py sync again",
            "milestone:main:M2: the name \"1.1.0 — Sync zlg9.3\" names zlg9.3; it is the milestone's heading in the "
            "roadmap: reword it there, then roadmap.py sync again"])
-    check("a br hash without a digit is not looked for alone", ids_in("abc and core-abc", ["core-abc"]), ["core-abc"])
+    check("a short br hash that could be a word or a number is not looked for alone",
+          ids_in("abc, mp3, 100 and core-abc", ["core-abc", "core-mp3", "core-100"]), ["core-abc"])
+    check("an epic and its step named apart are both reported",
+          ids_in("core-zlg9 and core-zlg9.3, zlg9", ["core-zlg9", "core-zlg9.3"]), ["core-zlg9", "core-zlg9.3"])
+    check("a bare br hash is reported", ids_in("see zlg9", ["core-zlg9"]), ["zlg9"])
+    check("a title starting like a step number is a product name",
+          check_bodies([{"key": "item:F-01", "args": {"title": "S3 storage export"}}], {}.get, None, []), [])
+
+    def unlinked_note(proj: Project, epics: Dict[str, List[Dict[str, Any]]]) -> List[str]:
+        return [n.split(":")[0] for n in sync_plan(proj, config, epics)["notes"] if "no br epic" in n]
+
     linked_none = Project("dir", {"main": started}, fake_br([]), lambda since: None, {}, analysis)
+    built = Project("dir", {"main": started}, fake_br([]), lambda since: None, {},
+                    analysis.replace("- F-01 ", "- F-01 [as-is: working-unreleased] ", 1))
+    check("the note leaves out an item with an epic, and counts an open branch alone as none",
+          unlinked_note(linked_none, with_open_branches(epics_by_item(project(started, {})), ["T-01"])), ["T-01"])
+    check("the note leaves out a feature recorded as already built", unlinked_note(built, {}), ["T-01"])
     check("sync names the items of a started milestone with no epic",
           [n for n in sync_plan(linked_none, config, {})["notes"] if "no br epic" in n],
           ["F-01, T-01: no br epic linked, so the beads block stays empty and the full body has no epic to "
