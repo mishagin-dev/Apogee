@@ -1583,25 +1583,33 @@ def script_of(text: str) -> Optional[str]:
     return max(shares, key=lambda k: shares[k]) if shares else None
 
 
-def br_mentions(issue_id: str, prefixes: List[str]) -> List[str]:
-    """The ways people write a br id `<prefix>-[<slug>-]<hash>[.<n>...]`: in full, as
-    `<prefix>-<hash>` when it has a slug, by a slug of several words (one word is an ordinary
-    word), by its hash with the step numbers when there are steps, and by a hash alone when it
-    cannot be a word or a number (`BR_HASH`). An id of no known prefix is written in full only."""
+def br_parts(issue_id: str, prefixes: List[str]) -> Optional[Tuple[str, str, str, str]]:
+    """A br id `<prefix>-[<slug>-]<hash>[.<n>...]` as (prefix, slug, hash, steps), or None when it
+    starts with no known prefix."""
     prefix = max((p for p in prefixes if issue_id.startswith(p + "-")), key=len, default=None)
     if prefix is None:
-        return [issue_id]
+        return None
     base, dot, tail = issue_id[len(prefix) + 1:].partition(".")
-    steps = dot + tail
     slug, _, hash_part = base.rpartition("-")
+    return prefix, slug, hash_part, dot + tail
+
+
+def br_mentions(issue_id: str, prefixes: List[str]) -> Tuple[List[str], str]:
+    """The ways people write a br id: its full id, `<prefix>-<hash>` when it has a slug, its hash
+    with the step numbers when there are steps, and a hash alone when it cannot be a word or a
+    number (`BR_HASH`); and its slug when that is several words, which names the id only together
+    with one of the other forms (`real-time` is an ordinary phrase). An id of no known prefix is
+    written in full only."""
+    parts = br_parts(issue_id, prefixes)
+    if parts is None:
+        return [issue_id], ""
+    prefix, slug, hash_part, steps = parts
     forms = [issue_id]
     if slug:
         forms.append(f"{prefix}-{hash_part}{steps}")
-    if "-" in slug:
-        forms.append(slug)
     if (steps and not hash_part.isdigit()) or re.fullmatch(BR_HASH, hash_part):
         forms.append(hash_part + steps)
-    return forms
+    return forms, slug if "-" in slug else ""
 
 
 def ids_in(text: str, known: BrKnown) -> List[str]:
@@ -1612,7 +1620,11 @@ def ids_in(text: str, known: BrKnown) -> List[str]:
 
     found = set(ITEM_IN_TEXT.findall(text))
     for i in known.ids:
-        found |= {form for form in br_mentions(i, known.prefixes) if named(form)}
+        forms, slug = br_mentions(i, known.prefixes)
+        by_form = {form for form in forms if named(form)}
+        found |= by_form
+        if by_form and slug and named(slug):
+            found.add(slug)
     return sorted(found)
 
 
@@ -1633,8 +1645,11 @@ def title_codes(text: str, known: BrKnown) -> List[str]:
     found |= {m.group(0) for m in PLAN_NUMBER.finditer(text)}
     found |= {m.group(0) for m in FILE_NAME.finditer(text) if not (m.group(2) == "js" and m.group(1)[0].isupper())}
     if known.prefixes:
+        hashes = {(p, h) for p, _, h, _ in filter(None, (br_parts(i, known.prefixes) for i in known.ids))}
         alternatives = "|".join(re.escape(p) for p in known.prefixes)
-        found |= {m.group(0) for m in re.finditer(rf"(?<![\w.-])(?:{alternatives})-[a-z0-9]{{3,8}}(?:\.\d+)*(?![\w-])", text)}
+        for m in re.finditer(rf"(?<![\w.-])({alternatives})-([a-z0-9]{{3,8}})(?:\.\d+)*(?![\w-])", text):
+            if any(c.isdigit() for c in m.group(2)) or (m.group(1), m.group(2)) in hashes:
+                found.add(m.group(0))
     return sorted(found)
 
 
@@ -1953,7 +1968,7 @@ def run_lint(args: argparse.Namespace) -> int:
     analysis_path = os.path.join(args.dir, "analysis.md")
     roadmap_path = os.path.join(args.dir, roadmap_name(args.track))
     findings = lint_texts(read_file(analysis_path), read_file(roadmap_path), analysis_path, roadmap_path,
-                          all_br_known(git_runner(os.getcwd())))
+                          all_br_known(git_runner(args.dir)))
     for finding in findings:
         print(f"{finding.file}:{finding.line}: {finding.rule}: {finding.message}")
     return 1 if findings else 0
@@ -1971,7 +1986,7 @@ def run_start(args: argparse.Namespace) -> int:
     analysis_path = os.path.join(args.dir, "analysis.md")
     text = read_file(roadmap_path)
     findings = [f for f in lint_texts(read_file(analysis_path), text, analysis_path, roadmap_path,
-                                      all_br_known(git_runner(os.getcwd())))
+                                      all_br_known(git_runner(args.dir)))
                 if f.rule not in START_REWRITES]
     if findings:
         for finding in findings:
@@ -2089,12 +2104,19 @@ def all_br_known(git: Git) -> BrKnown:
             br = br_runner(path)
             try:
                 found = [str(e["id"]) for e in issues(br(["list", "--json", "-a", "--limit", "0"])) if e.get("id")]
-                config = br(["config", "get", "issue_prefix", "--json"])
             except InputError:
                 continue
             ids += found
+            try:
+                config = br(["config", "get", "issue_prefix", "--json"])
+            except InputError:
+                config = None
             prefix = config.get("value") if isinstance(config, dict) else None
-            if isinstance(prefix, str) and prefix:
+            if not (isinstance(prefix, str) and prefix):
+                # No configured prefix: the one all the ids share.
+                shared = {i.split("-", 1)[0] for i in found if "-" in i}
+                prefix = shared.pop() if len(shared) == 1 and all("-" in i for i in found) else None
+            if prefix:
                 prefixes.add(prefix)
     return BrKnown(ids, sorted(prefixes))
 
@@ -2584,6 +2606,13 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
           ["ab1c", "core-stand-caddyfile-zlg9", "stand-caddyfile", "zlg9.3"])
     check("a step named in full is not also its epic",
           title_codes("core-stand-caddyfile-zlg9.3", known), ["core-stand-caddyfile-zlg9.3"])
+    check("a slug alone is an ordinary phrase, named only together with its id",
+          (title_codes("stand-caddyfile", known), ids_in("real-time and core-q7xk", BrKnown(["core-real-time-q7xk"], ["core"]))),
+          ([], ["core-q7xk", "real-time"]))
+    check("a known prefix before a word is not a code, before a hash it is",
+          (title_codes("core-data, app-store, api-keys", BrKnown(["core-abc", "app-xyz"], ["core", "app"])),
+           title_codes("core-zz9q", BrKnown(["core-abc", "app-xyz"], ["core", "app"]))),
+          ([], ["core-zz9q"]))
     check("without anything known a hyphenated word is not a br id",
           title_codes("stand-caddyfile, core-zlg9", NO_BR), [])
     check("words, versions, products and numbers in a title are not codes",

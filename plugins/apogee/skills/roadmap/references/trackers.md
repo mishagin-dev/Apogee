@@ -81,7 +81,10 @@ schema of one issue to offer them).
    like one (`core-zlg9`, `cxi5.17.1.12`, a plan's `E5` or `W4`, a file name); the rule is
    [format.md](format.md), Scope. `lint` refuses these in the roadmap, and `sync` itself refuses
    to write the operations while a title carries a code: it names the roadmap lines to reword and
-   writes nothing. A code in one is fixed in the roadmap, not in `ops.json`.
+   writes nothing. `sync` checks every title it is about to send, those of shipped milestones
+   too, which `lint` leaves alone. A `br` id is a code in full, as `<prefix>-<hash>` or as a hash
+   with a step number; its slug counts only together with one of these, and `<prefix>-<word>`
+   (`core-data`) is not one. A code in a title is fixed in the roadmap, not in `ops.json`.
 
    A note may instead name items whose **roadmap label is on a `br` task or bug**: the beads
    block lists epics only. Make an epic the issue's parent and link it, or accept the item

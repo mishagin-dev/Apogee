@@ -137,7 +137,12 @@ by_id = {e["id"]: e for e in epics}
 if args[0] == "ready":
     print(json.dumps([e for e in epics if e["status"] != "closed"]))
 elif args[0] == "list":
-    print(json.dumps({"issues": epics, "has_more": False}))
+    # A list without `-t` also holds a slugged task, which `ready` and `audit` never see.
+    task = [] if "-t" in args else [{"id": "proj-sign-in-zq4x", "title": "Sign in flow", "status": "open",
+                                     "issue_type": "task", "labels": []}]
+    print(json.dumps({"issues": epics + task, "has_more": False}))
+elif args[:3] == ["config", "get", "issue_prefix"]:
+    print(json.dumps({"key": "issue_prefix", "value": "proj"}))
 elif args[0] == "show":
     print(json.dumps([by_id[args[1]]] if args[1] in by_id else []))
 elif args[:2] == ["label", "add"]:
@@ -178,6 +183,16 @@ expect_line "tick writes the box" "$proj/docs/apogee/roadmap/roadmap.md" "- [x] 
 expect_rc "a ticked roadmap lints clean" 0 python3 "$script" lint "$proj/docs/apogee/roadmap"
 run in_proj audit
 [ "$out" = "epic e3 is not linked: Loose" ] && verdict "audit names the unlinked epic" ok || verdict "audit: $out" bad
+# The br path of the title check: the stub's prefix and slugged task, read from the project of the
+# directory given, wherever lint runs from.
+cp "$proj/docs/apogee/roadmap/roadmap.md" "$sb/roadmap.good"
+sed 's/^\(- \[.\] F-01 .*\)$/\1 (proj-zq4x)/' "$sb/roadmap.good" > "$proj/docs/apogee/roadmap/roadmap.md"
+run env PATH="$sb/bin:$PATH" python3 "$script" lint "$proj/docs/apogee/roadmap"
+if [ "$rc" -eq 1 ] && grep -q 'names proj-zq4x' <<<"$out"; then verdict "lint refuses a br id shortened to prefix and hash" ok; else verdict "lint, shortened br id (exit $rc): $out" bad; fi
+sed 's/^\(- \[.\] F-01 .*\)$/\1 (proj-data)/' "$sb/roadmap.good" > "$proj/docs/apogee/roadmap/roadmap.md"
+run env PATH="$sb/bin:$PATH" python3 "$script" lint "$proj/docs/apogee/roadmap"
+[ "$rc" -eq 0 ] && verdict "lint passes the prefix before an ordinary word" ok || verdict "lint, prefix and word (exit $rc): $out" bad
+cp "$sb/roadmap.good" "$proj/docs/apogee/roadmap/roadmap.md"
 rm -r "$proj/.beads"
 expect_rc "link an epic without beads" 2 in_proj link F-01 --epic e1
 

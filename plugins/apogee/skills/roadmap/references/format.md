@@ -127,12 +127,14 @@ reminder reads only these lines; **[lint]** checks them against the body.
 - **Scope**: `- [ ] <id> <text>` or `- [x] …`; a `~` before the id marks a nice-to-have.
   `<text>` is the item's Linear title, and a milestone's name its Linear name: no code in
   either: another item's id, a `br` id in any form people shorten it to (in full, as
-  `<prefix>-<hash>`, by its slug, a hash with a step number: `core-stand-caddyfile-zlg9`,
-  `core-zlg9`, `stand-caddyfile`, `zlg9.3`), a step id by its hash (`cxi5.17.1.12`), a plan's own
-  number (one capital letter and digits: `E5`, `W4`, `R38`; a product named that way, `S3` or
-  `Q4`, is reworded), a file name. **[lint]** (milestones not shipped) checks all of it, with the
-  `br` ids and prefix of every database of the project when the project has beads; `sync` and
-  `sync --check` check the same titles again. **[lint]** 1 to 5 must-haves; any number of
+  `<prefix>-<hash>`, a hash with a step number: `core-stand-caddyfile-zlg9`, `core-zlg9`,
+  `zlg9.3`; its slug is named only together with one of these, since `real-time` alone is a
+  phrase, and `<prefix>-<word>` such as `core-data` is not a code), a step id by its hash
+  (`cxi5.17.1.12`), a plan's own number (one capital letter and digits: `E5`, `W4`, `R38`; a
+  product named that way, `S3` or `Q4`, is reworded), a file name. **[lint]** (milestones not
+  shipped) checks all of it, with the `br` ids and prefix of every database of the project when
+  the project has beads; `sync` and `sync --check` check the same titles again.
+  **[lint]** 1 to 5 must-haves; any number of
   nice-to-haves. An id is `F-nn` (from the analysis)
   or `T-nn` (work the milestone needs that is not a feature). One item is one unit of work, a
   single `/apogee:start` branch; a bigger one is split in the analysis, not hidden here.
