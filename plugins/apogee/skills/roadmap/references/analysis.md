@@ -53,7 +53,8 @@ dependencies it produced go to the file.
   becomes a goal, a feature or a risk, and the question is not recorded.
 - **Record with `answer by: M<n>`** when the answer matters only later: "Does a refund need a
   second approval" matters when refunds are built, not before. The milestone named is the last
-  one that can start without the answer.
+  one that can start without the answer. `roadmap.py start` for that milestone, or a later one,
+  prints a note naming the question while it is still on its line.
 - **Send to `apogee:researcher`** a question about the outside world that code and the owner
   cannot answer: a provider's rate limit, whether a library does what the plan needs. One
   question per brief; the answer goes into the part it affects.

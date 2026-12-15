@@ -1,7 +1,8 @@
 # Ship: `check` and `add` in detail
 
 The verdict and the rules around it. The grammar of the files is [format.md](format.md); the
-steps of each mode are in `SKILL.md`.
+steps of each mode are in `SKILL.md`. A project with several tracks runs `roadmap.py lint`,
+`status`, `start` and `except` once per track, with `--track <name>`.
 
 ## Per-criterion results
 
@@ -57,6 +58,18 @@ can paste into the release notes: what the user sees, the workaround, the milest
 Items that moved to the next milestone are written into its Scope, as `~` items unless they are
 must-haves of its goal.
 
+## Before a milestone is set `shipped`
+
+Lint refuses a `shipped` milestone that holds an unticked must-have: the work would be lost from
+the plan. So before `check` sets `shipped`, each open must-have of the milestone either was
+ticked (it passed) or moves to a later milestone: its line leaves the Scope, a Deferred line
+`- <id> <text> → M<n>: <reason>` stays in the shipped milestone, and the item is placed in the
+Scope of `M<n>`. An open `br` epic of such an item keeps its label (it names the item, not the
+milestone); `roadmap.py audit` reports an open epic whose item sits in a shipped or dropped
+milestone. Open nice-to-haves (`~`) may stay unticked: they are the known issues. The Deferred
+line of a shipped or dropped milestone is history: lint does not check it against the later
+moves of the item.
+
 ## Past the deadline
 
 The default is to cut. Ask one question through `AskUserQuestion`, three options, the
@@ -68,10 +81,15 @@ recommended first:
    must-have with no unknowns. Record it under Exceptions with the date, the new deadline (the
    line must name it, or lint refuses the extension) and why;
    a second extension is not offered.
-3. **Drop the milestone.** Its scope moves to later milestones, `Later` or `Never`.
+3. **Drop the milestone.** Set `status: dropped` (no `released-as`; the next milestone then
+   starts). An item wanted later moves first, with a Deferred line, to a later milestone or
+   `Later`; an item left in the dropped Scope is cancelled in Linear on the next `publish`, and
+   `pull` does not report that cancellation as the owner's. A ticked item stays done. A dropped
+   milestone has no cap on its scope.
 
 No option moves the date by hand: an extension is an Exceptions line and a deadline within the
-cap in [format.md](format.md).
+cap in [format.md](format.md). `started` and `budget` never move: the second half of the criteria hash covers them, and
+`roadmap.py except` refuses to record a change of them.
 
 A moved item keeps the epics and branches linked to it: their label names the item, not the
 milestone. `/apogee:run-plan` stops building them until their milestone is current, and an epic
@@ -90,7 +108,9 @@ A release criterion cannot be added by `add`: that is a change after the start (
 ## Freeze
 
 From `roadmap.py start`, a milestone's criteria do not change. Changing one needs a line under
-Exceptions dated that day (which criterion replaced which, and why), then
-`roadmap.py except <dir> <milestone>`, which records the new criteria. Lint refuses a changed hash
-until then, and again at the next change. A criterion that turned out wrong is replaced in the
-open, not edited to pass.
+Exceptions dated that day, today and no other day (which criterion replaced which, and why), then
+`roadmap.py except <dir> <milestone>` (with several tracks, with `--track`), which records the
+new criteria. Lint refuses a changed hash until then, and again at the next change. A criterion
+that turned out wrong is replaced in the open, not edited to pass. `except` refuses a `ready`
+milestone: it returns to `active` through `check` first (SKILL.md, `check` step 6), since a
+criterion that changes after the verdict makes the verdict void.

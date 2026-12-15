@@ -284,3 +284,58 @@ session, which `init` had no place for.
   operator's texts in the old issues would not come along.
 - **Dropping `pull`.** The operator does not edit Linear now, but its snapshot is what `bind`
   reads, and the code is written and tested.
+
+## Amendment (2026-12-14) — an audit of the paths outside Linear
+
+**Context.** An independent audit of the skill found defects outside the Linear publish path: a
+project with several tracks could not lint clean; an open must-have of a shipped milestone
+dropped out of the plan; `started` and `budget` could move together with the deadline; "drop the
+milestone" had no state; the YouTrack update after `finish` broke the next Linear publish.
+
+**Decision.**
+
+1. **Placement is judged across the tracks.** The analysis is shared, so a feature is placed once
+   across all `roadmap*.md` files of the directory: placed nowhere, or in two tracks, is the
+   finding. Each track's `lint` (and `start`) reads its siblings. An `F-` or `T-` id appears once
+   in a roadmap file: a repeated feature of the analysis stays `feature-placement`, any other
+   repeated id is `item-duplicate`.
+2. **A shipped milestone holds no unticked must-have** (`shipped-open`). The finding says to move
+   it to a later milestone with a Deferred line; nice-to-haves may stay unticked. `audit` reports
+   an open `br` epic whose item sits in a shipped or dropped milestone. This narrows the first
+   amendment's rejected rule (no open items in a shipped milestone): open nice-to-haves remain
+   its known issues, and a must-have that was not delivered is the one thing the history must not
+   lose.
+3. **The criteria hash covers `started` and `budget`, in a second half.** `start` and `except`
+   write sixteen hex characters: the first eight are the hash of the criteria lines (the whole of
+   the older form), the last eight the digest of `started` and `budget`. A changed first half is
+   excused by an Exceptions line dated today and `except`; a changed second half is not excused
+   by anything, and `except` refuses to re-record it, so those two values never change. An older
+   eight-hex value is compared with the criteria only, so no roadmap breaks, and the next `except`
+   upgrades it from the values the file then holds. The deadline extension stays legal: the
+   deadline is in neither half and keeps its own record (an Exceptions line naming it, within the
+   cap).
+4. **A milestone can be `dropped`.** Terminal like `shipped`, without `released-as`; it counts as
+   finished for the status order, `start` and the current milestone. Its Scope may hold unticked
+   items and has no cap. `publish` sends its unticked items to Linear as `canceled`, and `pull`
+   does not report that cancellation as the owner's (`sync` marks the item `dropped` in
+   `links.json`; the mark is written by `sync` alone, so a cancellation recorded by `bind` is
+   reported). The item's sub-issues follow it: open steps are canceled, closed ones stay completed.
+5. **The YouTrack run has its own files**, `sync/yt-ops.json` and `sync/yt-results.json`, which
+   `sync`, `sync --check` and `record` never read. `record` also skips, and reports as not
+   recorded, an operation key that is not a Linear one.
+6. **A Deferred line of a shipped or dropped milestone is history**: `deferred-placement` is not
+   checked there, so a later move of the item does not block `start`.
+7. **`link` refuses an item in `Later`**, as for `Never` and finished milestones: it is moved into
+   a milestone with `add` first, or the work is linked `none`.
+8. **`except` takes a line dated today only**, and refuses a `ready` milestone, which returns to
+   `active` through `check` first.
+9. **Pre-release tags do not ship a milestone**: `status` and `ready` skip `-alpha.`, `-beta.` and
+   `-rc.` tags (ADR 0014).
+10. **Open questions are read.** `start <milestone>` prints a note for each `Q-` line whose
+    `answer by` is that milestone or an earlier one; it never refuses.
+11. **The session-start reminder for a ready milestone** names `/apogee:roadmap check` beside
+    `/apogee:release`, since the release may already have happened.
+
+**Existing roadmaps.** Two states that linted clean now fail: a `shipped` milestone with an
+unticked must-have, and one `T-` (or unknown `F-`) id placed twice in a file. Two tracks that
+each placed every feature (a copy of one file) now fail too.

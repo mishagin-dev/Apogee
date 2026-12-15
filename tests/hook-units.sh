@@ -109,9 +109,12 @@ rm -rf "$PLAN_SANDBOX"
 START_HOOK="${PLUGIN}/hooks/core/apogee-session-start.py"
 ROADMAP_SANDBOX="$(mktemp -d /tmp/apogee-roadmap.XXXXXX)"
 trap 'rm -rf "$ROADMAP_SANDBOX"' EXIT
-mkdir -p "$ROADMAP_SANDBOX/late/docs/apogee/roadmap" "$ROADMAP_SANDBOX/none/docs/apogee"
+mkdir -p "$ROADMAP_SANDBOX/late/docs/apogee/roadmap" "$ROADMAP_SANDBOX/ready/docs/apogee/roadmap" \
+  "$ROADMAP_SANDBOX/none/docs/apogee"
 printf -- '---\nproject: p\ntrack: main\ncurrent: M1\ndeadline: 2020-01-01\nready-since:\n---\n\n# Roadmap\n' \
   > "$ROADMAP_SANDBOX/late/docs/apogee/roadmap/roadmap.md"
+printf -- '---\nproject: p\ntrack: main\ncurrent: M1\ndeadline: 2020-01-01\nready-since: 2020-01-02\n---\n\n# Roadmap\n\n## M1 Core: a user can do one thing\n- status: ready\n' \
+  > "$ROADMAP_SANDBOX/ready/docs/apogee/roadmap/roadmap.md"
 start_out() {
   python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1], "source": "startup"}))' "$1" \
     | python3 "$START_HOOK"
@@ -121,6 +124,12 @@ if printf '%s' "$out" | grep -q 'past its deadline'; then
   pass "session-start reminds of a milestone past its deadline"
 else
   fail "session-start roadmap reminder for a past deadline"
+fi
+out="$(start_out "$ROADMAP_SANDBOX/ready")"
+if printf '%s' "$out" | grep -q 'ready to ship' && printf '%s' "$out" | grep -q '/apogee:roadmap check'; then
+  pass "session-start names the check that records a release already made"
+else
+  fail "session-start ready reminder lacks /apogee:roadmap check"
 fi
 out="$(start_out "$ROADMAP_SANDBOX/none")"
 if printf '%s' "$out" | grep -q 'Roadmap'; then
