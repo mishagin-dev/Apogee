@@ -667,6 +667,8 @@ def lint_texts(analysis_text: str, roadmap_text: str, analysis_name: str, roadma
         check_fields(m, add_r)
         check_values(m, add_r)
         items = check_scope(m, add_r)
+        if m.value("status") != "shipped":
+            check_titles(m, items, add_r)
         scopes[m.num] = items
         deferrals[m.num] = check_deferred(m, rm.milestones, add_r)
         check_criteria(m, sum(1 for item in items if not item.nice), add_r)
@@ -1275,6 +1277,18 @@ def dependencies(analysis: str) -> Dict[str, List[str]]:
     return needs
 
 
+def labelled_non_epics(br: Br) -> Dict[str, List[str]]:
+    """Item token -> `<id> <type>` of the br issues other than epics that carry its roadmap label."""
+    found: Dict[str, List[str]] = {}
+    for issue in issues(br(["list", "--json", "-a", "--limit", "0"])):
+        if issue.get("issue_type") in (None, "epic") or issue.get("status") == "tombstone":
+            continue
+        for item in (item_of_label(label) for label in roadmap_labels(issue)):
+            if item is not None:
+                found.setdefault(item.token, []).append(f"{issue.get('id')} {issue.get('issue_type')}")
+    return found
+
+
 def existing_work(analysis: str) -> set:
     """The features an `adopt` analysis records as already built: they may have no epic at all."""
     found = set()
@@ -1398,9 +1412,18 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                         ops += step_ops(step, item, milestone_key, team, linear_project, published, ref, bodies,
                                         {"title": beads_title, "text": str(step.get("id"))})
     if project.br is not None and unlinked:
-        notes.insert(0,f"{', '.join(unlinked)}: no br epic linked, so the beads block stays empty and the full body "
-                     "has no epic to draw on; link the epic that does the work (roadmap.py link <item> --epic <id>) "
-                     "and run sync again, or say in the report that there is none")
+        others = labelled_non_epics(project.br)
+        on_other = [f"{t} ({', '.join(others[t])})" for t in unlinked if t in others]
+        bare = [t for t in unlinked if t not in others]
+        if on_other:
+            notes.insert(0, f"{', '.join(on_other)}: the roadmap label is on a br issue that is not an epic (its type "
+                         "in brackets), and the beads block lists epics only; make an epic the issue's parent "
+                         "and link it (roadmap.py link <item> --epic <id>), or accept the item without a block "
+                         "and say so")
+        if bare:
+            notes.insert(0, f"{', '.join(bare)}: no br epic linked, so the beads block stays empty and the full "
+                         "body has no epic to draw on; link the epic that does the work (roadmap.py link <item> "
+                         "--epic <id>) and run sync again, or say in the report that there is none")
     for token, known in sorted(published["items"].items()):
         if known.get("linear") and token not in in_scope:
             notes.append(f"{token} ({known['linear']}) is no longer in a milestone's scope; "
@@ -1523,8 +1546,10 @@ def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, li
 
 
 BODY_REF = re.compile(r"^@(file|title|rest):(.+)$")
-STEP_NUMBER = re.compile(r"^S\d+\b")
 ITEM_IN_TEXT = re.compile(rf"(?<![\w-]){ITEM_ID}(?![\w-])")
+# A br hash written without its prefix: four to eight characters with letters and digits both, so
+# it cannot be a word (`abc`) or a number (`100`).
+BR_HASH = r"(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{4,8}"
 
 
 SCRIPT_GROUPS = {"HIRAGANA": "CJK", "KATAKANA": "CJK"}
@@ -1563,10 +1588,40 @@ def ids_in(text: str, br_ids: List[str]) -> List[str]:
         hash_part = base.rsplit("-", 1)[-1]
         if named(i):
             found.add(i)
-        elif hash_part != base and len(hash_part) >= 4 and re.search(r"\d", hash_part) and \
-                re.search(r"[a-z]", hash_part) and named(hash_part + i[len(base):]):
+        elif hash_part != base and re.fullmatch(BR_HASH, hash_part) and named(hash_part + i[len(base):]):
             found.add(hash_part + i[len(base):])
     return sorted(found)
+
+
+# What a title the owner reads must not carry even when no br database knows it: a step id written
+# by its hash (`cxi5.17.1.12`, two levels or more, so a version like `v1.2` passes), a plan's own
+# epic or step number (`E5`, `S7`), a source file name. A br id with its prefix is told from a
+# hyphenated word (`full-1080p`) only by the prefix, so that check needs the prefixes `br` knows.
+DOTTED_STEP = re.compile(rf"(?<![\w.-]){BR_HASH}(?:\.\d+){{2,}}(?![\w-])")
+PLAN_NUMBER = re.compile(r"(?<![\w.-])[ES]\d{1,3}(?![\w-]|\.\d)")
+FILE_NAME = re.compile(r"(?<![\w.-])([\w-]+)\.(py|rs|ts|tsx|js|jsx|swift|kt|go|sh|rb|php|java|md|json|toml|ya?ml)(?![\w-])")
+
+
+def title_codes(text: str, br_ids: List[str]) -> List[str]:
+    """The codes in a title: the ids `ids_in` finds, any `<known prefix>-<hash>`, and what is a
+    code by shape alone. `Node.js` and its kind are product names, not files."""
+    found = set(ids_in(text, br_ids)) | {m.group(0) for m in DOTTED_STEP.finditer(text)}
+    found |= {m.group(0) for m in PLAN_NUMBER.finditer(text)}
+    found |= {m.group(0) for m in FILE_NAME.finditer(text) if not (m.group(2) == "js" and m.group(1)[0].isupper())}
+    prefixes = sorted({i.split(".")[0].rsplit("-", 1)[0] for i in br_ids if "-" in i})
+    if prefixes:
+        alternatives = "|".join(re.escape(p) for p in prefixes)
+        found |= {m.group(0) for m in re.finditer(rf"(?<![\w.-])(?:{alternatives})-[a-z0-9]{{3,8}}(?:\.\d+)*(?![\w-])", text)}
+    return sorted(found)
+
+
+def check_titles(m: Milestone, items: List[ScopeItem], add: Add) -> None:
+    """An item's line is its Linear issue's title and the milestone's name its Linear name."""
+    for line_no, text, what in [(m.head.no, m.name, "milestone name")] + [(i.line, i.text, i.id) for i in items]:
+        codes = title_codes(text, [])
+        if codes:
+            add(line_no, "title-code", f"{what} names {', '.join(codes)}; it is a title in Linear, read by a "
+                "person: say what it is in words, the ids go to the beads block")
 
 
 def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]], owner_script: Optional[str],
@@ -1587,7 +1642,7 @@ def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]]
                 if match.group(1) == "title":
                     titled.add(match.group(2))
             elif key in ("title", "name") and isinstance(value, str):
-                found = ids_in(value, br_ids)
+                found = title_codes(value, br_ids)
                 if found:
                     where = "the milestone's heading" if key == "name" else "the item's line"
                     problems.append(f"{op.get('key')}: the {key} \"{value}\" names {', '.join(found)}; it is {where} "
@@ -1603,7 +1658,7 @@ def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]]
             problems.append(f"{name}: written in {script_of(text)}, the roadmap is in {owner_script}")
         found = ids_in(text, br_ids)
         if name in titled:
-            found += STEP_NUMBER.findall(text.splitlines()[0].lstrip("# "))
+            found = sorted(set(found) | set(title_codes(text.splitlines()[0].lstrip("# "), br_ids)))
         if found:
             problems.append(f"{name}: names {', '.join(found)}; ids go only into the beads block, which the script adds")
     return problems
@@ -1983,6 +2038,24 @@ def roadmap_script(project: Project) -> Optional[str]:
     return script_of(" ".join(texts))
 
 
+def all_br_ids(git: Git) -> List[str]:
+    """Every issue id of every br database of the project: the root's and each submodule's, since an
+    id from any of them is one the owner never reads. A database br cannot read is skipped."""
+    root = project_root(git)
+    if root is None:
+        return []
+    paths = (git(["config", "--file", os.path.join(root, ".gitmodules"), "--get-regexp", r"\.path$"]) or "").split("\n")
+    ids: List[str] = []
+    for path in [root] + [os.path.join(root, line.split(" ", 1)[1]) for line in paths if " " in line]:
+        if os.path.isdir(os.path.join(path, ".beads")):
+            try:
+                ids += [str(e["id"]) for e in issues(br_runner(path)(["list", "--json", "-a", "--limit", "0"]))
+                        if e.get("id")]
+            except InputError:
+                continue
+    return ids
+
+
 def run_sync_check(project: Project) -> int:
     ops = read_json(sync_path(project, "ops.json"), None)
     if ops is None:
@@ -1995,9 +2068,7 @@ def run_sync_check(project: Project) -> int:
         except OSError:
             return None
 
-    # Every br issue, not only the linked epics: an id the owner never reads is one in any case.
-    br_ids = [str(e["id"]) for e in issues(project.br(["list", "--json", "-a", "--limit", "0"]))
-              if e.get("id")] if project.br is not None else []
+    br_ids = all_br_ids(git_runner(os.getcwd()))
     problems = check_bodies(ops["ops"], read, roadmap_script(project), br_ids)
     if problems:
         raise Refusal("\n".join(problems + ["fix the files, then run roadmap.py sync --check again"]))
@@ -2247,7 +2318,9 @@ def fake_br(epics: List[Dict[str, Any]]) -> Br:
         if args[0] == "ready":
             return [e for e in epics if not closed(e)]
         if args[0] == "list":
-            return {"issues": [e for e in epics if "-a" in args or not closed(e)], "has_more": False}
+            kind = args[args.index("-t") + 1] if "-t" in args else None
+            return {"issues": [e for e in epics if ("-a" in args or not closed(e))
+                               and kind in (None, e.get("issue_type", "epic"))], "has_more": False}
         if args[0] == "show":
             return [by_id[args[1]]] if args[1] in by_id else []
         if args[:2] == ["label", "add"]:
@@ -2438,7 +2511,7 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
            "item-F-01.md: names F-01; ids go only into the beads block, which the script adds",
            "item-T-01.md: not written",
            "item-F-02.md: written in LATIN, the roadmap is in CYRILLIC",
-           "step-e2-1.md: names S2; ids go only into the beads block, which the script adds"])
+           "step-e2-1.md: names S2, S3; ids go only into the beads block, which the script adds"])
     coded = [{"key": "item:F-02", "args": {"title": "Export (core-zlg9, F-01)", "description": "@file:none.md"}},
              {"key": "milestone:main:M2", "args": {"name": "1.1.0 — Sync zlg9.3"}},
              {"key": "item:T-01", "args": {"id": "L-1", "title": "Check v2 in 2026"}}]
@@ -2453,8 +2526,20 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("an epic and its step named apart are both reported",
           ids_in("core-zlg9 and core-zlg9.3, zlg9", ["core-zlg9", "core-zlg9.3"]), ["core-zlg9", "core-zlg9.3"])
     check("a bare br hash is reported", ids_in("see zlg9", ["core-zlg9"]), ["zlg9"])
-    check("a title starting like a step number is a product name",
-          check_bodies([{"key": "item:F-01", "args": {"title": "S3 storage export"}}], {}.get, None, []), [])
+    reported = f"CI ops {ru}: stand-caddyfile (core-zlg9) (E5), S7, cxi5.17.1.12, deploy.py"
+    check("a title's codes are found by shape, and by a prefix br knows",
+          title_codes(reported, ["core-abcd"]), ["E5", "S7", "core-zlg9", "cxi5.17.1.12", "deploy.py"])
+    check("without a known prefix a hyphenated word is not a br id",
+          title_codes("stand-caddyfile, core-zlg9", []), [])
+    check("words, versions, products and numbers in a title are not codes",
+          title_codes("pre-release, sha-256, e-mail, python3.12, iOS 17.2, Wi-Fi 6, v1.2.3, E2E, x86-64, "
+                      "full-1080p, iphone-15pro, galaxy-s24, Node.js, Next.js", ["core-abcd"]), [])
+    check("an epic and its step in one title are both named",
+          title_codes("core-zlg9 and core-zlg9.3", ["core-zlg9", "core-zlg9.3"]), ["core-zlg9", "core-zlg9.3"])
+    check("sync check refuses a plan number in a title",
+          check_bodies([{"key": "item:F-01", "args": {"title": "Export (E5)"}}], {}.get, None, []),
+          ["item:F-01: the title \"Export (E5)\" names E5; it is the item's line in the roadmap: reword it there, "
+           "then roadmap.py sync again"])
 
     def unlinked_note(proj: Project, epics: Dict[str, List[Dict[str, Any]]]) -> List[str]:
         return [n.split(":")[0] for n in sync_plan(proj, config, epics)["notes"] if "no br epic" in n]
@@ -2465,6 +2550,11 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("the note leaves out an item with an epic, and counts an open branch alone as none",
           unlinked_note(linked_none, with_open_branches(epics_by_item(project(started, {})), ["T-01"])), ["T-01"])
     check("the note leaves out a feature recorded as already built", unlinked_note(built, {}), ["T-01"])
+    task = {**epic("p-t1", "open", ["roadmap:T-01"]), "issue_type": "task"}
+    on_task = Project("dir", {"main": started}, fake_br([task]), lambda since: None, {}, analysis)
+    check("an item labelled on a task is told apart from one with no label",
+          [n.split(": ")[0] for n in sync_plan(on_task, config, epics_by_item(on_task))["notes"] if "br" in n],
+          ["F-01", "T-01 (p-t1 task)"])
     check("sync names the items of a started milestone with no epic",
           [n for n in sync_plan(linked_none, config, {})["notes"] if "no br epic" in n],
           ["F-01, T-01: no br epic linked, so the beads block stays empty and the full body has no epic to "
@@ -2600,6 +2690,9 @@ def run_self_test() -> int:
     started = start_text(ROADMAP, "M1", TODAY)
     check("base lints clean", rules(ANALYSIS, ROADMAP), [])
     check("started base lints clean", rules(ANALYSIS, started), [])
+    check("lint refuses a code in an item line and a milestone heading",
+          rules(ANALYSIS, ROADMAP.replace("- [ ] F-01 One", "- [ ] F-01 One (deploy.py)").replace("## M1 Core:", "## M1 Core E5:")),
+          ["title-code", "title-code"])
     check("crlf lints clean", rules(ANALYSIS, ROADMAP.replace("\n", "\r\n")), [])
 
     for rule, old, new, file, is_started in LINT_CASES:
