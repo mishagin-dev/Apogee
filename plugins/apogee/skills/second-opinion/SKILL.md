@@ -91,7 +91,7 @@ The answer is printed to stdout. A long one may come as a short summary plus a `
 `~/.gemini/antigravity-cli/brain/<id>/<name>.md`; that file holds the full response, so read it.
 
 Claude Code also cuts a long result itself: past its output limit (`BASH_MAX_OUTPUT_LENGTH` or
-`bashOutputMaxChars`, 30,000 characters unless set lower) the result shows only the start and
+`bashOutputMaxChars`, 30,000 characters by default, often set otherwise) the result shows only the start and
 ends `Output truncated (<n> bytes total): full output saved to <path>`. The rest of the answer,
 often most of its findings, is in that file: read it whole with Read (in parts if it is large)
 before weighing anything. Never take the preview for the answer, and never call `agy` again to
