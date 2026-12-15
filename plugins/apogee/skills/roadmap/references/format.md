@@ -126,10 +126,14 @@ reminder reads only these lines; **[lint]** checks them against the body.
   - `depends`: `none` or earlier milestone ids, comma-separated.
 - **Scope**: `- [ ] <id> <text>` or `- [x] …`; a `~` before the id marks a nice-to-have.
   `<text>` is the item's Linear title, and a milestone's name its Linear name: no code in
-  either. **[lint]** (milestones not shipped) another item's id, a step id by its hash
-  (`cxi5.17.1.12`), a plan's `E5` or `S7`, a file name; a product named that way (`S3`) is
-  reworded too. `br` ids (`core-zlg9`) are refused by `sync --check`, which knows every `br`
-  database of the project. **[lint]** 1 to 5 must-haves; any number of nice-to-haves. An id is `F-nn` (from the analysis)
+  either: another item's id, a `br` id in any form people shorten it to (in full, as
+  `<prefix>-<hash>`, by its slug, a hash with a step number: `core-stand-caddyfile-zlg9`,
+  `core-zlg9`, `stand-caddyfile`, `zlg9.3`), a step id by its hash (`cxi5.17.1.12`), a plan's own
+  number (one capital letter and digits: `E5`, `W4`, `R38`; a product named that way, `S3` or
+  `Q4`, is reworded), a file name. **[lint]** (milestones not shipped) checks all of it, with the
+  `br` ids and prefix of every database of the project when the project has beads; `sync` and
+  `sync --check` check the same titles again. **[lint]** 1 to 5 must-haves; any number of
+  nice-to-haves. An id is `F-nn` (from the analysis)
   or `T-nn` (work the milestone needs that is not a feature). One item is one unit of work, a
   single `/apogee:start` branch; a bigger one is split in the analysis, not hidden here.
 - **Deferred**: `- <id> <text> → <target>: <reason>`; the target is a later milestone that

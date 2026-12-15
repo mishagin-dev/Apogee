@@ -192,6 +192,15 @@ echo '{"linear": {"team": "T", "projects": {"main": "P"}, "beads_title": "Links"
 run in_proj sync
 grep -q '^write .*item-F-01.md: item F-01 ' <<<"$out" && verdict "sync names the bodies to write" ok || verdict "sync names the bodies: $out" bad
 expect_rc "sync --check refuses bodies not written" 1 in_proj sync --check
+# A plan number in an item's line is refused by lint and by sync, which leaves ops.json as it was.
+cp "$rm_dir/roadmap.md" "$sb/roadmap.good"
+cp "$rm_dir/sync/ops.json" "$sb/ops.good"
+sed 's/^\(- \[.\] F-01 .*\)$/\1 (R38)/' "$sb/roadmap.good" > "$rm_dir/roadmap.md"
+expect_rc "lint refuses a plan number in an item line" 1 python3 "$script" lint "$rm_dir"
+expect_rc "sync refuses a plan number in an item line" 1 in_proj sync
+grep -q 'names R38' <<<"$out" && verdict "sync names the code to reword" ok || verdict "sync names the code to reword: $out" bad
+cmp -s "$sb/ops.good" "$rm_dir/sync/ops.json" && verdict "a refused sync leaves ops.json as it was" ok || verdict "a refused sync leaves ops.json as it was" bad
+cp "$sb/roadmap.good" "$rm_dir/roadmap.md"
 python3 -c 'import json, sys
 ops = json.load(open(sys.argv[1]))["ops"]
 json.dump({op["key"]: {"id": "L-%d" % n} for n, op in enumerate(ops)}, open(sys.argv[2], "w"))' "$rm_dir/sync/ops.json" "$rm_dir/sync/results.json"
