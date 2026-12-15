@@ -62,7 +62,7 @@ expect_line "start sets started" "$work/roadmap.md" "- started: 2026-12-14"
 expect_line "start sets deadline" "$work/roadmap.md" "- deadline: 2026-12-28"
 expect_line "start sets the frontmatter deadline" "$work/roadmap.md" "deadline: 2026-12-28"
 expect_line "start keeps the frontmatter current" "$work/roadmap.md" "current: M1"
-grep -Eq '^- criteria-hash: [0-9a-f]{8}$' "$work/roadmap.md" && verdict "start sets criteria-hash" ok || verdict "start sets criteria-hash" bad
+grep -Eq '^- criteria-hash: [0-9a-f]{16}$' "$work/roadmap.md" && verdict "start sets criteria-hash" ok || verdict "start sets criteria-hash" bad
 changed=$(diff "$fixtures/clean/roadmap.md" "$work/roadmap.md" | grep -c '^[<>]' || true)
 [ "$changed" -eq 10 ] && verdict "start rewrites five lines only" ok || verdict "start rewrites five lines only ($changed diff lines)" bad
 expect_rc "a started roadmap lints clean" 0 python3 "$script" lint "$work"
@@ -74,10 +74,18 @@ python3 -c 'import sys
 text = open(sys.argv[1]).read()
 m1, rest = text.split("## M2", 1)
 m1 = m1.replace("- status: active", "- status: shipped").replace("- released-as:", "- released-as: 1.0.0")
+m1 = m1.replace("- [ ] F-", "- [x] F-").replace("- [ ] T-", "- [x] T-")
 open(sys.argv[2], "w").write(m1 + "## M2" + rest)' "$work/roadmap.md" "$shipped/roadmap.md"
 expect_rc "start the next milestone after one shipped" 0 python3 "$script" start "$shipped" M2 --today 2027-01-05
 expect_line "start moves the frontmatter to the next milestone" "$shipped/roadmap.md" "current: M2"
 expect_rc "the next milestone lints clean" 0 python3 "$script" lint "$shipped"
+# A shipped milestone holds no unticked must-have: it moves, with a Deferred line, or the lint refuses.
+open_must="$sb/open-must"
+mkdir "$open_must"
+cp "$shipped/analysis.md" "$open_must/"
+sed 's/^- \[x\] F-04 /- [ ] F-04 /' "$shipped/roadmap.md" > "$open_must/roadmap.md"
+run python3 "$script" lint "$open_must"
+if [ "$rc" -eq 1 ] && grep -q ': shipped-open: ' <<<"$out"; then verdict "lint refuses an unticked must-have of a shipped milestone" ok; else verdict "lint, unticked must-have of a shipped milestone (exit $rc): $out" bad; fi
 
 run python3 "$script" status "$work" --json --today 2026-12-17
 summary=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(d["days_left"], d["frozen"])' <<<"$out")
@@ -95,6 +103,15 @@ expect_rc "a dated Exceptions line alone does not clear the freeze" 1 python3 "$
 expect_rc "except without a line of that day is refused" 1 python3 "$script" except "$work" M1 --today 2026-12-16
 expect_rc "except records the reworded criteria" 0 python3 "$script" except "$work" M1 --today 2026-12-15
 expect_rc "a recorded exception clears the freeze" 0 python3 "$script" lint "$work"
+# started and budget are never excused: a changed one is refused by except, line of today or not.
+cp "$work/roadmap.md" "$sb/roadmap.recorded"
+sed 's/^- started: 2026-12-14$/- started: 2026-12-15/' "$sb/roadmap.recorded" > "$work/roadmap.md"
+run python3 "$script" lint "$work"
+if [ "$rc" -eq 1 ] && grep -q ': criteria-frozen: started or budget changed' <<<"$out"; then verdict "a changed started trips the freeze" ok; else verdict "a changed started trips the freeze (exit $rc): $out" bad; fi
+run python3 "$script" except "$work" M1 --today 2026-12-15
+if [ "$rc" -eq 1 ] && grep -q 'they never change' <<<"$out"; then verdict "except refuses a changed started, with a line dated today" ok; else verdict "except, changed started (exit $rc): $out" bad; fi
+cp "$sb/roadmap.recorded" "$work/roadmap.md"
+expect_rc "restoring started clears the freeze" 0 python3 "$script" lint "$work"
 
 russian="$sb/russian"
 mkdir "$russian"
@@ -120,6 +137,36 @@ cp "$fixtures/clean/roadmap.md" "$track/roadmap-ios.md"
 expect_rc "lint --track reads roadmap-<track>.md" 0 python3 "$script" lint "$track" --track ios
 expect_rc "lint without the track has no roadmap.md" 2 python3 "$script" lint "$track"
 expect_rc "lint of a missing directory" 2 python3 "$script" lint "$sb/nowhere"
+expect_rc "the self-test runs isolated, from another directory" 0 bash -c 'cd / && exec python3 -I "$1" --test' _ "$script"
+ln -s "$script" "$sb/rm-link.py"
+expect_rc "a symlink to the script finds its modules" 0 bash -c 'cd / && exec python3 -I "$@"' _ "$sb/rm-link.py" lint "$track" --track ios
+
+# Two tracks over one analysis: the ios track places features of its own (F-101 to F-110), and each
+# track lints clean beside the other. The same text in both tracks places every feature twice.
+two="$sb/two"
+mkdir "$two"
+{
+  sed -n '1,/^- F-10 /p' "$fixtures/clean/analysis.md"
+  for n in 01 02 03 04 05 06 07 08 09 10; do echo "- F-1$n Feature $n of the second track"; done
+  sed '1,/^- F-10 /d' "$fixtures/clean/analysis.md"
+} > "$two/analysis.md"
+cp "$fixtures/clean/roadmap.md" "$two/roadmap.md"
+sed 's/F-\([0-9][0-9]\)/F-1\1/g' "$fixtures/clean/roadmap.md" > "$two/roadmap-ios.md"
+expect_rc "two tracks: the main track lints clean" 0 python3 "$script" lint "$two"
+expect_rc "two tracks: the ios track lints clean" 0 python3 "$script" lint "$two" --track ios
+expect_rc "two tracks: start M1 of the ios track" 0 python3 "$script" start "$two" M1 --track ios --today 2026-12-14
+expect_rc "two tracks: the main track still lints clean" 0 python3 "$script" lint "$two"
+cp "$two/roadmap.md" "$two/roadmap-ios.md"
+run python3 "$script" lint "$two" --track ios
+if [ "$rc" -eq 1 ] && grep -q ': feature-placement: .*another track' <<<"$out"; then verdict "a feature placed in two tracks is refused" ok; else verdict "a feature placed in two tracks (exit $rc): $out" bad; fi
+
+# An id appears once in a roadmap: T-01 again in M2 is refused, and names the first line.
+dup="$sb/dup"
+mkdir "$dup"
+cp "$fixtures/clean/analysis.md" "$dup/"
+awk '{ print } /^- \[ \] F-05 Roles/ { print "- [ ] ~T-01 Again" }' "$fixtures/clean/roadmap.md" > "$dup/roadmap.md"
+run python3 "$script" lint "$dup"
+if [ "$rc" -eq 1 ] && grep -q ': item-duplicate: T-01 is already placed on line ' <<<"$out"; then verdict "a T- id repeated in another milestone is refused" ok; else verdict "a repeated T- id (exit $rc): $out" bad; fi
 
 # The join commands in a throwaway project: a git repository on a work branch, the started clean
 # roadmap in docs/apogee/roadmap, and a stub br that keeps its epics in .beads/state.json.
@@ -137,7 +184,12 @@ by_id = {e["id"]: e for e in epics}
 if args[0] == "ready":
     print(json.dumps([e for e in epics if e["status"] != "closed"]))
 elif args[0] == "list":
-    print(json.dumps({"issues": epics, "has_more": False}))
+    # A list without `-t` also holds a slugged task, which `ready` and `audit` never see.
+    task = [] if "-t" in args else [{"id": "proj-sign-in-zq4x", "title": "Sign in flow", "status": "open",
+                                     "issue_type": "task", "labels": []}]
+    print(json.dumps({"issues": epics + task, "has_more": False}))
+elif args[:3] == ["config", "get", "issue_prefix"]:
+    print(json.dumps({"key": "issue_prefix", "value": "proj"}))
 elif args[0] == "show":
     print(json.dumps([by_id[args[1]]] if args[1] in by_id else []))
 elif args[:2] == ["label", "add"]:
@@ -164,12 +216,15 @@ expect_rc "link an epic" 0 in_proj link F-01 --epic e1
 grep -qF '"roadmap:F-01"' "$proj/.beads/state.json" && verdict "link labels the epic through br" ok || verdict "link labels the epic through br" bad
 expect_rc "link develop is refused" 1 in_proj link F-01 --branch develop
 expect_rc "link an item in Never is refused" 1 in_proj link F-10
-expect_rc "link an item in Later" 0 in_proj link F-09 --branch feature/dashboard
+run in_proj link F-09 --branch feature/dashboard
+if [ "$rc" -eq 1 ] && grep -q '/apogee:roadmap add' <<<"$out"; then verdict "link an item in Later is refused, and says how to move it" ok; else verdict "link an item in Later (exit $rc): $out" bad; fi
 run in_proj ready --json
 groups=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(*[",".join(e["id"] for e in d[k]) for k in ("run", "deferred", "unlinked")], d["halt"])' <<<"$out")
 [ "$groups" = "e1 e2 e3 []" ] && verdict "ready splits run, deferred and unlinked" ok || verdict "ready: $groups" bad
 run in_proj tick --epic e1
 [ "$out" = "not yet: epic e1 is open" ] && verdict "tick waits for the epic to close" ok || verdict "tick waits: $out" bad
+run in_proj tick F-01
+if [ "$out" = "not yet: F-01 still has open epics e1" ] && grep -qxF -- "- [ ] F-01 Sign in for one seeded admin" "$proj/docs/apogee/roadmap/roadmap.md"; then verdict "tick without --epic waits for the open epic" ok; else verdict "tick without --epic: $out" bad; fi
 sed 's/"id": "e1", "title": "Sign in", "status": "open"/"id": "e1", "title": "Sign in", "status": "closed"/' "$proj/.beads/state.json" > "$sb/state.json"
 mv "$sb/state.json" "$proj/.beads/state.json"
 run in_proj tick --epic e1
@@ -178,6 +233,16 @@ expect_line "tick writes the box" "$proj/docs/apogee/roadmap/roadmap.md" "- [x] 
 expect_rc "a ticked roadmap lints clean" 0 python3 "$script" lint "$proj/docs/apogee/roadmap"
 run in_proj audit
 [ "$out" = "epic e3 is not linked: Loose" ] && verdict "audit names the unlinked epic" ok || verdict "audit: $out" bad
+# The br path of the title check: the stub's prefix and slugged task, read from the project of the
+# directory given, wherever lint runs from.
+cp "$proj/docs/apogee/roadmap/roadmap.md" "$sb/roadmap.good"
+sed 's/^\(- \[.\] F-01 .*\)$/\1 (proj-zq4x)/' "$sb/roadmap.good" > "$proj/docs/apogee/roadmap/roadmap.md"
+run env PATH="$sb/bin:$PATH" python3 "$script" lint "$proj/docs/apogee/roadmap"
+if [ "$rc" -eq 1 ] && grep -q 'names proj-zq4x' <<<"$out"; then verdict "lint refuses a br id shortened to prefix and hash" ok; else verdict "lint, shortened br id (exit $rc): $out" bad; fi
+sed 's/^\(- \[.\] F-01 .*\)$/\1 (proj-data)/' "$sb/roadmap.good" > "$proj/docs/apogee/roadmap/roadmap.md"
+run env PATH="$sb/bin:$PATH" python3 "$script" lint "$proj/docs/apogee/roadmap"
+[ "$rc" -eq 0 ] && verdict "lint passes the prefix before an ordinary word" ok || verdict "lint, prefix and word (exit $rc): $out" bad
+cp "$sb/roadmap.good" "$proj/docs/apogee/roadmap/roadmap.md"
 rm -r "$proj/.beads"
 expect_rc "link an epic without beads" 2 in_proj link F-01 --epic e1
 
@@ -189,15 +254,56 @@ expect_rc "sync --check before sync is refused" 1 in_proj sync --check
 echo '{"linear": {"team": "T", "projects": {"main": "P"}}}' > "$rm_dir/trackers.json"
 expect_rc "sync without a beads block title is refused" 1 in_proj sync
 echo '{"linear": {"team": "T", "projects": {"main": "P"}, "beads_title": "Links"}}' > "$rm_dir/trackers.json"
+expect_rc "sync without body sections is refused" 1 in_proj sync
+echo '{"linear": {"team": "T", "projects": {"main": "P"}, "beads_title": "Links",
+            "sections": {"result": "Result", "done": "Done when", "check": "How to check"}}}' > "$rm_dir/trackers.json"
 run in_proj sync
 grep -q '^write .*item-F-01.md: item F-01 ' <<<"$out" && verdict "sync names the bodies to write" ok || verdict "sync names the bodies: $out" bad
 expect_rc "sync --check refuses bodies not written" 1 in_proj sync --check
+# The operations are stale once the roadmap's text changes after sync wrote them.
+cp "$rm_dir/roadmap.md" "$sb/roadmap.fresh"
+sed 's/^\(- \[.\] F-01 .*\)$/\1 changed/' "$sb/roadmap.fresh" > "$rm_dir/roadmap.md"
+run in_proj sync --check
+if [ "$rc" -eq 1 ] && grep -q 'roadmap or its tracker files changed' <<<"$out"; then verdict "sync --check refuses operations older than the roadmap" ok; else verdict "sync --check, stale (exit $rc): $out" bad; fi
+cp "$sb/roadmap.fresh" "$rm_dir/roadmap.md"
+cp "$rm_dir/trackers.json" "$sb/trackers.fresh"
+sed 's/"beads_title": "Links"/"beads_title": "Other"/' "$sb/trackers.fresh" > "$rm_dir/trackers.json"
+run in_proj sync --check
+if [ "$rc" -eq 1 ] && grep -q 'tracker files changed' <<<"$out"; then verdict "sync --check refuses operations older than trackers.json" ok; else verdict "sync --check, stale trackers (exit $rc): $out" bad; fi
+cp "$sb/trackers.fresh" "$rm_dir/trackers.json"
+# A plan number in an item's line is refused by lint and by sync, which leaves ops.json as it was.
+cp "$rm_dir/roadmap.md" "$sb/roadmap.good"
+cp "$rm_dir/sync/ops.json" "$sb/ops.good"
+sed 's/^\(- \[.\] F-01 .*\)$/\1 (R38)/' "$sb/roadmap.good" > "$rm_dir/roadmap.md"
+expect_rc "lint refuses a plan number in an item line" 1 python3 "$script" lint "$rm_dir"
+expect_rc "sync refuses a plan number in an item line" 1 in_proj sync
+grep -q 'names R38' <<<"$out" && verdict "sync names the code to reword" ok || verdict "sync names the code to reword: $out" bad
+cmp -s "$sb/ops.good" "$rm_dir/sync/ops.json" && verdict "a refused sync leaves ops.json as it was" ok || verdict "a refused sync leaves ops.json as it was" bad
+cp "$sb/roadmap.good" "$rm_dir/roadmap.md"
 python3 -c 'import json, sys
 ops = json.load(open(sys.argv[1]))["ops"]
 json.dump({op["key"]: {"id": "L-%d" % n} for n, op in enumerate(ops)}, open(sys.argv[2], "w"))' "$rm_dir/sync/ops.json" "$rm_dir/sync/results.json"
 expect_rc "record the results" 0 in_proj record
 run in_proj sync
 [ "$out" = "Linear is level with the roadmap" ] && verdict "sync after record has nothing to send" ok || verdict "sync after record: $out" bad
+# A br slug standing alone in an item's line is a note: sync still writes its operations and exits 0.
+mkdir "$proj/.beads"
+echo '[]' > "$proj/.beads/state.json"
+cp "$rm_dir/roadmap.md" "$sb/roadmap.good"
+sed 's/^\(- \[.\] F-01 .*\)$/\1 sign-in/' "$sb/roadmap.good" > "$rm_dir/roadmap.md"
+run in_proj sync
+if [ "$rc" -eq 0 ] && grep -qxF 'item:F-01: the title holds "sign-in", the slug of br issue proj-sign-in-zq4x; if it names the issue and not the thing itself, reword the title' <<<"$out"; then verdict "sync notes a br slug alone in an item line" ok; else verdict "sync, slug alone (exit $rc): $out" bad; fi
+cp "$sb/roadmap.good" "$rm_dir/roadmap.md"
+rm -r "$proj/.beads"
+# The YouTrack update after finish keeps its own pair of files: sync, --check and record never read them.
+echo '{"ops": [{"key": "youtrack:TG-7", "tool": "youtrack.add_issue_comment", "args": {}}]}' > "$rm_dir/sync/yt-ops.json"
+echo '{"youtrack:TG-7": {"id": "TG-7"}}' > "$rm_dir/sync/yt-results.json"
+run in_proj sync
+[ "$rc" -eq 0 ] && [ "$out" = "Linear is level with the roadmap" ] && verdict "a yt-results.json does not stop sync" ok || verdict "sync beside yt-results.json (exit $rc): $out" bad
+expect_rc "sync --check ignores the YouTrack files" 0 in_proj sync --check
+run in_proj record
+if [ "$rc" -eq 1 ] && grep -q 'no sync/results.json' <<<"$out" && [ -f "$rm_dir/sync/yt-results.json" ]; then verdict "record leaves yt-results.json alone" ok; else verdict "record beside yt-results.json (exit $rc): $out" bad; fi
+rm "$rm_dir/sync/yt-ops.json" "$rm_dir/sync/yt-results.json"
 # An item recorded on a branch that exists is in progress; once the branch is gone it is not.
 git -C "$proj" config branch.feature/sign-in.apogeeRoadmap F-02
 git -C "$proj" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m start

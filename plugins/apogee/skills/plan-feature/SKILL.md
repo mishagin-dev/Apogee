@@ -79,7 +79,8 @@ after approval are linked to it, and `run-plan` builds them in its milestone; wo
 here, not at `/apogee:start`, so this line is where the item is decided. Unsure which item, or
 whether the work is one: ask through `AskUserQuestion` before exiting Plan Mode. A feature
 outside the roadmap gets `item: add` and the placement line above; after approval, `add` runs
-first and its new id is the one linked.
+first and its new id is the one linked. `add` may leave the idea in `Later`, which `link`
+refuses: then the epics are linked `none` and the report says the idea is in `Later`.
 
 ---
 

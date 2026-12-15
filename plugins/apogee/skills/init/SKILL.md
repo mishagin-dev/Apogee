@@ -89,6 +89,7 @@ are not part of it: the project already has them.
 | Roadmap | `docs/apogee/roadmap/roadmap*.md` exists | Phase 2 "Roadmap" (`adopt`) |
 | Linear | no roadmap, or `docs/apogee/roadmap/trackers.json` exists | `apogee:roadmap` step 9 of `new` |
 | Beads block | no `trackers.json`, or it has `linear.beads_title` | set it in the owner's language, no question |
+| Body sections | no `trackers.json`, or it has `linear.sections` | set its three headings in the owner's language, no question |
 | Versioning | Project Rules has a `Versioning: plain`, `prerelease` or `build` line | Phase 2 "Versioning" (no "not now") |
 
 A line also counts as set when Project Rules holds `<Setup>: not now` (`CI: not now`): the owner

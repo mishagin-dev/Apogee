@@ -267,6 +267,14 @@ session, which `init` had no place for.
     roadmap, or naming an id, before anything runs. `bind` pairs a sub-issue by the step id in
     its description, since titles no longer match br. In conversation the agent names work by
     its Linear issue and title (SOUL.md "Voice"); `scope` prints each item's issue.
+    Amended: `sync --check` also refuses an item body without the headings of
+    `linear.sections` (all three when full, the result when short), a sub-issue file without
+    `# <title>` or without text, a code in a body (an id br or the roadmap knows anywhere; a
+    plan number, a step number or `<prefix>-<hash>` outside backticks), and operations older
+    than the roadmap, `analysis.md`, `trackers.json` or `links.json` (a fingerprint in
+    `ops.json`). A roadmap label on a br task or bug counts as the item's link: its id goes
+    into the beads block, its status into the item's state, and `tick` and `audit` wait for it
+    to close; only epics give sub-issues.
 
 **Rejected.**
 
@@ -276,3 +284,98 @@ session, which `init` had no place for.
   operator's texts in the old issues would not come along.
 - **Dropping `pull`.** The operator does not edit Linear now, but its snapshot is what `bind`
   reads, and the code is written and tested.
+
+## Amendment (2026-12-14) — an audit of the paths outside Linear
+
+**Context.** An independent audit of the skill found defects outside the Linear publish path: a
+project with several tracks could not lint clean; an open must-have of a shipped milestone
+dropped out of the plan; `started` and `budget` could move together with the deadline; "drop the
+milestone" had no state; the YouTrack update after `finish` broke the next Linear publish.
+
+**Decision.**
+
+1. **Placement is judged across the tracks.** The analysis is shared, so a feature is placed once
+   across all `roadmap*.md` files of the directory: placed nowhere, or in two tracks, is the
+   finding. Each track's `lint` (and `start`) reads its siblings. An `F-` or `T-` id appears once
+   in a roadmap file: a repeated feature of the analysis stays `feature-placement`, any other
+   repeated id is `item-duplicate`.
+2. **A shipped milestone holds no unticked must-have** (`shipped-open`). The finding says to move
+   it to a later milestone with a Deferred line; nice-to-haves may stay unticked. `audit` reports
+   an open `br` epic whose item sits in a shipped or dropped milestone. This narrows the first
+   amendment's rejected rule (no open items in a shipped milestone): open nice-to-haves remain
+   its known issues, and a must-have that was not delivered is the one thing the history must not
+   lose.
+3. **The criteria hash covers `started` and `budget`, in a second half.** `start` and `except`
+   write sixteen hex characters: the first eight are the hash of the criteria lines (the whole of
+   the older form), the last eight the digest of `started` and `budget`. A changed first half is
+   excused by an Exceptions line dated today and `except`; a changed second half is not excused
+   by anything, and `except` refuses to re-record it, so those two values never change. An older
+   eight-hex value is compared with the criteria only, so no roadmap breaks, and the next `except`
+   upgrades it from the values the file then holds. The deadline extension stays legal: the
+   deadline is in neither half and keeps its own record (an Exceptions line naming it, within the
+   cap).
+4. **A milestone can be `dropped`.** Terminal like `shipped`, without `released-as`; it counts as
+   finished for the status order, `start` and the current milestone. Its Scope may hold unticked
+   items and has no cap. `publish` sends its unticked items to Linear as `canceled`, and `pull`
+   does not report that cancellation as the owner's (`sync` marks the item `dropped` in
+   `links.json`; the mark is written by `sync` alone, so a cancellation recorded by `bind` is
+   reported). The item's sub-issues follow it: open steps are canceled, closed ones stay completed.
+5. **The YouTrack run has its own files**, `sync/yt-ops.json` and `sync/yt-results.json`, which
+   `sync`, `sync --check` and `record` never read. `record` also skips, and reports as not
+   recorded, an operation key that is not a Linear one.
+6. **A Deferred line of a shipped or dropped milestone is history**: `deferred-placement` is not
+   checked there, so a later move of the item does not block `start`.
+7. **`link` refuses an item in `Later`**, as for `Never` and finished milestones: it is moved into
+   a milestone with `add` first, or the work is linked `none`.
+8. **`except` takes a line dated today only**, and refuses a `ready` milestone, which returns to
+   `active` through `check` first.
+9. **Pre-release tags do not ship a milestone**: `status` and `ready` skip `-alpha.`, `-beta.` and
+   `-rc.` tags (ADR 0014).
+10. **Open questions are read.** `start <milestone>` prints a note for each `Q-` line whose
+    `answer by` is that milestone or an earlier one; it never refuses.
+11. **The session-start reminder for a ready milestone** names `/apogee:roadmap check` beside
+    `/apogee:release`, since the release may already have happened.
+
+**Existing roadmaps.** Two states that linted clean now fail: a `shipped` milestone with an
+unticked must-have, and one `T-` (or unknown `F-`) id placed twice in a file. Two tracks that
+each placed every feature (a copy of one file) now fail too.
+
+## Amendment (2026-12-14) — the script is split into modules
+
+**Context.** `roadmap.py` reached about 3500 lines, a third of them self-tests, and every change
+and every review paid for reading it whole.
+
+**Decision.** `roadmap.py` stays the one entry point, called by absolute path, and holds the CLI
+layer. Beside it, the `roadmap_lib/` package holds the rest: `model` (the text and its parsing),
+`codes` (what a title must not carry), `lint`, `links` (br and git), `tracker` and `selftest`
+(fixtures and checks). The entry anchors its imports on its own directory
+(`sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))`), so it runs from any working
+directory and under `python3 -I`. Stdlib only. `roadmap.py --test` still runs the self-tests;
+`run_self_test` stays in the entry because it drives `main`.
+
+**Consequences.** Behaviour is unchanged: the definitions moved verbatim. "One script" in the
+Consequences above now means one entry point.
+
+## Amendment (2026-12-15) — the gaps left to reading
+
+**Context.** Three things were still left to the agent's own care: whether a body it wrote is
+true, a `br` slug standing alone in a title, and `tick <item>` without `--epic`, which did not
+look at `br`.
+
+**Decision.**
+
+1. **The bodies are fact-checked by another agent.** After `sync --check`, when the run wrote a
+   full item body or a milestone body, `publish` calls `apogee:fact-checker` once with the body
+   files and the sources of each; a statement no source supports goes, or its section says that
+   no source says, before the run. No script
+   can judge this, and the session that wrote a body cannot either. It is a check on the way,
+   not a gate: without the agent the report says the bodies went out unchecked.
+2. **A lone slug is a note.** `sync`, and `sync --check` for sub-issue titles, name a title that
+   holds the multi-word slug of a `br` issue with no other form of its id. A refusal was tried
+   and caught ordinary words (`real-time`, `app-store`), so the exit code does not change.
+3. **`tick` reads `br` whenever the project has it.** Without `--epic` too, an item with an open
+   epic or labelled issue is "not yet".
+
+**Consequences.** No agent is added: `publish` becomes one more caller of an existing one (the
+roster of ADR 0010 is unchanged), on Sonnet, once per run that wrote such bodies. The blocking
+surface of ADR 0005 is unchanged: the fact check and the note refuse nothing.

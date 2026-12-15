@@ -24,8 +24,15 @@ Files, all in `docs/apogee/roadmap/` of the main checkout, local-only:
 | `sync/ops.json` | `roadmap.py sync` | the operations of one run |
 | `sync/*.md` | the main session | bodies of new issues and milestones |
 | `sync/results.json` | `apogee:tracker` | what each operation returned |
+| `sync/yt-ops.json` | the main session | the operations of the YouTrack update after `finish` |
+| `sync/yt-results.json` | `apogee:tracker` | what each of them returned |
 | `sync/snapshot.json` | `apogee:tracker` | Linear as read for `pull` and `bind` |
 | `sync/bind.json` | `roadmap.py bind`, then the main session | the pairs to apply on the first publish |
+
+`sync/ops.json` and `sync/results.json` are the Linear run's: `sync`, `sync --check` and `record`
+read them and nothing else. The YouTrack update has its own pair, `yt-ops.json` and
+`yt-results.json`, which those commands never read, so one run cannot be taken for the other
+(a `results.json` left by YouTrack would stop the next `sync` and break `record`).
 
 ## Setup
 
@@ -35,18 +42,20 @@ what it needs and writes the file:
 ```json
 {
   "linear": {"team": "<team name or key>", "projects": {"main": "<Linear project>"},
-             "beads_title": "<the beads block's title in the owner's language>"},
+             "beads_title": "<the beads block's title in the owner's language>",
+             "sections": {"result": "<Result>", "done": "<Done when>", "check": "<How to check>"}},
   "youtrack": {"url": "https://<instance>", "project": "<key>",
                "query": "project: <key> #Unresolved", "done_state": "<state after finish>"}
 }
 ```
 
 `projects` maps each track to one Linear project. `beads_title` names the collapsed block at the
-end of every issue that lists its `br` ids (the owner's words for "Linked in beads"); a file without it
-gets it from the session, in the owner's language, without a question, since `sync` refuses to run
-without it. The YouTrack part is needed only for `intake`
-and the after-finish update; `done_state` is one of the project's states (read the issue fields
-schema of one issue to offer them).
+end of every issue that lists its `br` ids (the owner's words for "Linked in beads"); `sections`
+holds the three headings of an item body in the owner's words (Result, Done when, How to check),
+which `sync --check` looks for. A file without either gets it from the session, in the owner's
+language, without a question, since `sync` refuses to run without them. The YouTrack part is
+needed only for `intake` and the after-finish update; `done_state` is one of the project's states
+(read the issue fields schema of one issue to offer them).
 
 ## publish
 
@@ -78,14 +87,21 @@ schema of one issue to offer them).
 
    Titles are not body files: an issue's title is the item's line in the roadmap, a milestone's
    name its heading, sent as they are. They carry no code at all: no id, nor anything shaped
-   like one (`core-zlg9`, `cxi5.17.1.12`, a plan's `E5` or `S7`, a file name); the rule is
-   [format.md](format.md), Scope. `lint` refuses most of these already, `sync --check` the `br`
-   ids of every database of the project, and a code in one is fixed in the roadmap, not in
-   `ops.json`.
+   like one (`core-zlg9`, `cxi5.17.1.12`, a plan's `E5` or `W4`, a file name); the rule is
+   [format.md](format.md), Scope. `lint` refuses these in the roadmap, and `sync` itself refuses
+   to write the operations while a title carries a code: it names the roadmap lines to reword and
+   writes nothing. `sync` checks every title it is about to send, those of shipped milestones
+   too, which `lint` leaves alone. A `br` id is a code in full, as `<prefix>-<hash>` or as a hash
+   with a step number; its slug counts only together with one of these, and `<prefix>-<word>`
+   (`core-data`) is not one. A code in a title is fixed in the roadmap, not in `ops.json`.
+   A slug standing alone is not refused, since it is often plain words (`real-time`): `sync`
+   prints a note naming the issue whose slug it is, and `--check` does the same for a
+   sub-issue's title. Reword the line when the slug stands for the issue; leave it when it is
+   the thing itself.
 
-   A note may instead name items whose **roadmap label is on a `br` task or bug**: the beads
-   block lists epics only. Make an epic the issue's parent and link it, or accept the item
-   without a block and say so in the report.
+   A roadmap label on a `br` task or bug counts as the item's link: its id goes into the beads
+   block (unless it is a step of one of the item's epics), its status into the item's state, and
+   `tick` and `audit` wait for it to close. Only epics give sub-issues.
 2. **Write each body file** it names, in the owner's language, before anything runs. A body is
    written once, when the issue or milestone is created; later runs change only the structure
    (title, milestone, state, blockers, sub-issues, the YouTrack link, the beads block), so the
@@ -104,13 +120,17 @@ schema of one issue to offer them).
      properties (version, platform where the project has several, what it waits for, what is
      needed from the owner); **Done when**: outcome bullets, never a list of the steps, which
      are sub-issues; **How to check**: numbered steps a person can follow; **Not included**.
+     The three headings are `trackers.json`'s `sections` and are always present in a full body.
      Sources: the item line, its feature in `analysis.md`, the epic's description in `br`, the
      milestone's criteria. An item with no epic (an `adopt` milestone shipping what already
      works) has its feature's `[as-is: …]` evidence instead: the `CHANGELOG.md` entry, the
-     merged commits, the tests that cover it. Read them before writing. What no source says is
-     left out (a row, a bullet, a whole section), never guessed: a short true body beats a full
-     invented one. A YouTrack item gets its own wording: never the YouTrack text, which
-     stays in YouTrack.
+     merged commits, the tests that cover it. Read them before writing. Where no source says
+     anything, the section says so in one line, never left out or guessed; a row, a bullet or
+     **Not included** may be left out: a short true body beats a full invented one. A code goes
+     inside backticks only when it is literal text a person must type or read (a command, a
+     key name), never as a reference to work; an item id or a `br` id is refused there too. A
+     YouTrack item gets its own wording: never the
+     YouTrack text, which stays in YouTrack.
    - **Milestone**: what the user gets in this version, done when (the release criteria in plain
      words), what is not included (its Deferred lines).
    - **Sub-issue** (a step of the item's epic; `br` keeps it in English, Linear shows it to the
@@ -120,12 +140,29 @@ schema of one issue to offer them).
      and description in `br`, the plan. A step published before this format is named `(rewrite)`
      once (a rename made in Linear before that is not seen, and is replaced); after that its title
      and description are the owner's, and no run resets them from `br`.
-3. **Check**: `roadmap.py sync --check`. It refuses a body file not written, one in another
-   writing system than the roadmap, one naming an item id or the id of any `br` issue, and a
-   title (an issue's, a milestone's, a sub-issue's first line) carrying a code as step 1 says;
-   fix the file (or the roadmap line, then `sync`) and check again. Nothing runs before it
-   passes. A pass is mechanical: it does not see an invented fact or a missed link; read the
-   titles and bodies once more before running.
+3. **Check**: `roadmap.py sync --check`. It refuses operations older than their inputs (the
+   tracks' texts, `analysis.md`, `trackers.json`, `links.json`: run `sync` again), a body file
+   not written, one in another writing system than the roadmap, a full item body without one of
+   the three sections (a short one without the result), a sub-issue whose first line is not
+   `# <title>` or that has no text after it, a body carrying a code (an item id or a `br` id
+   anywhere, backticks included; a plan number, a step number or `<prefix>-<hash>` outside
+   backticks; a file name is allowed), and a title (an issue's, a milestone's, a sub-issue's first line) carrying a code as step 1 says,
+   which `sync` already refused in the roadmap's own lines and `--check` checks again with the
+   bodies; fix the file (or the roadmap line, then `sync`) and check again. Nothing runs before it
+   passes. A pass is mechanical: it does not see an invented fact or a missed link.
+
+   **Then the facts**, when this run wrote a full item body or a milestone body: the session
+   that wrote them is the worst judge of what it made up. One `apogee:fact-checker` call, for
+   all of them together. Its brief names each body file and, beside it, the sources step 2
+   gives for that body: the item's line in the roadmap and its feature in `analysis.md`, the
+   epic to read (`br show <id>`), the milestone's criteria, and for a feature that is as-is
+   its `CHANGELOG.md` entry, commits and tests. It says these sources are what the bodies are
+   checked against (planned work has no code yet), and asks one thing: every statement of a body
+   that no source supports, or that a source contradicts. A finding is fixed in the body file
+   (the statement goes, or the section says that no source says), then `sync --check` again;
+   the agent is not called a second time for the same bodies. A run that wrote only short
+   bodies or sub-issues skips this. When the session does not offer the agent, the report says
+   the bodies went out unchecked.
 4. **Run**: `apogee:tracker`, job `run`, with the paths of `sync/ops.json` and
    `sync/results.json`. When the session does not offer `apogee:tracker`, the main session runs
    the job itself, exactly as the agent's own instructions give it
@@ -136,7 +173,12 @@ schema of one issue to offer them).
 
 Sub-issues are the steps of the item's epics in `br`, with their status and the item's milestone
 (Linear does not take it from the parent, and they move with the item); a project without beads
-publishes items without sub-issues. Blockers come from the `needs` lines of `analysis.md`.
+publishes items without sub-issues. Blockers come from the `needs` lines of `analysis.md`. Every
+unticked item of a `dropped` milestone is sent with the state `canceled` (a ticked one stays
+completed); its body stays as it is. Its sub-issues follow it: a step not closed in `br` is sent
+as `canceled`, a closed one stays completed, and a step never published is not created. `sync`
+marks the item `dropped` in `links.json`, and `pull` does not report a cancellation carrying that
+mark as the owner's; one without it, including an issue the owner canceled before `bind`, is reported.
 
 **Who runs it.** The owner reads Linear and does not keep it by hand, so `publish` also runs
 without being asked once `links.json` exists (the first publish, with its pairing, is the
@@ -166,6 +208,8 @@ Statuses are not pulled: an item is ticked only by `finish`, after its epics clo
 Only when the owner asks.
 
 1. `apogee:tracker`, job `search`, with `trackers.json`'s query (or the owner's) and a number.
+   It writes no file, and neither does the rest of `intake`: no `sync/` file is touched, so a
+   Linear run waiting for `record` is not disturbed.
 2. Show the list; the owner picks what to take (`AskUserQuestion`, or the ids typed).
 3. For each: `add` places it, with a title in the owner's language; then
    `roadmap.py yt <item> <YouTrack id>`. The id travels from there: the epic gets `yt:<id>` when
@@ -179,8 +223,11 @@ When `roadmap.py tick` prints `youtrack <id>`, the item is done and the team sho
    merged into `develop` and goes out with the next release. No internal ids, no paths.
 2. Ask the owner through `AskUserQuestion`: send it with the state set to `done_state`, send the
    comment only, or skip. Show the draft in the question.
-3. On yes: write `sync/ops.json` with `youtrack.add_issue_comment` (`issueId`, `text`) and, if
-   chosen, `youtrack.update_issue` (`issueId`, `customFields: {"State": "<done_state>"}`), and
-   run `apogee:tracker` job `run`. Report what it returned. `record` is not run for these.
+3. On yes: write `sync/yt-ops.json` (`{"ops": [{"key", "tool", "args"}]}`, never `ops.json`) with
+   `youtrack.add_issue_comment` (`issueId`, `text`) and, if chosen, `youtrack.update_issue`
+   (`issueId`, `customFields: {"State": "<done_state>"}`), and run `apogee:tracker` job `run` with
+   the paths of `sync/yt-ops.json` and `sync/yt-results.json`. Report what it returned, and delete
+   both files. `record` is not run for these, and the Linear `publish` that follows is not
+   affected by them.
 
 Unattended, nothing is sent: the draft goes into the report for the owner.
