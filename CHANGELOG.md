@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.7.1] - 2026-12-14
+
+### Fixed
+- `apogee:roadmap` publish: `sync --check` now refuses an internal id in an issue title or a
+  milestone name, which come from the roadmap's own lines, not only in body files, and it looks
+  for the id of any `br` issue (also by its short hash, `zlg9.3`), not only of the linked
+  epics. `sync` names the items of a started milestone with no `br` epic linked, so their
+  beads block is not left empty unnoticed. The publish steps say where an item without an
+  epic takes its body from, that nothing missing from the sources is invented, and how the
+  session runs the calls itself when the `apogee:tracker` agent is not available.
+
 ## [5.7.0] - 2026-12-12
 
 ### Added

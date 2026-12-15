@@ -68,7 +68,17 @@ schema of one issue to offer them).
      paired issues again; Linear keeps one relation, and the ones a project filled by hand lacked
      are added.
 1. `roadmap.py sync`. It prints the number of operations, the body files to write, and notes.
-   "Linear is level with the roadmap": done.
+   "Linear is level with the roadmap": done, unless a note names items with **no br epic
+   linked** (it is printed first among the notes). Act on that note before anything else: for
+   each item, find the epic that does its work (`br list`, by title and description) and link it
+   (`roadmap.py link <item> --epic <id>`), then `sync` again; the beads block and the full body
+   both draw on it. An item with no epic in `br` stays unlinked, and the report says so. A
+   feature `analysis.md` records as `[as-is: shipped]` or `[as-is: working-unreleased]` is not
+   named: its work exists without an epic.
+
+   Titles are not body files: an issue's title is the item's line in the roadmap, a milestone's
+   name its heading, sent as they are. They follow the same rule as the bodies below, so an id
+   in one is fixed in the roadmap, not in `ops.json`.
 2. **Write each body file** it names, in the owner's language, before anything runs. A body is
    written once, when the issue or milestone is created; later runs change only the structure
    (title, milestone, state, blockers, sub-issues, the YouTrack link, the beads block), so the
@@ -88,7 +98,11 @@ schema of one issue to offer them).
      needed from the owner); **Done when**: outcome bullets, never a list of the steps, which
      are sub-issues; **How to check**: numbered steps a person can follow; **Not included**.
      Sources: the item line, its feature in `analysis.md`, the epic's description in `br`, the
-     milestone's criteria. A YouTrack item gets its own wording: never the YouTrack text, which
+     milestone's criteria. An item with no epic (an `adopt` milestone shipping what already
+     works) has its feature's `[as-is: …]` evidence instead: the `CHANGELOG.md` entry, the
+     merged commits, the tests that cover it. Read them before writing. What no source says is
+     left out (a row, a bullet, a whole section), never guessed: a short true body beats a full
+     invented one. A YouTrack item gets its own wording: never the YouTrack text, which
      stays in YouTrack.
    - **Milestone**: what the user gets in this version, done when (the release criteria in plain
      words), what is not included (its Deferred lines).
@@ -100,10 +114,15 @@ schema of one issue to offer them).
      once (a rename made in Linear before that is not seen, and is replaced); after that its title
      and description are the owner's, and no run resets them from `br`.
 3. **Check**: `roadmap.py sync --check`. It refuses a body file not written, one in another
-   writing system than the roadmap, and one naming an id; fix the file and check again. Nothing
-   runs before it passes.
+   writing system than the roadmap, one naming an item id or the id of any `br` issue, and a
+   title or milestone name naming one; fix the file (or the roadmap line, then `sync`) and check
+   again. Nothing runs before it passes. A pass is mechanical: it does not see an invented fact,
+   a code it does not know (a plan's own numbering, a file name) or a missed link; read the
+   titles and bodies once more before running.
 4. **Run**: `apogee:tracker`, job `run`, with the paths of `sync/ops.json` and
-   `sync/results.json`.
+   `sync/results.json`. When the session does not offer `apogee:tracker`, the main session runs
+   the job itself, exactly as the agent's own instructions give it
+   (`${CLAUDE_PLUGIN_ROOT}/agents/tracker.md`), and says so in the report.
 5. `roadmap.py record`. Failed operations are reported; the next `publish` retries them.
 6. Report: created, updated, failed, and the notes (an item that left the scope is not moved in
    Linear by the script: the owner moves or cancels it there, or `pull` brings it back).
