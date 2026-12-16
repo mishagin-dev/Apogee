@@ -7,13 +7,13 @@ import hashlib
 import json
 import re
 import unicodedata
-from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from .model import (
     ANSWER_BY, AS_IS, BACKTICKED, FEATURE_LINE, ITEM_ID, LINK_KINDS, QUESTION_LINE, Line, Refusal,
     ScopeItem, parse_scope, split_blocks, split_lines,
 )
-from .codes import BrKnown, ids_in, lone_slugs, title_codes
+from .codes import Context, advice, body_codes, load_terms, refused
 from .links import Item, Project, all_epics, labelled_non_epics
 
 
@@ -98,9 +98,11 @@ def body_sections(linear: Dict[str, Any]) -> Dict[str, str]:
 
 
 def inputs_fingerprint(project: Project, config: Dict[str, Any]) -> str:
-    """What `sync_plan` reads from files: the tracks' texts, analysis.md, trackers.json and links.json.
-    A change in any of them makes the operations written from the old ones stale."""
-    inputs = {"texts": project.texts, "analysis": project.analysis, "trackers": config, "links": project.links}
+    """What `sync_plan` reads from files, and the terms the check of the titles reads: the tracks'
+    texts, analysis.md, trackers.json, links.json and terms.json. A change in any of them makes the
+    operations written from the old ones stale."""
+    inputs = {"texts": project.texts, "analysis": project.analysis, "trackers": config, "links": project.links,
+              "terms": load_terms(project.dir)}
     text = json.dumps(inputs, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
 
@@ -341,52 +343,10 @@ def script_of(text: str) -> Optional[str]:
     return max(shares, key=lambda k: shares[k]) if shares else None
 
 
-def literal_titles(ops: List[Dict[str, Any]]) -> Iterator[Tuple[str, str, str]]:
-    """Each title or milestone name an operation sends as a literal string, from the roadmap's own
-    line: the operation's key, the argument's name and its text."""
-    for op in ops:
-        for key, value in op.get("args", {}).items():
-            if key in ("title", "name") and isinstance(value, str) and not BODY_REF.match(value):
-                yield str(op.get("key")), key, value
-
-
-def check_op_titles(ops: List[Dict[str, Any]], known: BrKnown) -> List[str]:
-    """A title or milestone name sent as a literal string comes from the roadmap's own line, so a
-    code there is refused with the line to fix."""
-    problems = []
-    for op_key, key, value in literal_titles(ops):
-        found = title_codes(value, known)
-        if found:
-            where = "the milestone's heading" if key == "name" else "the item's line"
-            problems.append(f"{op_key}: the {key} \"{value}\" names {', '.join(found)}; it is {where} "
-                            "in the roadmap: reword it there, then roadmap.py sync again")
-    return problems
-
-
-def slug_notes(label: str, title: str, known: BrKnown) -> List[str]:
-    """A note for each br slug that stands alone in a title: it may name the issue and not the thing."""
-    return [f"{label}: the title holds \"{slug}\", the slug of br issue {issue}; if it names the issue and "
-            "not the thing itself, reword the title" for slug, issue in lone_slugs(title, known)]
-
-
-def op_title_notes(ops: List[Dict[str, Any]], known: BrKnown) -> List[str]:
-    return [note for op_key, _, value in literal_titles(ops) for note in slug_notes(op_key, value, known)]
-
-
 def titled_files(ops: List[Dict[str, Any]]) -> List[str]:
     """The body files whose first line is a sub-issue's title."""
     matches = (BODY_REF.match(value) for op in ops for value in op.get("args", {}).values() if isinstance(value, str))
     return [m.group(2) for m in matches if m and m.group(1) == "title"]
-
-
-def body_notes(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]], known: BrKnown) -> List[str]:
-    """`slug_notes` for the title line of each sub-issue file."""
-    notes: List[str] = []
-    for name in dict.fromkeys(titled_files(ops)):
-        lines = (read(name) or "").strip().splitlines()
-        if lines and re.match(r"#\s+\S", lines[0]):
-            notes += slug_notes(name, lines[0].lstrip("# "), known)
-    return notes
 
 
 LEADING_MARKS = re.compile(r"^(?:[\s#*_>|+-]|\d+[.)])*")
@@ -432,15 +392,15 @@ def sub_issue_problems(name: str, text: str) -> List[str]:
 
 
 def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]], owner_script: Optional[str],
-                 known: BrKnown, sections: Dict[str, str]) -> List[str]:
-    """What stops a run: a title with a code (`check_op_titles`), a body file missing or empty,
-    written in another script than the roadmap, an item body without its sections, a sub-issue
-    without title or text, or a body naming a code (an item id, a br id, a plan number, a step
-    number) the owner never reads, unless it sits in a code span."""
+                 ctx: Context, sections: Dict[str, str]) -> List[str]:
+    """What stops a run: a body file missing or empty, written in another script than the roadmap,
+    an item body without its sections, a sub-issue without title or text, a sub-issue's title with
+    a token of technical shape, or a body naming an id, a plan number or a step number the owner
+    never reads (the last two unless they sit in a code span or a term allows them)."""
     titled = set(titled_files(ops))
     lengths: Dict[str, str] = {}
     files: List[str] = []
-    problems = check_op_titles(ops, known)
+    problems: List[str] = []
     for op in ops:
         args = op.get("args", {})
         for key, value in args.items():
@@ -463,20 +423,20 @@ def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]]
             problems += item_body_problems(name, text, lengths[name], sections)
         if name in titled:
             problems += sub_issue_problems(name, text)
-        # A code span excuses what is a code by shape only (`A4`, a command); an id br or the
-        # roadmap knows is a reference to work wherever it stands.
-        known_ids = set(ids_in(text, known))
-        by_shape = set(title_codes(BACKTICKED.sub(" ", text), known, files=False))
+        rest = text
         if name in titled:
-            first = text.splitlines()[0].lstrip("# ")
-            known_ids |= set(ids_in(first, known))
-            by_shape |= set(title_codes(first, known))
-        if known_ids:
-            problems.append(f"{name}: names {', '.join(sorted(known_ids))}; "
-                            "ids go only into the beads block, which the script adds")
-        if by_shape - known_ids:
-            problems.append(f"{name}: names {', '.join(sorted(by_shape - known_ids))}; a reference to work is left "
-                            "out, a literal name (a product, a key) goes inside backticks")
+            first, _, rest = text.partition("\n")
+            found = refused(first.lstrip("# "), ctx)
+            if found:
+                problems.append(f"{name}: the title line {advice(found)}")
+        # A code span excuses a plan or step number only; an id of br, the tracker or the roadmap is
+        # a reference to work wherever it stands.
+        ids, shapes = body_codes(rest, ctx)
+        if ids:
+            problems.append(f"{name}: names {', '.join(ids)}; ids go only into the beads block, which the script adds")
+        if shapes:
+            problems.append(f"{name}: names {', '.join(shapes)}; a reference to work is left out, a literal name "
+                            f"(a product, a key) goes inside backticks, or is allowed: roadmap.py term add {' '.join(shapes)}")
     return problems
 
 
@@ -690,5 +650,5 @@ def bind_apply(project: Project, snapshot: Dict[str, Any], pairs: Dict[str, Any]
 
 
 def stale_ops(ops: Dict[str, Any], project: Project, config: Dict[str, Any]) -> bool:
-    """Operations written by an older version carry no fingerprint and are not judged stale."""
-    return "inputs_hash" in ops and ops["inputs_hash"] != inputs_fingerprint(project, config)
+    """Operations without a fingerprint, or with another one than the files give now, are stale."""
+    return ops.get("inputs_hash") != inputs_fingerprint(project, config)

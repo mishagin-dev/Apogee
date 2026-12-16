@@ -18,7 +18,7 @@ from .model import (
     parse_roadmap, parse_scope, parse_version, plural, replace_lines, split_blocks, split_lines,
     tail_entries,
 )
-from .codes import NO_BR, BrKnown, check_titles
+from .codes import NO_CONTEXT, Context, check_titles
 
 
 def digest(text: str) -> str:
@@ -416,7 +416,7 @@ def check_milestone_sections(m: Milestone, add: Add) -> None:
 
 
 def lint_texts(analysis_text: str, roadmap_text: str, analysis_name: str, roadmap_name: str,
-               known: BrKnown = NO_BR, siblings: Iterable[str] = ()) -> List[Finding]:
+               ctx: Context = NO_CONTEXT, siblings: Iterable[str] = ()) -> List[Finding]:
     """`siblings` are the texts of the other tracks' roadmaps: a feature is placed once across all of them."""
     findings: List[Finding] = []
 
@@ -443,8 +443,6 @@ def lint_texts(analysis_text: str, roadmap_text: str, analysis_name: str, roadma
         check_fields(m, add_r)
         check_values(m, add_r)
         items = check_scope(m, add_r)
-        if m.value("status") != "shipped":
-            check_titles(m, items, add_r, known)
         if m.value("status") in FINISHED:
             history.append(m.num)
         scopes[m.num] = items
@@ -452,6 +450,7 @@ def lint_texts(analysis_text: str, roadmap_text: str, analysis_name: str, roadma
         check_criteria(m, sum(1 for item in items if not item.nice), add_r)
         check_risks_exceptions(m, add_r)
         check_freeze(m, add_r)
+    check_titles(rm.milestones, add_r, ctx)
     tails = check_tails(rm, add_r)
     elsewhere = [item_id for text in siblings for item_id in placed_ids(parse_roadmap(text))]
     check_placement(scopes, deferrals, tails, features, add_a, add_r, elsewhere, history)

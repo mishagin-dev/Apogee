@@ -286,13 +286,61 @@ json.dump({op["key"]: {"id": "L-%d" % n} for n, op in enumerate(ops)}, open(sys.
 expect_rc "record the results" 0 in_proj record
 run in_proj sync
 [ "$out" = "Linear is level with the roadmap" ] && verdict "sync after record has nothing to send" ok || verdict "sync after record: $out" bad
-# A br slug standing alone in an item's line is a note: sync still writes its operations and exits 0.
+# A br slug standing alone in an item's line is refused like any other token of technical shape,
+# and allowed word by word with `term add`.
 mkdir "$proj/.beads"
 echo '[]' > "$proj/.beads/state.json"
 cp "$rm_dir/roadmap.md" "$sb/roadmap.good"
 sed 's/^\(- \[.\] F-01 .*\)$/\1 sign-in/' "$sb/roadmap.good" > "$rm_dir/roadmap.md"
 run in_proj sync
-if [ "$rc" -eq 0 ] && grep -qxF 'item:F-01: the title holds "sign-in", the slug of br issue proj-sign-in-zq4x; if it names the issue and not the thing itself, reword the title' <<<"$out"; then verdict "sync notes a br slug alone in an item line" ok; else verdict "sync, slug alone (exit $rc): $out" bad; fi
+if [ "$rc" -eq 1 ] && grep -q 'names sign-in' <<<"$out" && grep -q 'roadmap.py term add sign-in' <<<"$out"; then verdict "sync refuses a br slug alone in an item line, and says how to allow it" ok; else verdict "sync, slug alone (exit $rc): $out" bad; fi
+expect_rc "term add the slug" 0 in_proj term add sign-in
+expect_rc "sync passes once the slug is a term" 0 in_proj sync
+expect_rc "term remove the slug" 0 in_proj term remove sign-in
+cp "$sb/roadmap.good" "$rm_dir/roadmap.md"
+
+# One verdict for lint, sync and sync --check: each bad title is refused by each command, and
+# sync --check refuses it whatever ops.json holds (none, one with no fingerprint, a fresh one).
+expect_rc "sync on the good roadmap" 0 in_proj sync
+cp "$rm_dir/sync/ops.json" "$sb/ops.fresh"
+set_ops() {  # set_ops <absent|nohash|fresh>
+  case "$1" in
+    absent) rm -f "$rm_dir/sync/ops.json" ;;
+    nohash) echo '{"ops": []}' > "$rm_dir/sync/ops.json" ;;
+    fresh) cp "$sb/ops.fresh" "$rm_dir/sync/ops.json" ;;
+  esac
+}
+for bad in "(R38)" "(proj-zq4x)" "sign-in"; do
+  sed "s/^\(- \[.\] F-01 .*\)\$/\1 $bad/" "$sb/roadmap.good" > "$rm_dir/roadmap.md"
+  word=$(tr -d '()' <<<"$bad")
+  for cell in "lint" "sync" "sync --check absent" "sync --check nohash" "sync --check fresh"; do
+    case "$cell" in
+      lint) run in_proj lint "$rm_dir" ;;
+      sync) set_ops fresh; run in_proj sync ;;
+      *) set_ops "${cell##* }"; run in_proj sync --check ;;
+    esac
+    if [ "$rc" -eq 1 ] && grep -q "names $word" <<<"$out"; then verdict "$bad is refused by $cell" ok; else verdict "$bad by $cell (exit $rc): $out" bad; fi
+  done
+done
+cp "$sb/roadmap.good" "$rm_dir/roadmap.md"
+set_ops nohash
+run in_proj sync --check
+if [ "$rc" -eq 1 ] && grep -q 'run roadmap.py sync again' <<<"$out"; then verdict "an ops.json without a fingerprint is stale" ok; else verdict "sync --check, ops.json without a fingerprint (exit $rc): $out" bad; fi
+set_ops fresh
+
+# Terms: a soft token is allowed by name, a br id never, and the sync output says what was allowed today.
+sed 's/^\(- \[.\] F-01 .*\)$/\1 (R38)/' "$sb/roadmap.good" > "$rm_dir/roadmap.md"
+expect_rc "term add refuses a br id" 1 in_proj term add proj-zq4x
+expect_rc "term add refuses a word that needs no term" 1 in_proj term add ordinary
+expect_rc "term add a plan number" 0 in_proj term add R38
+run in_proj term list
+grep -q '^R38 [0-9-]*$' <<<"$out" && verdict "term list shows the term" ok || verdict "term list: $out" bad
+expect_rc "lint passes with the term" 0 in_proj lint "$rm_dir"
+run in_proj sync
+if [ "$rc" -eq 0 ] && grep -qxF 'terms allowed today: R38' <<<"$out"; then verdict "sync passes with the term and names it" ok; else verdict "sync with a term (exit $rc): $out" bad; fi
+expect_rc "term remove" 0 in_proj term remove R38
+expect_rc "lint refuses again without the term" 1 in_proj lint "$rm_dir"
+expect_rc "sync refuses again without the term" 1 in_proj sync
 cp "$sb/roadmap.good" "$rm_dir/roadmap.md"
 rm -r "$proj/.beads"
 # The YouTrack update after finish keeps its own pair of files: sync, --check and record never read them.

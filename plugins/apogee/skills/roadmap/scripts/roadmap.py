@@ -17,6 +17,9 @@ Usage: roadmap.py lint <dir> [--track NAME]
        roadmap.py bind [--dir DIR] [--json] [--apply]
        roadmap.py yt <item> <issue-id> [--dir DIR]
        roadmap.py linear <item> <issue-id> [--dir DIR]
+       roadmap.py term add <word>... [--dir DIR]
+       roadmap.py term list [--dir DIR]
+       roadmap.py term remove <word>... [--dir DIR]
        roadmap.py --test
 
 <dir> holds analysis.md and roadmap.md (roadmap-<track>.md for a track other than main). The
@@ -48,13 +51,17 @@ ask `br` only when that project has .beads/.
   sync    writes sync/ops.json, the Linear operations that publish what changed since links.json,
           and names the bodies to write for new issues and milestones (trackers.json configures it);
           --check refuses a run whose bodies are missing, in another script or naming an id;
-          both print a note for a title that holds a br issue's slug alone
+          both refuse first, with the same text as lint, a title in the roadmap that holds a token
+          of technical shape (an id, a file, a plan number, an identifier) no term allows
   record  merges sync/results.json, written by the apogee:tracker agent, into links.json
   pull    compares sync/snapshot.json, Linear as the agent read it, with links.json
   bind    before the first publish to a filled Linear project: pairs its milestones, issues and
           sub-issues with the roadmap into sync/bind.json; --apply writes those pairs to links.json
   yt      records a YouTrack issue on an item and labels its epics yt:<id>
   linear  records an issue the owner created in Linear as the item's, after pull
+  term    the words the titles may keep although they look like code (a product or technology
+          name: `OAuth2`, `Node.js`), in terms.json beside roadmap.md; `add` refuses an id or a file
+          of the project, which no term allows, and a word that needs no term
 Exit 2 on bad usage, an unreadable file or a failing tool.
 """
 
@@ -76,7 +83,10 @@ try:
         TAG_VERSION, InputError, Refusal, parse_budget, parse_date, parse_scope, parse_version, plural,
         read_file, roadmap_name,
     )
-    from roadmap_lib.codes import NO_BR, BrKnown
+    from roadmap_lib.codes import (
+        NO_CONTEXT, TERMS_FILE, BrKnown, Context, classify, load_terms, make_context, title_problems,
+        tokens, tracker_ids,
+    )
     from roadmap_lib.lint import (
         START_REWRITES, criteria_hash, except_text, format_status, freeze_hash, lint_texts, start_text,
         status_info,
@@ -88,9 +98,9 @@ try:
         sibling_texts, tick, with_open_branches, write_json,
     )
     from roadmap_lib.tracker import (
-        SYNC_DIR, TRACKERS_FILE, bind_apply, bind_plan, body_notes, body_sections, check_bodies,
-        check_op_titles, due_questions, format_bind, format_pull, inputs_fingerprint, op_title_notes, pull_diff, record_results,
-        script_of, set_linear, set_youtrack, stale_ops, sync_plan,
+        SYNC_DIR, TRACKERS_FILE, bind_apply, bind_plan, body_sections, check_bodies, due_questions,
+        format_bind, format_pull, inputs_fingerprint, pull_diff, record_results, script_of, set_linear,
+        set_youtrack, stale_ops, sync_plan,
     )
 except ImportError as error:
     # Not exit 1, which lint and a refusal use: a missing module is a broken tool.
@@ -145,6 +155,10 @@ def build_parser() -> Parser:
             sub.add_argument("--apply", action="store_true")
         if name == "sync":
             sub.add_argument("--check", action="store_true")
+    sub = commands.add_parser("term")
+    sub.add_argument("action", choices=("add", "list", "remove"))
+    sub.add_argument("words", nargs="*")
+    sub.add_argument("--dir", default=None)
     return parser
 
 
@@ -152,7 +166,7 @@ def run_lint(args: argparse.Namespace) -> int:
     analysis_path = os.path.join(args.dir, "analysis.md")
     roadmap_path = os.path.join(args.dir, roadmap_name(args.track))
     findings = lint_texts(read_file(analysis_path), read_file(roadmap_path), analysis_path, roadmap_path,
-                          all_br_known(git_runner(args.dir)), sibling_texts(args.dir, args.track))
+                          title_context(args.dir, git_runner(args.dir)), sibling_texts(args.dir, args.track))
     for finding in findings:
         print(f"{finding.file}:{finding.line}: {finding.rule}: {finding.message}")
     return 1 if findings else 0
@@ -171,7 +185,7 @@ def run_start(args: argparse.Namespace) -> int:
     text = read_file(roadmap_path)
     analysis = read_file(analysis_path)
     findings = [f for f in lint_texts(analysis, text, analysis_path, roadmap_path,
-                                      all_br_known(git_runner(args.dir)), sibling_texts(args.dir, args.track))
+                                      title_context(args.dir, git_runner(args.dir)), sibling_texts(args.dir, args.track))
                 if f.rule not in START_REWRITES]
     if findings:
         for finding in findings:
@@ -251,18 +265,18 @@ def run_sync(args: argparse.Namespace) -> int:
     config = read_json(os.path.join(project.dir, TRACKERS_FILE), None)
     if config is None:
         raise Refusal(f"there is no {TRACKERS_FILE} in {project.dir}; /apogee:roadmap publish sets it up")
+    ctx = title_context(project.dir, git_runner(os.getcwd()))
+    refuse_titles(project, ctx)
     if args.check:
-        return run_sync_check(project, config)
+        return run_sync_check(project, config, ctx)
     if os.path.isfile(sync_path(project, "results.json")):
         raise Refusal("sync/results.json holds a run not recorded yet; roadmap.py record first, "
                       "or the issues it created would be created again")
     epics = with_open_branches(epics_by_item(project), branch_items(git_runner(os.getcwd())))
     plan = sync_plan(project, config, epics)
-    known = all_br_known(git_runner(os.getcwd()))
-    problems = check_op_titles(plan["ops"], known)
-    if problems:
-        raise Refusal("\n".join(problems))
-    plan["notes"] += op_title_notes(plan["ops"], known)
+    allowed_today = sorted(word for word, added in load_terms(project.dir).items() if added == date.today().isoformat())
+    if allowed_today:
+        plan["notes"].append(f"terms allowed today: {', '.join(allowed_today)}")
     write_json(sync_path(project, "ops.json"), {"ops": plan["ops"], "inputs_hash": inputs_fingerprint(project, config)})
     plan["ops_file"] = sync_path(project, "ops.json")
     plan["bodies"] = [{**b, "file": sync_path(project, b["file"])} for b in plan["bodies"]]
@@ -278,17 +292,45 @@ def roadmap_script(project: Project) -> Optional[str]:
     return script_of(" ".join(texts))
 
 
+def project_repos(git: Git) -> List[str]:
+    """The main checkout of the project and each of its submodules."""
+    root = project_root(git)
+    if root is None:
+        return []
+    paths = (git(["config", "--file", os.path.join(root, ".gitmodules"), "--get-regexp", r"\.path$"]) or "").split("\n")
+    return [root] + [os.path.join(root, line.split(" ", 1)[1]) for line in paths if " " in line]
+
+
+def tracked_files(git: Git) -> List[str]:
+    """Every file git tracks in the project and its submodules, relative to each repository."""
+    files: List[str] = []
+    for path in project_repos(git):
+        files += (git_runner(path)(["-c", "core.quotepath=false", "ls-files"]) or "").splitlines()
+    return files
+
+
+def title_context(directory: str, git: Git) -> Context:
+    """What a title is judged against: br's ids, the tracker ids of links.json, the tracked files
+    and the terms of the roadmap directory."""
+    return make_context(all_br_known(git), tracker_ids(read_json(os.path.join(directory, LINKS_FILE), {})),
+                        tracked_files(git), load_terms(directory))
+
+
+def refuse_titles(project: Project, ctx: Context) -> None:
+    """The one verdict on the roadmap's titles that `lint`, `sync` and `sync --check` share."""
+    lines = [f"{track} {problem.ref}: {problem.message}" for track in project.tracks
+             for problem in title_problems(project.roadmaps[track].milestones, ctx)]
+    if lines:
+        raise Refusal("\n".join(lines))
+
+
 def all_br_known(git: Git) -> BrKnown:
     """Every issue id and id prefix of every br database of the project: the root's and each
     submodule's, since a code from any of them is one the owner never reads. A database br cannot
     read is skipped."""
-    root = project_root(git)
-    if root is None:
-        return NO_BR
-    paths = (git(["config", "--file", os.path.join(root, ".gitmodules"), "--get-regexp", r"\.path$"]) or "").split("\n")
     ids: List[str] = []
     prefixes: set = set()
-    for path in [root] + [os.path.join(root, line.split(" ", 1)[1]) for line in paths if " " in line]:
+    for path in project_repos(git):
         if os.path.isdir(os.path.join(path, ".beads")):
             br = br_runner(path)
             try:
@@ -310,7 +352,7 @@ def all_br_known(git: Git) -> BrKnown:
     return BrKnown(ids, sorted(prefixes))
 
 
-def run_sync_check(project: Project, config: Dict[str, Any]) -> int:
+def run_sync_check(project: Project, config: Dict[str, Any], ctx: Context) -> int:
     ops = read_json(sync_path(project, "ops.json"), None)
     if ops is None:
         raise Refusal("there is no sync/ops.json: run roadmap.py sync first")
@@ -326,10 +368,7 @@ def run_sync_check(project: Project, config: Dict[str, Any]) -> int:
         except OSError:
             return None
 
-    known = all_br_known(git_runner(os.getcwd()))
-    problems = check_bodies(ops["ops"], read, roadmap_script(project), known, sections)
-    for note in body_notes(ops["ops"], read, known):
-        print(f"note: {note}")
+    problems = check_bodies(ops["ops"], read, roadmap_script(project), ctx, sections)
     if problems:
         raise Refusal("\n".join(problems + ["fix the files, then run roadmap.py sync --check again"]))
     print("the bodies are ready to run")
@@ -396,10 +435,46 @@ def run_yt(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_term(args: argparse.Namespace) -> int:
+    project = load_project(args.dir, git_runner(os.getcwd()))
+    terms = load_terms(project.dir)
+    if args.action == "list":
+        print("\n".join(f"{word} {added}" for word, added in sorted(terms.items())))
+        return 0
+    if not args.words:
+        raise InputError(f"term {args.action} needs at least one word")
+    if args.action == "remove":
+        missing = [word for word in args.words if word not in terms]
+        if missing:
+            raise Refusal(f"not a term: {', '.join(missing)}")
+        for word in args.words:
+            del terms[word]
+            print(f"removed {word}")
+    else:
+        ctx = title_context(project.dir, git_runner(os.getcwd()))
+        problems = []
+        for word in args.words:
+            verdict = classify(word, ctx) if tokens(word) == [word] else ("hard", "it is not one word")
+            if verdict is None:
+                problems.append(f"{word}: needs no term, it is an ordinary word")
+            elif verdict[0] == "hard":
+                problems.append(f"{word}: {verdict[1]}; no term allows it, reword the title")
+        if problems:
+            raise Refusal("\n".join(problems))
+        for word in args.words:
+            if word not in terms:
+                terms[word] = date.today().isoformat()
+                print(f"added {word}")
+            else:
+                print(f"{word} is allowed since {terms[word]}")
+    write_json(os.path.join(project.dir, TERMS_FILE), {"terms": dict(sorted(terms.items()))})
+    return 0
+
+
 COMMANDS: Dict[str, Callable[[argparse.Namespace], int]] = {
     "lint": run_lint, "status": run_status, "start": run_start, "except": run_except, "scope": run_scope, "link": run_link,
     "item": run_item, "ready": run_ready, "tick": run_tick, "audit": run_audit, "sync": run_sync,
-    "record": run_record, "pull": run_pull, "bind": run_bind, "yt": run_yt, "linear": run_yt,
+    "record": run_record, "pull": run_pull, "bind": run_bind, "yt": run_yt, "linear": run_yt, "term": run_term,
 }
 
 
@@ -615,6 +690,24 @@ def run_self_test() -> int:
             check("cli start wrote the file", handle.read(), started)
         check("cli start twice", run(["start", tmp, "M1"])[0], 1)
 
+    with tempfile.TemporaryDirectory() as tmp_t:
+        for name, text in (("analysis.md", ANALYSIS), ("roadmap.md", ROADMAP.replace("- [ ] F-01 One", "- [ ] F-01 One (R38)"))):
+            with open(os.path.join(tmp_t, name), "w", encoding="utf-8", newline="") as handle:
+                handle.write(text)
+        today = date.today().isoformat()
+        check("term add refuses an id of the roadmap and a word that needs no term, and writes nothing",
+              (run(["term", "add", "R38", "F-01", "--dir", tmp_t])[0], run(["term", "add", "Core", "--dir", tmp_t])[0],
+               os.path.exists(os.path.join(tmp_t, TERMS_FILE))), (1, 1, False))
+        check("lint refuses a plan number", run(["lint", tmp_t])[0], 1)
+        check("term add allows a soft name once", (run(["term", "add", "R38", "--dir", tmp_t]),
+                                                   run(["term", "add", "R38", "--dir", tmp_t])),
+              ((0, "added R38\n"), (0, f"R38 is allowed since {today}\n")))
+        check("lint passes with the term, and the list shows it",
+              (run(["lint", tmp_t]), run(["term", "list", "--dir", tmp_t])), ((0, ""), (0, f"R38 {today}\n")))
+        check("term remove brings the refusal back, and refuses a word that is no term",
+              (run(["term", "remove", "R38", "--dir", tmp_t])[0], run(["lint", tmp_t])[0], run(["term", "remove", "R38", "--dir", tmp_t])[0]),
+              (0, 1, 1))
+
     shipped = started.replace("- status: active", "- status: shipped", 1).replace(
         "- released-as:\n", "- released-as: v1.2.0\n", 1)
     check("a shipped milestone holds no unticked must-have, a ticked one or a nice-to-have may stay",
@@ -677,26 +770,26 @@ def run_self_test() -> int:
               run(["start", tmp_q, "M1", "--today", "2026-12-14"]),
               (0, "note: open question Q-02 Which provider? (answer by M1): answer it before the work that needs it\n"))
 
-    placed_apart = [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r", NO_BR, [ROADMAP_IOS])]
+    placed_apart = [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r", NO_CONTEXT, [ROADMAP_IOS])]
     check("two tracks over one analysis: each lints clean next to the other",
-          (placed_apart, [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP_IOS, "a", "r", NO_BR, [ROADMAP])]), ([], []))
+          (placed_apart, [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP_IOS, "a", "r", NO_CONTEXT, [ROADMAP])]), ([], []))
     check("a track alone misses the features of the other",
           [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r")], ["feature-placement", "feature-placement"])
     check("a feature placed in both tracks is a finding in each",
-          ([f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r", NO_BR, [ROADMAP])].count("feature-placement"),
-           [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r", NO_BR, [ROADMAP_IOS, ROADMAP_IOS])].count("feature-placement")),
+          ([f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r", NO_CONTEXT, [ROADMAP])].count("feature-placement"),
+           [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r", NO_CONTEXT, [ROADMAP_IOS, ROADMAP_IOS])].count("feature-placement")),
           (5, 0))
     check("target below a shipped release", "target-order" in rules(ANALYSIS, shipped), True)
     check("target above a shipped release", "target-order" in rules(ANALYSIS, shipped.replace("- target: 1.1.0", "- target: 1.3.0")), False)
     coded_line = "- [ ] F-01 One (W4)"
-    check("lint refuses a plan number in an item line of a milestone not shipped",
+    check("lint refuses a plan number in an item line",
           rules(ANALYSIS, ROADMAP.replace("- [ ] F-01 One", coded_line)), ["title-code"])
-    check("lint leaves a shipped milestone alone",
-          "title-code" in rules(ANALYSIS, shipped.replace("- [ ] F-01 One", coded_line)), False)
+    check("lint refuses it in a shipped milestone too, since sync publishes that one as well",
+          "title-code" in rules(ANALYSIS, shipped.replace("- [ ] F-01 One", coded_line)), True)
     check("lint refuses a br id as people shorten it when br is known",
           [f.rule for f in lint_texts(ANALYSIS, ROADMAP.replace("- [ ] F-01 One", "- [ ] F-01 One (core-zlg9)"),
                                       "analysis.md", "roadmap.md",
-                                      BrKnown(["core-one-zlg9"], ["core"]))], ["title-code"])
+                                      make_context(BrKnown(["core-one-zlg9"], ["core"])))], ["title-code"])
     check("version of a tag", (parse_version("v1.2.0", TAG_VERSION), parse_version("ios-2.0.1", TAG_VERSION)), ((1, 2, 0), (2, 0, 1)))
 
     self_test_links(started, shipped, check)
