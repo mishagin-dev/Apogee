@@ -4,6 +4,33 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.8.1] - 2026-12-16
+
+### Fixed
+- `apogee:roadmap`: a title that goes to Linear is refused by the shape of its words, not by a
+  list of forbidden forms, so a new way of writing a code no longer gets through. Never allowed:
+  an id of the roadmap or the analysis, anything `br` knows in any writing (`ZLG9`,
+  `stand-caddyfile-zlg9`, `core_zlg9`), a tracker id whose key `links.json` holds, a tracked
+  file or path. Refused until allowed as a term: letters with digits (`E5`, `S3`), identifiers,
+  file-like names, a `br` slug standing alone.
+- `apogee:roadmap`: `lint`, `sync` and `sync --check` give one verdict on the titles, for
+  finished milestones too. `sync --check` passed a bad title with exit 0 when `ops.json` had been
+  written by 5.7.2; it now judges the roadmap before it reads the file, and an `ops.json` without
+  a fingerprint is stale.
+
+### Added
+- `apogee:roadmap`: `roadmap.py term add|list|remove` keeps `terms.json`, the product and
+  technology names a title may keep (`GitHub`, `S3`, `Node.js`). The session adds a word when a
+  refused token is the name of the thing itself; `term add` refuses an id or a file, and `sync`
+  prints the words allowed that day.
+
+### When updating
+- Run `roadmap.py lint` once: titles with product names are refused until the session adds them
+  with `roadmap.py term add`, and titles of shipped milestones are checked now.
+- Run `roadmap.py sync` again before `sync --check`: operations written by 5.7.2 are stale.
+- `trackers.json` needs `linear.sections` (`result`, `done`, `check`: the headings of an item
+  body in the owner's language), required since 5.8.0.
+
 ## [5.8.0] - 2026-12-15
 
 ### Added
