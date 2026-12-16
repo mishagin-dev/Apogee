@@ -4,12 +4,16 @@ roadmap.py."""
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import date
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .model import InputError, Refusal
-from .codes import NO_BR, BrKnown, ids_in, title_codes
+from .model import InputError, Refusal, parse_roadmap
+from .codes import (
+    NO_CONTEXT, BrKnown, advice, classify, load_terms, make_context, refused, title_problems, tokens,
+    tracker_ids,
+)
 from .lint import criterion_ok
 from .links import (
     Br, Git, Item, Project, audit_info, branch_items, closed, epics_by_item, format_audit,
@@ -17,9 +21,9 @@ from .links import (
     scope_info, tick, with_open_branches,
 )
 from .tracker import (
-    beads_text, bind_apply, bind_plan, body_notes, check_bodies, check_op_titles, dependencies,
-    format_pull, has_heading, inputs_fingerprint, item_state, op_title_notes, pull_diff,
-    record_results, script_of, set_linear, set_youtrack, stale_ops, sync_plan,
+    beads_text, bind_apply, bind_plan, check_bodies, dependencies, format_pull, has_heading,
+    inputs_fingerprint, item_state, pull_diff, record_results, script_of, set_linear, set_youtrack,
+    stale_ops, sync_plan,
 )
 
 
@@ -466,25 +470,14 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
              "item-T-01.md": "", "item-F-02.md": "**Result:** done", "milestone-main-M1.md": f"{ru} e1.",
              "milestone-main-M2.md": f"{ru} {ru} iOS App Store TestFlight", "step-e2-1.md": f"# S2 {ru} S3\n{ru} e1x."}
     check("sync check", check_bodies(first["ops"] + [{"args": {"title": "@title:step-e2-1.md"}}], files.get,
-                                     "CYRILLIC", BrKnown(["e1", "e1.1", "e2.1"], []), sections),
+                                     "CYRILLIC", make_context(BrKnown(["e1", "e1.1", "e2.1"], [])), sections),
           ["milestone-main-M1.md: names e1; ids go only into the beads block, which the script adds",
            "item-F-01.md: names F-01; ids go only into the beads block, which the script adds",
            "item-T-01.md: not written",
            "item-F-02.md: written in LATIN, the roadmap is in CYRILLIC",
-           "step-e2-1.md: names S2, S3; a reference to work is left out, a literal name (a product, a key) goes "
-           "inside backticks"])
-    coded = [{"key": "item:F-02", "args": {"title": "Export (core-zlg9, F-01)", "description": "@file:none.md"}},
-             {"key": "milestone:main:M2", "args": {"name": "1.1.0 — Sync zlg9.3"}},
-             {"key": "item:T-01", "args": {"id": "L-1", "title": "Check v2 in 2026"}}]
-    known = BrKnown(["core-stand-caddyfile-zlg9", "core-stand-caddyfile-zlg9.3", "core-abc", "core-export-ab1c"],
-                    ["core"])
-    sample = BrKnown(["core-zlg9", "core-zlg9.3", "core-abc"], ["core"])
-    check("sync check refuses ids in titles and milestone names",
-          check_bodies(coded, {"none.md": ru}.get, "CYRILLIC", sample, sections),
-          ["item:F-02: the title \"Export (core-zlg9, F-01)\" names F-01, core-zlg9; it is the item's line in the "
-           "roadmap: reword it there, then roadmap.py sync again",
-           "milestone:main:M2: the name \"1.1.0 — Sync zlg9.3\" names zlg9.3; it is the milestone's heading in the "
-           "roadmap: reword it there, then roadmap.py sync again"])
+           "step-e2-1.md: the title line names S2, S3; it is a title in Linear, read by a person: reword it in "
+           "words, or, for a product or technology name, allow it: roadmap.py term add S2 S3"])
+    sample = make_context(BrKnown(["core-zlg9", "core-zlg9.3", "core-abc"], ["core"]))
     def body_item(length: str) -> List[Dict[str, Any]]:
         return [{"key": "item:F-09", "args": {"description": "@file:b.md"}, "record": {"body": length}}]
 
@@ -512,11 +505,12 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
            ['b.md: no text after the title']))
     ids_message = "b.md: names {}; ids go only into the beads block, which the script adds"
     shape_message = ("b.md: names {}; a reference to work is left out, a literal name (a product, a key) goes "
-                     "inside backticks")
-    check("a plan number or a prefixed br hash in a body is refused, in the message for what is a code by shape",
-          body_problems(body_item("short"), "Result: see R38 and core-zz9q"), [shape_message.format("R38, core-zz9q")])
-    check("the same in a code span passes, and so does a file name",
-          body_problems(body_item("short"), "Result: type `R38` or `core-zz9q`, edit deploy.py"), [])
+                     "inside backticks, or is allowed: roadmap.py term add {}")
+    check("a plan number is refused in a body, a prefixed br hash in the message for ids",
+          body_problems(body_item("short"), "Result: see R38 and core-zz9q"),
+          [ids_message.format("core-zz9q"), shape_message.format("R38", "R38")])
+    check("a plan number in a code span passes, and so does a file name",
+          body_problems(body_item("short"), "Result: type `R38` or `A4`, edit deploy.py"), [])
     check("an id br knows is refused in a code span too, with the message for ids",
           body_problems(body_item("short"), "Result: run `core-zlg9` and `R38`, see F-01"),
           [ids_message.format("F-01, core-zlg9")])
@@ -524,10 +518,11 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
           (body_problems(body_item("short"), "Result: a\n```\nR38\nE5\n```"),
            body_problems(body_item("short"), "Result: a ` R38"),
            body_problems(body_item("short"), "Result: a `x\nR38 y` E5")),
-          ([], [shape_message.format("R38")], [shape_message.format("E5, R38")]))
+          ([], [shape_message.format("R38", "R38")], [shape_message.format("E5, R38", "E5 R38")]))
     check("a sub-issue's title keeps the file name rule, its text does not",
           (body_problems(body_step(), "# Edit deploy.py\ntext"), body_problems(body_step(), "# Edit\ntext in deploy.py")),
-          ([shape_message.format("deploy.py")], []))
+          (["b.md: the title line names deploy.py; it is a title in Linear, read by a person: reword it in words, "
+            "or, for a product or technology name, allow it: roadmap.py term add deploy.py"], []))
     check("a heading may be a list item, a numbered line or a table row, and must be a whole word",
           [has_heading(t, "Result") for t in ("- **Result:** a", "1. Result", "2) Result", "| Result | a |",
                                                "* __Result__", "Resulting mess", "a Result")],
@@ -542,67 +537,76 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("a milestone body has no sections to check",
           body_problems([{"key": "milestone:main:M1", "args": {"description": "@file:b.md"}}], "text"), [])
     check("a short br hash that could be a word or a number is not looked for alone",
-          ids_in("abc, mp3, 100 and core-abc", BrKnown(["core-abc", "core-mp3", "core-100"], ["core"])),
-          ["core-abc"])
-    check("an epic and its step named apart are both reported",
-          ids_in("core-zlg9 and core-zlg9.3", sample), ["core-zlg9", "core-zlg9.3"])
-    check("a bare br hash is reported", ids_in("see zlg9", sample), ["zlg9"])
-    check("an id of no known prefix is matched in full only",
-          ids_in("see zlg9, core-zlg9", BrKnown(["core-zlg9"], [])), ["core-zlg9"])
-    reported = f"CI ops {ru}: stand-caddyfile (core-zlg9) (E5), S7, W4, R38, cxi5.17.1.12, deploy.py"
-    check("a title's codes are found by shape, and by the forms people shorten a br id to",
-          title_codes(reported, known),
-          ["E5", "R38", "S7", "W4", "core-zlg9", "cxi5.17.1.12", "deploy.py", "stand-caddyfile"])
-    check("the full id, its slug and its hash with a step number are found",
-          title_codes("core-stand-caddyfile-zlg9, stand-caddyfile, zlg9.3, ab1c", known),
-          ["ab1c", "core-stand-caddyfile-zlg9", "stand-caddyfile", "zlg9.3"])
-    check("a step named in full is not also its epic",
-          title_codes("core-stand-caddyfile-zlg9.3", known), ["core-stand-caddyfile-zlg9.3"])
-    check("a slug alone is an ordinary phrase, named only together with its id",
-          (title_codes("stand-caddyfile", known), ids_in("real-time and core-q7xk", BrKnown(["core-real-time-q7xk"], ["core"]))),
-          ([], ["core-q7xk", "real-time"]))
-    check("a known prefix before a word is not a code, before a hash it is",
-          (title_codes("core-data, app-store, api-keys", BrKnown(["core-abc", "app-xyz"], ["core", "app"])),
-           title_codes("core-zz9q", BrKnown(["core-abc", "app-xyz"], ["core", "app"]))),
-          ([], ["core-zz9q"]))
-    check("without anything known a hyphenated word is not a br id",
-          title_codes("stand-caddyfile, core-zlg9", NO_BR), [])
-    check("words, versions, products and numbers in a title are not codes",
-          title_codes("pre-release, sha-256, e-mail, python3.12, iOS 17.2, Wi-Fi 6, v1.2.3, E2E, B2B, K8s, "
-                      "x86-64, full-1080p, iphone-15pro, galaxy-s24, Node.js, Next.js, export", known), [])
-    check("an epic and its step in one title are both named",
-          title_codes("core-zlg9 and core-zlg9.3", sample), ["core-zlg9", "core-zlg9.3"])
-    check("sync check refuses a plan number in a title",
-          check_bodies([{"key": "item:F-01", "args": {"title": "Export (R38)"}}], {}.get, None, NO_BR, sections),
-          ["item:F-01: the title \"Export (R38)\" names R38; it is the item's line in the roadmap: reword it there, "
-           "then roadmap.py sync again"])
-    check("sync refuses a literal title with a code and lets an op without one pass",
-          check_op_titles([{"key": "item:F-01", "args": {"title": "Export (R38)"}},
-                           {"key": "item:F-02", "args": {"id": "L-2", "state": "started"}}], NO_BR),
-          ["item:F-01: the title \"Export (R38)\" names R38; it is the item's line in the roadmap: reword it "
-           "there, then roadmap.py sync again"])
-    lone = "Edit stand-caddyfile"
-    note = ("{}: the title holds \"stand-caddyfile\", the slug of br issue core-stand-caddyfile-zlg9; if it names "
-            "the issue and not the thing itself, reword the title")
-    check("a slug alone in a title is a note and no refusal",
-          (check_op_titles([{"key": "item:F-01", "args": {"title": lone}}], known),
-           op_title_notes([{"key": "item:F-01", "args": {"title": lone}},
-                           {"key": "milestone:main:M1", "args": {"name": f"1.0.0 — {lone}"}}], known)),
-          ([], [note.format("item:F-01"), note.format("milestone:main:M1")]))
-    check("a slug that opens a title with a capital is noted too",
-          op_title_notes([{"key": "item:F-01", "args": {"title": "Stand-caddyfile for the stand"}}], known),
-          [note.format("item:F-01")])
-    check("a slug with another form of its id is refused and gives no extra note",
-          (len(check_op_titles([{"key": "item:F-01", "args": {"title": "stand-caddyfile (core-zlg9)"}}], known)),
-           op_title_notes([{"key": "item:F-01", "args": {"title": "stand-caddyfile (core-zlg9)"}}], known)),
-          (1, []))
-    check("a single word slug, a slug inside the full id and a title sent as a file give no note",
-          op_title_notes([{"key": "item:F-01", "args": {"title": "Export"}},
-                          {"key": "item:F-02", "args": {"title": "core-stand-caddyfile-zlg9"}},
-                          {"key": "step:e1.1", "args": {"title": "@title:s.md"}}], known), [])
-    check("a sub-issue file's title gets the note too",
-          body_notes([{"key": "step:e1.1", "args": {"title": "@title:s.md", "description": "@rest:s.md"}}],
-                     {"s.md": f"# {lone}\ntext"}.get, known), [note.format("s.md")])
+          [classify(t, make_context(BrKnown(["core-abc", "core-mp3", "core-100"], ["core"])))
+           for t in ("abc", "mp3", "100", "core-abc")],
+          [None, ("soft", "letters and digits in one word"), None, ("hard", "a br id")])
+    check("tokens lose the punctuation around them, and keep a dotted name, a call and a path",
+          tokens("(R38), «Node.js»; .env stale_ops() run(). a/b... \"Wi-Fi\" ... 3,5 *bold*: - —"),
+          ["R38", "Node.js", ".env", "stale_ops()", "run()", "a/b", "Wi-Fi", "3", "5", "bold", "-", "—"])
+    table = make_context(
+        BrKnown(["core-stand-caddyfile-zlg9", "core-stand-caddyfile-zlg9.3", "core-cxi5", "core-cxi5.17.1.12"], ["core"]),
+        ["MIS-12"], ["Caddyfile", "src/app/main.rs", "docker-compose.yml", "crates/core/lib.rs"])
+    words = {
+        "hard": ("core-zlg9 Core-zlg9 CORE-ZLG9 ZLG9 zlg9 zlg9.3 stand-caddyfile-zlg9 core_zlg9 core-zlg9-3 core/zlg9 "
+                 "core:zlg9 core-cxi5.17.1.12 cxi5.17 zlg9.3.1 @zlg9 zlg9+cxi5 core–zlg9 mis-116 Q-01 R-01 C-01 G-01 F-01 M2 MIS-116 P-MIS-3 main.rs src/app/main.rs "
+                 "docker-compose.yml crates/core").split(),
+        "soft": ("E5 R38 W4 S3 E5.2 \u04155 E-5 \u0415-5 std::fmt foo(bar) --flag $HOME id=5 crates\\core T-2 TG-7 stand-caddyfile Stand-Caddyfile Caddyfile styles.css "
+                 "Node.js .env sync_plan syncPlan GitHub stale_ops() feature/stand-caddyfile 86065f7 ab12cd3 CI/CD "
+                 "OAuth2").split(),
+        "pass": ("\u0421\u0431\u043e\u0440\u043a\u0430 ops sign-in core-data 1.2.3 v1.2 4K 1080p 3/5 2026 real-time Dockerfile Makefile \u0432\u0445\u043e\u0434/\u0432\u044b\u0445\u043e\u0434 "
+                 "10:30 e.g Wi-Fi").split(),
+    }
+    check("every token of the table is in its class",
+          {kind: [t for t in found if (classify(t, table) or ("pass",))[0] == kind] for kind, found in words.items()}, words)
+    allowed = make_context(BrKnown(["core-zlg9"], ["core"]), terms=["R38", "Node.js", "core-zlg9"])
+    check("a term allows a soft token, never a hard one, and only the exact word",
+          (refused("(R38) core-zlg9 Node.js", allowed), refused("r38 E5", allowed)),
+          ([("core-zlg9", "hard")], [("E5", "soft"), ("r38", "soft")]))
+    check("a title of words, numbers and versions passes whatever br knows",
+          refused("Sign-in with e-mail, 2FA and TLS 1.3 for 100 users (3/5) — \u0432\u0445\u043e\u0434", table), [])
+    check("a refusal names its tokens and says what to do, a hard one without the way to allow it",
+          (advice([("R38", "soft"), ("stale_ops()", "soft")]), advice([("F-01", "hard")])),
+          ("names R38, stale_ops(); it is a title in Linear, read by a person: reword it in words, or, for a product "
+           "or technology name, allow it: roadmap.py term add R38 'stale_ops()'",
+           "names F-01; it is a title in Linear, read by a person: reword it in words"))
+    check("tracker ids are the linear and youtrack values of the records that look like a key and a number",
+          tracker_ids({"items": {"F-01": {"linear": "MIS-12", "youtrack": "TG-7"}, "T-01": {"linear": "0f3a-uuid"}},
+                       "milestones": {"main:M1": {"linear": "3b1c"}}, "steps": {"e1": {"linear": "MIS-14"}}}),
+          ["MIS-12", "TG-7", "MIS-14"])
+    check("a script or a submodule deep in the tree does not make its name a file, and a caseless script has no capitals",
+          (refused("Account setup and deploy to web", make_context(files=["bin/setup", "scripts/deploy", "apps/web/x.ts"])),
+           refused("\u05d1-2026 \u05e9\u05dc\u05d1-2", NO_CONTEXT)), ([], []))
+    check("a name shaped like an id the tool does not issue is a term's to allow, a milestone id is not",
+          [classify(t, NO_CONTEXT) and classify(t, NO_CONTEXT)[0] for t in ("K-12", "A-10", "M365", "M2", "F-16")],
+          ["soft", "soft", "soft", "hard", "hard"])
+    weak = make_context(BrKnown(["core-stand-caddyfile-zlgq", "core-stand-caddyfile-zlgq.2", "core-abc.3"], ["core"]))
+    check("a br hash without a digit is an id with its slug or its step, and a word with a number is not",
+          [bool(refused(t, weak)) for t in ("stand-caddyfile-zlgq", "zlgq.2", "abc.3", "top-3", "abc", "zlgq")],
+          [True, True, True, False, False, False])
+    check("a tracker key is read in its own case and in lower case, a product name in mixed case is not one",
+          [classify(t, make_context(tracker=["IOS-3"]))[0] for t in ("IOS-17", "ios-17", "iOS-17")], ["hard", "hard", "soft"])
+    check("a body keeps a milestone id in a code span and not outside one",
+          (check_bodies(body_item("short"), {"b.md": "Result: built for `M2` chips"}.get, None, NO_CONTEXT, sections),
+           len(check_bodies(body_item("short"), {"b.md": "Result: built for M2 chips"}.get, None, NO_CONTEXT, sections))), ([], 1))
+    check("the advice passes a word that starts with a dash after --",
+          advice([("--flag", "soft")]).endswith("roadmap.py term add -- --flag"), True)
+    coded = started.replace("- [ ] F-01 One", "- [ ] F-01 One (R38)", 1).replace("## M1 Core:", "## M1 Core E5:", 1)
+    check("the title problems name the line, the subject and the tokens, in a finished milestone too",
+          ([(p.ref, p.subject, [t for t, _ in p.found]) for p in title_problems(parse_roadmap(coded).milestones, NO_CONTEXT)],
+           title_problems(parse_roadmap(coded).milestones, make_context(terms=["R38", "E5"])),
+           len(title_problems(parse_roadmap(coded.replace("- status: active", "- status: shipped", 1)).milestones, NO_CONTEXT))),
+          ([("M1", "milestone name", ["E5"]), ("F-01", "F-01", ["R38"])], [], 2))
+    check("no terms file is no terms", load_terms(os.path.join(os.path.dirname(os.path.abspath(__file__)), "none")), {})
+    check("a term allows a plan number in a body, a code span excuses it, a hard token stays refused",
+          (check_bodies(body_item("short"), {"b.md": "Result: see R38"}.get, None, make_context(terms=["R38"]), sections),
+           check_bodies(body_item("short"), {"b.md": "Result: see `R38` and core-zlg9"}.get, None,
+                        make_context(BrKnown(["core-zlg9"], ["core"]), terms=["core-zlg9"]), sections)),
+          ([], [ids_message.format("core-zlg9")]))
+    check("a sub-issue's title is judged like an item's title, with the way to allow a soft name",
+          check_bodies(body_step(), {"b.md": "# Edit stand-caddyfile and core-zlg9\ntext"}.get, None,
+                       make_context(BrKnown(["core-stand-caddyfile-zlg9"], ["core"])), sections),
+          ["b.md: the title line names core-zlg9, stand-caddyfile; it is a title in Linear, read by a person: "
+           "reword it in words, or, for a product or technology name, allow it: roadmap.py term add stand-caddyfile"])
 
     def unlinked_note(proj: Project, epics: Dict[str, List[Dict[str, Any]]]) -> List[str]:
         return [n.split(":")[0] for n in sync_plan(proj, config, epics)["notes"] if "no br epic" in n]
@@ -639,11 +643,11 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     stale = project(started, {})
     fresh = {"ops": [], "inputs_hash": inputs_fingerprint(stale, config)}
     changed = {"linear": {**config["linear"], "beads_title": "Other"}}
-    check("operations of the same inputs are current, of changed ones stale, of an older version are not judged",
+    check("operations of the same inputs are current, of changed ones stale, of an older version stale too",
           (stale_ops(fresh, stale, config), stale_ops(fresh, project(started.replace("One", "Uno"), {}), config),
            stale_ops(fresh, stale, changed), stale_ops(fresh, project(started, {"items": {}}), config),
            stale_ops(fresh, Project("dir", {"main": started}, None, lambda since: None, {}, analysis + "\n"), config),
-           stale_ops({"ops": []}, stale, config)), (False, True, True, True, True, False))
+           stale_ops({"ops": []}, stale, config)), (False, True, True, True, True, True))
     check("sync names the items of a started milestone with no epic",
           [n for n in sync_plan(linked_none, config, {})["notes"] if "no br epic" in n],
           ["F-01, T-01: no br epic linked, so the beads block stays empty and the full body has no epic to "
