@@ -550,10 +550,10 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
         "hard": ("core-zlg9 Core-zlg9 CORE-ZLG9 ZLG9 zlg9 zlg9.3 stand-caddyfile-zlg9 core_zlg9 core-zlg9-3 core/zlg9 "
                  "core:zlg9 core-cxi5.17.1.12 cxi5.17 zlg9.3.1 @zlg9 zlg9+cxi5 core–zlg9 mis-116 Q-01 R-01 C-01 G-01 F-01 M2 MIS-116 P-MIS-3 main.rs src/app/main.rs "
                  "docker-compose.yml crates/core").split(),
-        "soft": ("E5 R38 W4 S3 E5.2 Е5 E-5 Е-5 std::fmt foo(bar) --flag $HOME id=5 crates\\core T-2 TG-7 stand-caddyfile Stand-Caddyfile Caddyfile styles.css "
+        "soft": ("E5 R38 W4 S3 E5.2 \u04155 E-5 \u0415-5 std::fmt foo(bar) --flag $HOME id=5 crates\\core T-2 TG-7 stand-caddyfile Stand-Caddyfile Caddyfile styles.css "
                  "Node.js .env sync_plan syncPlan GitHub stale_ops() feature/stand-caddyfile 86065f7 ab12cd3 CI/CD "
                  "OAuth2").split(),
-        "pass": ("Сборка ops sign-in core-data 1.2.3 v1.2 4K 1080p 3/5 2026 real-time Dockerfile Makefile вход/выход "
+        "pass": ("\u0421\u0431\u043e\u0440\u043a\u0430 ops sign-in core-data 1.2.3 v1.2 4K 1080p 3/5 2026 real-time Dockerfile Makefile \u0432\u0445\u043e\u0434/\u0432\u044b\u0445\u043e\u0434 "
                  "10:30 e.g Wi-Fi").split(),
     }
     check("every token of the table is in its class",
@@ -563,7 +563,7 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
           (refused("(R38) core-zlg9 Node.js", allowed), refused("r38 E5", allowed)),
           ([("core-zlg9", "hard")], [("E5", "soft"), ("r38", "soft")]))
     check("a title of words, numbers and versions passes whatever br knows",
-          refused("Sign-in with e-mail, 2FA and TLS 1.3 for 100 users (3/5) — вход", table), [])
+          refused("Sign-in with e-mail, 2FA and TLS 1.3 for 100 users (3/5) — \u0432\u0445\u043e\u0434", table), [])
     check("a refusal names its tokens and says what to do, a hard one without the way to allow it",
           (advice([("R38", "soft"), ("stale_ops()", "soft")]), advice([("F-01", "hard")])),
           ("names R38, stale_ops(); it is a title in Linear, read by a person: reword it in words, or, for a product "

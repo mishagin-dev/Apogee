@@ -379,3 +379,35 @@ look at `br`.
 **Consequences.** No agent is added: `publish` becomes one more caller of an existing one (the
 roster of ADR 0010 is unchanged), on Sonnet, once per run that wrote such bodies. The blocking
 surface of ADR 0005 is unchanged: the fact check and the note refuse nothing.
+
+## Amendment (2026-12-16) — titles are refused by shape, not by a list
+
+**Context.** The rule that a Linear title carries no code was a list of forbidden shapes, grown
+release by release (5.7.1, 5.7.2, 5.8.0): each time a host session found a writing outside it
+(`stand-caddyfile-zlg9`, `Core-zlg9`, `Q-01`, `MIS-116`, `Caddyfile`, `sync_plan`). The three
+commands also reached the rule by three paths: `lint` read the roadmap, `sync` the planned
+operations, `sync --check` the `ops.json` on disk, so an `ops.json` written by 5.7.2, which has no
+fingerprint and was not judged stale, let a bad title pass `--check` with exit 0.
+
+**Decision.**
+- The rule is inverted: every token of technical shape is refused. A first class is never
+  allowed (ids of the roadmap and the analysis, anything `br` knows in any writing, tracker ids
+  of the keys in `links.json`, tracked files and paths). A second class (letters with digits,
+  identifiers, file-like names, a `br` slug standing alone) is allowed word by word in
+  `terms.json`.
+- `terms.json` is kept by the session through `roadmap.py term add`, which refuses the first
+  class; the owner sees the words allowed that day in the `sync` output. A list the owner keeps
+  by hand was rejected by the owner: the judgement "a product name or a code" is the session's.
+- One function gives the verdict for `lint`, `sync` and `sync --check`, for every milestone,
+  finished ones included, since `sync` publishes those too. `sync --check` runs it before it
+  reads `ops.json`.
+- An `ops.json` without a fingerprint is stale.
+- The note for a lone `br` slug of the previous amendment is gone: the slug is a refusal of the
+  second class.
+
+**Consequences.** A host roadmap with product names in its titles (`GitHub`, `iOS`, `S3`) is
+refused once after the update, until the session adds them as terms; titles of shipped
+milestones are checked now and may need rewording. Bodies keep their softer rule (a file name
+and a technology name may stand there); only the first class widened for them. The blocking
+surface of ADR 0005 is unchanged: this is a refusal of a tool's own command, not a hook.
+

@@ -136,16 +136,22 @@ reminder reads only these lines; **[lint]** checks them against the body.
     cannot move together with the deadline unnoticed.
   - `depends`: `none` or earlier milestone ids, comma-separated.
 - **Scope**: `- [ ] <id> <text>` or `- [x] …`; a `~` before the id marks a nice-to-have.
-  `<text>` is the item's Linear title, and a milestone's name its Linear name: no code in
-  either: another item's id, a `br` id in any form people shorten it to (in full, as
-  `<prefix>-<hash>`, a hash with a step number: `core-stand-caddyfile-zlg9`, `core-zlg9`,
-  `zlg9.3`; its slug is named only together with one of these, since `real-time` alone is a
-  phrase, and `<prefix>-<word>` such as `core-data` is not a code), a step id by its hash
-  (`cxi5.17.1.12`), a plan's own number (one capital letter and digits: `E5`, `W4`, `R38`; a
-  product named that way, `S3` or `Q4`, is reworded), a file name. **[lint]** (milestones not
-  shipped) checks all of it, with the `br` ids and prefix of every database of the project when
-  the project has beads; `sync` and `sync --check` check the same titles again, and print a
-  note, not a refusal, for a slug standing alone.
+  `<text>` is the item's Linear title, and a milestone's name its Linear name: words a person
+  reads, no token of technical shape. **[lint]** checks every milestone, finished ones too, and
+  `sync` and `sync --check` give the same verdict from the same function. Two classes:
+  - **Never allowed**: an id of the roadmap or the analysis (`F-01`, `Q-02`, `M2`); anything `br`
+    knows, in any writing (`core-stand-caddyfile-zlg9`, `core-zlg9`, `ZLG9`, `zlg9.3`,
+    `stand-caddyfile-zlg9`, `core_zlg9`), with the ids and prefix of every database of the
+    project; a tracker id whose key `links.json` holds (`MIS-116`); a tracked file or path
+    (`main.rs`, `crates/core`).
+  - **Refused unless the word is a term**: letters and digits in one word (`E5`, `R38`, `S3`,
+    `OAuth2`), a commit hash, `_`, a path or `::`, a dot inside a name (`Node.js`, `.env`), a
+    capital inside a word (`syncPlan`, `GitHub`), a call (`run()`), a flag, a variable or an
+    assignment, the multi-word slug of a `br` issue (`stand-caddyfile`), capitals with a number
+    after a hyphen (`UTF-8`, `E-5`), a tracked file without an extension (`Caddyfile`).
+
+  Words, numbers, versions (`1.2.3`, `v2`), `4K` and plain hyphenated words (`sign-in`) pass.
+  See "Terms" below for the second class.
   **[lint]** 1 to 5 must-haves (0 to 5 for a `shipped` milestone, which may have moved them all
   out; not checked for a `dropped` milestone); any number of nice-to-haves. A `shipped` milestone
   holds no unticked must-have: it moves to a later milestone with a Deferred line first
@@ -184,6 +190,16 @@ reminder reads only these lines; **[lint]** checks them against the body.
 
 Both sections are present; `- none` when empty. A `Never` line carries its reason after the
 colon. **[lint]**
+
+### Terms
+
+`terms.json` beside the roadmap holds the words of the second class the titles may keep: product
+and technology names. It is written only by `roadmap.py term add <word>...` (`term list`,
+`term remove`), never by hand, and by the session, not the owner: on a `title-code` finding the
+session rewords the title when the token names work (a plan number, a slug, an identifier), and
+adds the word when it is the name of the thing itself (`S3`, `GitHub`). `term add` refuses a
+token of the first class and a word that needs no term. `sync` prints `terms allowed today: ...`
+so the owner sees what was allowed; a word they object to is removed and the title reworded.
 
 ### Across the two files **[lint]**
 

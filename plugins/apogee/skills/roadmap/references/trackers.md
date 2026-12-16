@@ -86,18 +86,14 @@ needed only for `intake` and the after-finish update; `done_state` is one of the
    named: its work exists without an epic.
 
    Titles are not body files: an issue's title is the item's line in the roadmap, a milestone's
-   name its heading, sent as they are. They carry no code at all: no id, nor anything shaped
-   like one (`core-zlg9`, `cxi5.17.1.12`, a plan's `E5` or `W4`, a file name); the rule is
-   [format.md](format.md), Scope. `lint` refuses these in the roadmap, and `sync` itself refuses
-   to write the operations while a title carries a code: it names the roadmap lines to reword and
-   writes nothing. `sync` checks every title it is about to send, those of shipped milestones
-   too, which `lint` leaves alone. A `br` id is a code in full, as `<prefix>-<hash>` or as a hash
-   with a step number; its slug counts only together with one of these, and `<prefix>-<word>`
-   (`core-data`) is not one. A code in a title is fixed in the roadmap, not in `ops.json`.
-   A slug standing alone is not refused, since it is often plain words (`real-time`): `sync`
-   prints a note naming the issue whose slug it is, and `--check` does the same for a
-   sub-issue's title. Reword the line when the slug stands for the issue; leave it when it is
-   the thing itself.
+   name its heading, sent as they are. They carry no token of technical shape; the rule and its
+   two classes are [format.md](format.md), Scope and Terms. `lint`, `sync` and `sync --check`
+   judge the roadmap's titles through one function, finished milestones included: `sync` names
+   the lines to reword and writes nothing, and `sync --check` gives the same refusal before it
+   reads `ops.json`. A title is fixed in the roadmap, not in `ops.json`. For a token of the
+   second class decide which it is: work named by a code (a plan number, a `br` slug, an
+   identifier) is reworded; the name of a product or a technology is allowed with
+   `roadmap.py term add <word>`, and the report of the run names each word added.
 
    A roadmap label on a `br` task or bug counts as the item's link: its id goes into the beads
    block (unless it is a step of one of the item's epics), its status into the item's state, and
@@ -141,14 +137,14 @@ needed only for `intake` and the after-finish update; `done_state` is one of the
      once (a rename made in Linear before that is not seen, and is replaced); after that its title
      and description are the owner's, and no run resets them from `br`.
 3. **Check**: `roadmap.py sync --check`. It refuses operations older than their inputs (the
-   tracks' texts, `analysis.md`, `trackers.json`, `links.json`: run `sync` again), a body file
+   tracks' texts, `analysis.md`, `trackers.json`, `links.json`, `terms.json`, or carry no
+   fingerprint at all, as one written before 5.8.0 does: run `sync` again), a body file
    not written, one in another writing system than the roadmap, a full item body without one of
    the three sections (a short one without the result), a sub-issue whose first line is not
-   `# <title>` or that has no text after it, a body carrying a code (an item id or a `br` id
-   anywhere, backticks included; a plan number, a step number or `<prefix>-<hash>` outside
-   backticks; a file name is allowed), and a title (an issue's, a milestone's, a sub-issue's first line) carrying a code as step 1 says,
-   which `sync` already refused in the roadmap's own lines and `--check` checks again with the
-   bodies; fix the file (or the roadmap line, then `sync`) and check again. Nothing runs before it
+   `# <title>` or that has no text after it, a body carrying a code (an id of the roadmap, of `br` or
+   of the tracker anywhere, backticks included; a plan number or a step number outside
+   backticks unless it is a term; a file name is allowed), and a sub-issue's first line under
+   the title rule of step 1; fix the file (or the roadmap line, then `sync`) and check again. Nothing runs before it
    passes. A pass is mechanical: it does not see an invented fact or a missed link.
 
    **Then the facts**, when this run wrote a full item body or a milestone body: the session
