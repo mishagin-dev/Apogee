@@ -69,6 +69,8 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
 - **The deadline is set once**, by `roadmap.py start`. It changes only through the one extension:
   an Exceptions line that names the new deadline, within the cap (see
   [ship.md](references/ship.md)). `started` and `budget` never change.
+- **A `title-code` finding is fixed in the title**: reword it, or allow a product name with
+  `roadmap.py term add` ([references/format.md](references/format.md), Terms).
 - **A lint failure is fixed by moving scope to a later milestone**, never by rewording, merging
   or shrinking items to pass a cap. The caps exist to force the cut.
 - **Criteria are frozen from the start of a milestone.** Changing one needs a dated line under
