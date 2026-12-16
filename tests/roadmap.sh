@@ -338,9 +338,26 @@ grep -q '^R38 [0-9-]*$' <<<"$out" && verdict "term list shows the term" ok || ve
 expect_rc "lint passes with the term" 0 in_proj lint "$rm_dir"
 run in_proj sync
 if [ "$rc" -eq 0 ] && grep -qxF 'terms allowed today: R38' <<<"$out"; then verdict "sync passes with the term and names it" ok; else verdict "sync with a term (exit $rc): $out" bad; fi
-expect_rc "term remove" 0 in_proj term remove R38
+expect_rc "term remove, the word given twice" 0 in_proj term remove R38 R38
 expect_rc "lint refuses again without the term" 1 in_proj lint "$rm_dir"
 expect_rc "sync refuses again without the term" 1 in_proj sync
+# What only the project itself knows: a file git tracks and a tracker key that links.json holds.
+echo x > "$proj/main.rs"
+git -C "$proj" add main.rs
+sed 's/^\(- \[.\] F-01 .*\)$/\1 in main.rs/' "$sb/roadmap.good" > "$rm_dir/roadmap.md"
+run in_proj lint "$rm_dir"
+if [ "$rc" -eq 1 ] && grep -q 'names main.rs' <<<"$out" && ! grep -q 'term add' <<<"$out"; then verdict "lint refuses a tracked file, with no term offered" ok; else verdict "lint, tracked file (exit $rc): $out" bad; fi
+expect_rc "sync refuses a tracked file" 1 in_proj sync
+run in_proj term add main.rs
+if [ "$rc" -eq 1 ] && grep -q 'a file of the project' <<<"$out"; then verdict "term add refuses a tracked file" ok; else verdict "term add, tracked file (exit $rc): $out" bad; fi
+git -C "$proj" rm -q --cached main.rs
+rm "$proj/main.rs"
+key=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["items"]["F-01"]["linear"].split("-")[0])' "$rm_dir/links.json")
+sed "s/^\(- \[.\] F-01 .*\)$/\1 ($key-99)/" "$sb/roadmap.good" > "$rm_dir/roadmap.md"
+run in_proj lint "$rm_dir"
+if [ "$rc" -eq 1 ] && grep -q "names $key-99" <<<"$out"; then verdict "lint refuses an id of the tracker links.json names" ok; else verdict "lint, tracker id (exit $rc): $out" bad; fi
+run in_proj term add "$key-99"
+if [ "$rc" -eq 1 ] && grep -q 'a tracker id' <<<"$out"; then verdict "term add refuses a tracker id" ok; else verdict "term add, tracker id (exit $rc): $out" bad; fi
 cp "$sb/roadmap.good" "$rm_dir/roadmap.md"
 rm -r "$proj/.beads"
 # The YouTrack update after finish keeps its own pair of files: sync, --check and record never read them.

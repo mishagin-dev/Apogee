@@ -21,6 +21,7 @@ Files, all in `docs/apogee/roadmap/` of the main checkout, local-only:
 |---|---|---|
 | `trackers.json` | this skill, once, from the owner's answers | where to publish and what to read |
 | `links.json` | `roadmap.py record`, `roadmap.py yt` | what was published: ids and the last values sent |
+| `terms.json` | `roadmap.py term` | the product and technology names a title may keep ([format.md](format.md), Terms) |
 | `sync/ops.json` | `roadmap.py sync` | the operations of one run |
 | `sync/*.md` | the main session | bodies of new issues and milestones |
 | `sync/results.json` | `apogee:tracker` | what each operation returned |
@@ -137,7 +138,7 @@ needed only for `intake` and the after-finish update; `done_state` is one of the
      once (a rename made in Linear before that is not seen, and is replaced); after that its title
      and description are the owner's, and no run resets them from `br`.
 3. **Check**: `roadmap.py sync --check`. It refuses operations older than their inputs (the
-   tracks' texts, `analysis.md`, `trackers.json`, `links.json`, `terms.json`, or carry no
+   tracks' texts, `analysis.md`, `trackers.json`, `links.json`, or carry no
    fingerprint at all, as one written before 5.8.0 does: run `sync` again), a body file
    not written, one in another writing system than the roadmap, a full item body without one of
    the three sections (a short one without the result), a sub-issue whose first line is not

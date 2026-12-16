@@ -28,7 +28,11 @@ TERMS_FILE = "terms.json"
 BR_HASH = r"(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{4,8}"
 SEPARATORS = re.compile(r"[\W_]+")
 TRACKER_ID = re.compile(r"[A-Z][A-Z0-9]*-\d+")
-OWN_ID = re.compile(r"(?<![A-Za-z0-9])(?:[A-Z]-\d{2,}|M\d+)(?![A-Za-z0-9])")
+# The ids the tool itself issues: an item or an analysis line, and a milestone. A milestone id is
+# also a chip and a motorway, so a body may keep it in a code span.
+OWN_ID = re.compile(r"(?<![A-Za-z0-9])[CFGQRT]-\d{2,}(?![A-Za-z0-9])")
+MILESTONE_ID = re.compile(r"(?<![A-Za-z0-9])M\d{1,2}(?![A-Za-z0-9])")
+DOTTED_PIECE = re.compile(r"[^0-9a-z.]+")
 VERSION = re.compile(r"v?\d+(?:\.\d+)*")
 LETTER_RUN = re.compile(r"(?<![^\W_])[^\W\d_][^\W_]*")
 DOTTED_LETTERS = re.compile(r"(?:[^\W\d_]\.)+[^\W\d_]")
@@ -56,6 +60,7 @@ class Context(NamedTuple):
     """What a token is judged against; `make_context` derives it from the project's files."""
     forms: frozenset
     hashes: frozenset
+    dotted: frozenset
     slugs: frozenset
     prefix_hash: Optional[Pattern[str]]
     tracker: Optional[Pattern[str]]
@@ -99,6 +104,7 @@ def make_context(known: BrKnown = NO_BR, tracker: Iterable[str] = (), files: Ite
                  terms: Iterable[str] = ()) -> Context:
     forms: set = set()
     hashes: set = set()
+    dotted: set = set()
     slugs: set = set()
     for issue_id in known.ids:
         forms.add(normal(issue_id))
@@ -107,6 +113,10 @@ def make_context(known: BrKnown = NO_BR, tracker: Iterable[str] = (), files: Ite
             continue
         prefix, slug, hash_part, steps = parts
         forms.add(normal(f"{prefix}-{hash_part}"))
+        if slug:
+            forms.add(normal(f"{slug}-{hash_part}"))
+        if steps:
+            dotted.add(f"{hash_part}{steps}".lower())
         if "-" in slug:
             slugs.add(slug.lower())
         if re.fullmatch(BR_HASH, hash_part.lower()):
@@ -119,15 +129,15 @@ def make_context(known: BrKnown = NO_BR, tracker: Iterable[str] = (), files: Ite
         while "/" in path:
             path = path.rsplit("/", 1)[0]
             dirs.add(path)
-    names = {p.rsplit("/", 1)[-1] for p in tracked}
+    names = {p.rsplit("/", 1)[-1] for p in tracked if "." in p.rsplit("/", 1)[-1]}
     # A file with no directory and no extension (`Caddyfile`) may be a word: it is only a soft name.
     paths = {p for p in tracked if "/" in p or "." in p}
     return Context(
-        frozenset(forms), frozenset(hashes), frozenset(slugs),
+        frozenset(forms), frozenset(hashes), frozenset(dotted), frozenset(slugs),
         re.compile(rf"(?:{prefixes})-([a-z0-9]{{3,8}})(?:-\d+)*") if prefixes else None,
-        re.compile(rf"(?<![A-Za-z0-9])(?:{'|'.join(map(re.escape, keys))})-\d+(?!\d)", re.IGNORECASE) if keys else None,
-        frozenset(paths), frozenset(dirs), frozenset(n for n in names if "." in n),
-        frozenset(n for n in names if "." not in n), frozenset(terms))
+        re.compile(rf"(?<![A-Za-z0-9])(?:{'|'.join(map(re.escape, keys + [k.lower() for k in keys]))})-\d+(?!\d)") if keys else None,
+        frozenset(paths), frozenset(dirs), frozenset(names),
+        frozenset(p for p in tracked if "/" not in p and "." not in p), frozenset(terms))
 
 
 NO_CONTEXT = make_context()
@@ -165,24 +175,22 @@ def tokens(text: str) -> List[str]:
     return found
 
 
-def hard_reason(token: str, ctx: Context, files: bool = True) -> Optional[str]:
-    """Why `token` is an id or a file of the project, or None."""
-    if OWN_ID.search(token):
+def hard_reason(token: str, ctx: Context, title: bool = True) -> Optional[str]:
+    """Why `token` is an id or a file of the project, or None. A body (`title=False`) may name a
+    file, and its milestone ids are judged with the plan numbers, outside code spans."""
+    if OWN_ID.search(token) or (title and MILESTONE_ID.search(token)):
         return "an id of the roadmap"
     parts = normal(token).split("-")
-    for end in range(len(parts), 0, -1):
-        if "-".join(parts[:end]) in ctx.forms:
-            return "a br id"
-        if not parts[end - 1].isdigit():
-            break
-    if ctx.hashes.intersection(parts):
+    runs = {"-".join(parts[start:end]) for start in range(len(parts)) for end in range(start + 1, len(parts) + 1)}
+    if (ctx.forms & runs or ctx.hashes.intersection(parts)
+            or ctx.dotted.intersection(piece.strip(".") for piece in DOTTED_PIECE.split(token.lower()))):
         return "a br id"
     match = ctx.prefix_hash.fullmatch("-".join(parts)) if ctx.prefix_hash else None
     if match and any(c.isdigit() for c in match.group(1)):
         return "a br id"
     if ctx.tracker and ctx.tracker.search(token):
         return "a tracker id"
-    if files and (token in ctx.paths or token in ctx.named or ("/" in token and token.rstrip("/") in ctx.dirs)):
+    if title and (token in ctx.paths or token in ctx.named or ("/" in token and token.rstrip("/") in ctx.dirs)):
         return "a file of the project"
     return None
 
@@ -205,16 +213,17 @@ def soft_reason(token: str, ctx: Context) -> Optional[str]:
         (CALL.match(token) is not None, "a call"),
         (SHELL_WORD.search(token) is not None, "a flag, a variable or an assignment"),
         (token.lower() in ctx.slugs, "the slug of a br issue"),
-        (HYPHEN_CODE.fullmatch(token) is not None and token == token.upper(), "letters and a number with a hyphen"),
+        (HYPHEN_CODE.fullmatch(token) is not None and token == token.upper() and token != token.lower(),
+         "capitals and a number with a hyphen"),
         (token in ctx.bare, "a file of the project"),
     )
     return next((reason for hit, reason in checks if hit), None)
 
 
-def classify(token: str, ctx: Context, files: bool = True) -> Optional[Tuple[str, str]]:
+def classify(token: str, ctx: Context) -> Optional[Tuple[str, str]]:
     """("hard" | "soft", reason) for a token of technical shape, None for a word. A term does not
     change this: the terms only excuse a soft token (`refused`)."""
-    reason = hard_reason(token, ctx, files)
+    reason = hard_reason(token, ctx)
     if reason:
         return "hard", reason
     reason = soft_reason(token, ctx)
@@ -237,14 +246,15 @@ def advice(found: List[Tuple[str, str]]) -> str:
     text = f"names {', '.join(t for t, _ in found)}; it is a title in Linear, read by a person: reword it in words"
     soft = [t for t, kind in found if kind == "soft"]
     if soft:
-        text += f", or, for a product or technology name, allow it: roadmap.py term add {' '.join(map(shlex.quote, soft))}"
+        dashes = "-- " if any(t.startswith("-") for t in soft) else ""
+        text += f", or, for a product or technology name, allow it: roadmap.py term add {dashes}{' '.join(map(shlex.quote, soft))}"
     return text
 
 
 def body_codes(text: str, ctx: Context) -> Tuple[List[str], List[str]]:
     """The ids a body names, anywhere in it, and the plan numbers and step numbers outside a code
     span that no term allows. A body may name a file."""
-    ids = sorted({t for t in tokens(text) if hard_reason(t, ctx, files=False)})
+    ids = sorted({t for t in tokens(text) if hard_reason(t, ctx, title=False)})
     plain = BACKTICKED.sub(" ", text)
     shapes = {m.group(0) for pattern in (DOTTED_STEP, PLAN_NUMBER) for m in pattern.finditer(plain)}
     return ids, sorted(shapes - set(ids) - ctx.terms)

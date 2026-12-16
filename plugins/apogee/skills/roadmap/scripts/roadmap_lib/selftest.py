@@ -573,6 +573,23 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
           tracker_ids({"items": {"F-01": {"linear": "MIS-12", "youtrack": "TG-7"}, "T-01": {"linear": "0f3a-uuid"}},
                        "milestones": {"main:M1": {"linear": "3b1c"}}, "steps": {"e1": {"linear": "MIS-14"}}}),
           ["MIS-12", "TG-7", "MIS-14"])
+    check("a script or a submodule deep in the tree does not make its name a file, and a caseless script has no capitals",
+          (refused("Account setup and deploy to web", make_context(files=["bin/setup", "scripts/deploy", "apps/web/x.ts"])),
+           refused("\u05d1-2026 \u05e9\u05dc\u05d1-2", NO_CONTEXT)), ([], []))
+    check("a name shaped like an id the tool does not issue is a term's to allow, a milestone id is not",
+          [classify(t, NO_CONTEXT) and classify(t, NO_CONTEXT)[0] for t in ("K-12", "A-10", "M365", "M2", "F-16")],
+          ["soft", "soft", "soft", "hard", "hard"])
+    weak = make_context(BrKnown(["core-stand-caddyfile-zlgq", "core-stand-caddyfile-zlgq.2", "core-abc.3"], ["core"]))
+    check("a br hash without a digit is an id with its slug or its step, and a word with a number is not",
+          [bool(refused(t, weak)) for t in ("stand-caddyfile-zlgq", "zlgq.2", "abc.3", "top-3", "abc", "zlgq")],
+          [True, True, True, False, False, False])
+    check("a tracker key is read in its own case and in lower case, a product name in mixed case is not one",
+          [classify(t, make_context(tracker=["IOS-3"]))[0] for t in ("IOS-17", "ios-17", "iOS-17")], ["hard", "hard", "soft"])
+    check("a body keeps a milestone id in a code span and not outside one",
+          (check_bodies(body_item("short"), {"b.md": "Result: built for `M2` chips"}.get, None, NO_CONTEXT, sections),
+           len(check_bodies(body_item("short"), {"b.md": "Result: built for M2 chips"}.get, None, NO_CONTEXT, sections))), ([], 1))
+    check("the advice passes a word that starts with a dash after --",
+          advice([("--flag", "soft")]).endswith("roadmap.py term add -- --flag"), True)
     coded = started.replace("- [ ] F-01 One", "- [ ] F-01 One (R38)", 1).replace("## M1 Core:", "## M1 Core E5:", 1)
     check("the title problems name the line, the subject and the tokens, in a finished milestone too",
           ([(p.ref, p.subject, [t for t, _ in p.found]) for p in title_problems(parse_roadmap(coded).milestones, NO_CONTEXT)],

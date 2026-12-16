@@ -51,7 +51,7 @@ ask `br` only when that project has .beads/.
   sync    writes sync/ops.json, the Linear operations that publish what changed since links.json,
           and names the bodies to write for new issues and milestones (trackers.json configures it);
           --check refuses a run whose bodies are missing, in another script or naming an id;
-          both refuse first, with the same text as lint, a title in the roadmap that holds a token
+          both refuse first, for the same reason as lint, a title in the roadmap that holds a token
           of technical shape (an id, a file, a plan number, an identifier) no term allows
   record  merges sync/results.json, written by the apogee:tracker agent, into links.json
   pull    compares sync/snapshot.json, Linear as the agent read it, with links.json
@@ -302,11 +302,14 @@ def project_repos(git: Git) -> List[str]:
 
 
 def tracked_files(git: Git) -> List[str]:
-    """Every file git tracks in the project and its submodules, relative to each repository."""
+    """Every file git tracks in the project and its submodules, relative to each repository. A
+    submodule's own entry in the project's index is a directory, not a file."""
+    repos = project_repos(git)
+    modules = {os.path.relpath(path, repos[0]) for path in repos[1:]}
     files: List[str] = []
-    for path in project_repos(git):
+    for path in repos:
         files += (git_runner(path)(["-c", "core.quotepath=false", "ls-files"]) or "").splitlines()
-    return files
+    return [name for name in files if name not in modules]
 
 
 def title_context(directory: str, git: Git) -> Context:
@@ -439,7 +442,8 @@ def run_term(args: argparse.Namespace) -> int:
     project = load_project(args.dir, git_runner(os.getcwd()))
     terms = load_terms(project.dir)
     if args.action == "list":
-        print("\n".join(f"{word} {added}" for word, added in sorted(terms.items())))
+        for word, added in sorted(terms.items()):
+            print(f"{word} {added}")
         return 0
     if not args.words:
         raise InputError(f"term {args.action} needs at least one word")
@@ -447,7 +451,7 @@ def run_term(args: argparse.Namespace) -> int:
         missing = [word for word in args.words if word not in terms]
         if missing:
             raise Refusal(f"not a term: {', '.join(missing)}")
-        for word in args.words:
+        for word in dict.fromkeys(args.words):
             del terms[word]
             print(f"removed {word}")
     else:

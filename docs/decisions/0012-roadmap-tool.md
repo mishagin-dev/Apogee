@@ -410,4 +410,3 @@ refused once after the update, until the session adds them as terms; titles of s
 milestones are checked now and may need rewording. Bodies keep their softer rule (a file name
 and a technology name may stand there); only the first class widened for them. The blocking
 surface of ADR 0005 is unchanged: this is a refusal of a tool's own command, not a hook.
-

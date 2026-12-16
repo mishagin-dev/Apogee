@@ -13,7 +13,7 @@ from .model import (
     ANSWER_BY, AS_IS, BACKTICKED, FEATURE_LINE, ITEM_ID, LINK_KINDS, QUESTION_LINE, Line, Refusal,
     ScopeItem, parse_scope, split_blocks, split_lines,
 )
-from .codes import Context, advice, body_codes, load_terms, refused
+from .codes import Context, advice, body_codes, refused
 from .links import Item, Project, all_epics, labelled_non_epics
 
 
@@ -98,11 +98,10 @@ def body_sections(linear: Dict[str, Any]) -> Dict[str, str]:
 
 
 def inputs_fingerprint(project: Project, config: Dict[str, Any]) -> str:
-    """What `sync_plan` reads from files, and the terms the check of the titles reads: the tracks'
-    texts, analysis.md, trackers.json, links.json and terms.json. A change in any of them makes the
-    operations written from the old ones stale."""
-    inputs = {"texts": project.texts, "analysis": project.analysis, "trackers": config, "links": project.links,
-              "terms": load_terms(project.dir)}
+    """What `sync_plan` reads from files: the tracks' texts, analysis.md, trackers.json and links.json.
+    A change in any of them makes the operations written from the old ones stale. The terms are not
+    among them: no operation depends on one, and the titles are judged anew on every run."""
+    inputs = {"texts": project.texts, "analysis": project.analysis, "trackers": config, "links": project.links}
     text = json.dumps(inputs, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
 

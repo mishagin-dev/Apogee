@@ -145,7 +145,7 @@ reminder reads only these lines; **[lint]** checks them against the body.
     project; a tracker id whose key `links.json` holds (`MIS-116`); a tracked file or path
     (`main.rs`, `crates/core`).
   - **Refused unless the word is a term**: letters and digits in one word (`E5`, `R38`, `S3`,
-    `OAuth2`), a commit hash, `_`, a path or `::`, a dot inside a name (`Node.js`, `.env`), a
+    `OAuth2`), a commit hash, `_`, a path, a colon between words (`std::fmt`, `a:b`; `12:30` passes), a dot inside a name (`Node.js`, `.env`), a
     capital inside a word (`syncPlan`, `GitHub`), a call (`run()`), a flag, a variable or an
     assignment, the multi-word slug of a `br` issue (`stand-caddyfile`), capitals with a number
     after a hyphen (`UTF-8`, `E-5`), a tracked file without an extension (`Caddyfile`).
