@@ -155,12 +155,16 @@ close_zone() {
 
   [ -z "$(git -C "$wt" status --porcelain --ignore-submodules=all)" ] || die "uncommitted changes in the superproject worktree"
   # Removing the worktree deletes ignored files with it, and the local-only tooling is ignored.
-  local notes
-  local names
-  names=$(sed -e '/^#/d' -e '/^[[:space:]]*$/d' -e 's#^/##' -e 's#/$##' "$EXCLUDE_LIST")
+  local notes name
+  local specs=()
+  # Pathspecs from the worktree root: the same names inside dependencies (node_modules) belong
+  # to third-party packages and are build output, removed with the worktree like the rest.
+  while IFS= read -r name; do
+    specs+=(":(top,literal)$name")
+  done < <(sed -e '/^#/d' -e '/^[[:space:]]*$/d' -e 's#^/##' -e 's#/$##' "$EXCLUDE_LIST")
   # Files, not directories: an empty docs/apogee/ left after moving the notes out is no loss.
   notes=$(git -C "$wt" status --porcelain --ignored=traditional --untracked-files=all \
-      --ignore-submodules=all | sed -n 's/^!! //p' | grep -F -f <(printf '%s\n' "$names") || true)
+      --ignore-submodules=all -- "${specs[@]}" | sed -n 's/^!! //p')
   [ -z "$notes" ] || die "local-only files in the worktree would be deleted; move them to $root first:
 $notes"
   for p in $wpaths $rpaths; do

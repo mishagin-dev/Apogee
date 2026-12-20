@@ -94,6 +94,17 @@ rc=0; (cd "$WT" && /bin/bash "$ZONE" close) >/dev/null 2>&1 || rc=$?
 check "close stops on local-only files in the worktree" '[ "$rc" -ne 0 ] && [ -e "$WT/docs/apogee/zone-only.md" ]'
 mv "$WT/docs/apogee/zone-only.md" "$ROOT/docs/apogee/zone-only.md"
 
+printf '%s\n' /CLAUDE.md /.claude/ /node_modules/ >> "$ROOT/.git/info/exclude"
+: > "$WT/CLAUDE.md"
+rc=0; (cd "$WT" && /bin/bash "$ZONE" close) >/dev/null 2>&1 || rc=$?
+check "close stops on a CLAUDE.md at the worktree root" '[ "$rc" -ne 0 ] && [ -e "$WT/CLAUDE.md" ]'
+rm "$WT/CLAUDE.md"
+# Dependencies ship files with the tooling's names; they are build output, removed with the worktree.
+mkdir -p "$WT/node_modules/pkg/.claude" "$WT/node_modules/pkg/docs/apogee"
+: > "$WT/node_modules/pkg/AGENTS.md"
+: > "$WT/node_modules/pkg/.claude/settings.local.json"
+: > "$WT/node_modules/pkg/docs/apogee/x.md"
+
 rc=0; (cd "$WT" && /bin/bash "$ZONE" close) >/dev/null 2>"$SANDBOX/close.err" || rc=$?
 [ "$rc" -eq 0 ] || sed 's/^/     close: /' "$SANDBOX/close.err"
 check "close succeeds" '[ "$rc" -eq 0 ]'
