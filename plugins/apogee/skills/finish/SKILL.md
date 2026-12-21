@@ -79,8 +79,9 @@ tree, a failing gate, open steps), STOP and surface it.
    on the branch. The full suite is not run here; it belongs to the release preparation and CI.
 7. **Finish.** A zone worktree (`git config --worktree --get apogee.zone` succeeds: it prints
    the zone's submodules, or an empty line for a zone in a repository without submodules) closes
-   itself: inside it, run
-   `bash "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/zone-worktree.sh" close`. It merges each
+   itself: run
+   `(cd <worktree> && bash "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/zone-worktree.sh" close)`,
+   in a subshell, so the session's shell does not stand in the directory close removes. It merges each
    zone submodule's branch into that submodule's develop with git flow from the main checkout,
    pins the superproject branch to them, and removes the worktrees (without submodules it only
    removes the worktree); then run the
@@ -136,12 +137,14 @@ tree, a failing gate, open steps), STOP and surface it.
    tail, the first error, a `bugfix` unit offered, never a fix committed on `develop`). Nothing
    here blocks: `develop` is pushed and a human reads the report. Unattended (run-plan,
    `/apogee:unattended`): the result goes into the handoff instead of a question.
-9. **Close the epic** (beads): `br epic close-eligible`; log
+9. **Close the epic** (beads): this branch's epic only,
+   `br close <epicId> --actor "${BR_ACTOR:-assistant}"`; not
+   `br epic close-eligible`, which also closes the epics of branches not merged yet. Log
    `br comments add <epicId> --message "finish: merged <branch> into develop"`.
 
    **Tick the roadmap item**, in every project, once step 7's merge is done; when step 8 stops,
-   run this before stopping, since the merge is already local (in beads, after
-   `br epic close-eligible`: the tick waits for a closed epic). Beads: `roadmap.py tick [<item>]
+   run this before stopping, since the merge is already local (in beads, after the epic is
+   closed: the tick waits for a closed epic). Beads: `roadmap.py tick [<item>]
    --epic <epicId>` (without an item from step 1 it reads the epic's label). Otherwise, with an
    item from step 1: `roadmap.py tick <item>`. Neither: nothing to tick. It ticks only when the
    epic is closed and no other open epic or labelled issue carries the item (with `br`, that

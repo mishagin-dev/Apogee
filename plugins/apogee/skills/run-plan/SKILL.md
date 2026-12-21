@@ -151,7 +151,7 @@ Repeat until termination (see below). Each iteration:
    to stay honest: the `review-work` loop (tests of the epic's changes, review of the branch,
    fixes, tests again; **closing br steps is not evidence the code works**, and red tests halt the
    loop on the branch), `update-docs`, `public-docs update`, the clean-tree check, the git-flow finish, the push of `develop` (submodules
-   first), and `br epic close-eligible`. Two loop-specific rules on top:
+   first), and the close of this epic. Two loop-specific rules on top:
    - The finish command it issues must carry the tag:
      `APOGEE_RUN_PLAN=1 git flow feature|bugfix finish <slug>`. That arms the open-children DENY,
      fail-closed: if the hook cannot positively confirm every step of this epic is closed, it
