@@ -424,18 +424,25 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("sync creates everything", sorted(by_key), sorted([
         "milestone:main:M1", "milestone:main:M2", "item:F-01", "item:T-01", "item:F-02", "step:e1.1"]))
     check("sync milestone name", by_key["milestone:main:M1"]["args"]["name"], "1.0.0 — Core")
-    check("sync item args", {k: by_key["item:F-01"]["args"][k] for k in ("title", "milestone", "state", "description")},
-          {"title": "One", "milestone": "@milestone:main:M1", "state": "started", "description": "@file:item-F-01.md"})
-    check("sync blocked by", by_key["item:F-02"]["args"]["blockedBy"], ["@item:F-01"])
+    check("a first run names the tools of the new Linear set and the placeholders it needs resolved",
+          ({k: op["tool"] for k, op in by_key.items()}, by_key["milestone:main:M1"]["args"]["project"],
+           first["resolve"]),
+          ({"milestone:main:M1": "linear.CreateProjectMilestone", "milestone:main:M2": "linear.CreateProjectMilestone",
+            "item:F-01": "linear.CreateIssue", "item:T-01": "linear.CreateIssue", "item:F-02": "linear.CreateIssue",
+            "step:e1.1": "linear.CreateIssue"}, {"id": "@project:P"}, {"team": "T", "projects": ["P"]}))
+    check("sync item args", {k: by_key["item:F-01"]["args"][k] for k in ("team", "project", "title", "milestone", "state", "description")},
+          {"team": {"id": "@team"}, "project": {"id": "@project:P"}, "title": "One",
+           "milestone": {"id": "@milestone:main:M1"}, "state": {"type": "started"}, "description": "@file:item-F-01.md"})
+    check("sync blocked by", by_key["item:F-02"]["args"]["relationships"], [{"isBlockedBy": "@item:F-01"}])
     across = Project("dir", {"main": started, "ios": ROADMAP_IOS}, None, lambda since: None, {},
                      ANALYSIS_TWO.replace("## Dependencies\n- none", "## Dependencies\n- F-04 needs F-01, F-03"))
     two_tracks = {"linear": {**config["linear"], "projects": {"main": "P", "ios": "Q"}}}
     across_ops = {op["key"]: op for op in sync_plan(across, two_tracks, {})["ops"]}
     check("a blocker placed in another track is named with that track, one placed in none is left out",
-          (across_ops["item:ios:F-04"]["args"]["blockedBy"], across_ops["item:ios:F-04"]["record"]["blocked_by"]),
-          (["@item:F-01"], ["F-01"]))
-    check("sync step", tuple(by_key["step:e1.1"]["args"][k] for k in ("parentId", "milestone", "state")),
-          ("@item:F-01", "@milestone:main:M1", "completed"))
+          (across_ops["item:ios:F-04"]["args"]["relationships"], across_ops["item:ios:F-04"]["record"]["blocked_by"]),
+          ([{"isBlockedBy": "@item:F-01"}], ["F-01"]))
+    check("sync step", tuple(by_key["step:e1.1"]["args"][k] for k in ("parent", "milestone", "state")),
+          ({"id": "@item:F-01"}, {"id": "@milestone:main:M1"}, {"type": "completed"}))
     check("sync bodies", sorted(b["file"] for b in first["bodies"]),
           ["item-F-01.md", "item-F-02.md", "item-T-01.md", "milestone-main-M1.md", "milestone-main-M2.md", "step-e1-1.md"])
     check("sync step text comes from its body file",
@@ -464,7 +471,10 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     relinked = {op["key"]: op for op in sync_plan(later, config, epics_by_item(later))["ops"]}
     check("an epic linked later rewrites only the item's beads block",
           (relinked["item:F-01"]["args"], relinked["item:F-01"]["block"]["text"], sorted(relinked)),
-          ({"id": results["item:F-01"]["id"]}, "e1; e1.1\ne2; e2.1", ["item:F-01", "step:e2.1"]))
+          ({"issue": {"id": f"@issue:{results['item:F-01']['id']}"}}, "e1; e1.1\ne2; e2.1", ["item:F-01", "step:e2.1"]))
+    check("an issue published without a UUID is named by its identifier, once, in resolve",
+          sync_plan(later, config, epics_by_item(later))["resolve"],
+          {"team": "T", "projects": ["P"], "issues": [results["item:F-01"]["id"]]})
     full_body = f"**Result:** {ru}{{}}\n**Done when:** {ru}\n**How to check:** {ru}"
     files = {"step-e1-1.md": f"# {ru}\n\n{ru}.", "item-F-01.md": full_body.format(" F-01."),
              "item-T-01.md": "", "item-F-02.md": "**Result:** done", "milestone-main-M1.md": f"{ru} e1.",
@@ -629,11 +639,11 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     check("a labelled task or bug counts: state, beads block, no sub-issue, no note",
           (planned_ops["item:T-01"]["args"]["state"], planned_ops["item:T-01"]["block"]["text"],
            sorted(k for k in planned_ops if k.startswith("step")), [n for n in planned["notes"] if "T-01" in n]),
-          ("started", "p-t1\np-t2", ["step:e1.1"], []))
+          ({"type": "started"}, "p-t1\np-t2", ["step:e1.1"], []))
     check("labelled issues follow the epics in the beads block",
           beads_text([{"id": "e1", "steps": []}], [{"id": "a-1"}]), "e1\na-1")
     check("only an open task leaves the item unstarted",
-          {op["key"]: op["args"]["state"] for op in sync_plan(on_task, config, epics_by_item(on_task))["ops"]
+          {op["key"]: op["args"]["state"]["type"] for op in sync_plan(on_task, config, epics_by_item(on_task))["ops"]
            if op["key"] == "item:T-01"}, {"item:T-01": "unstarted"})
     in_steps = {**epic("e1.1", "closed", ["roadmap:F-01"]), "issue_type": "task"}
     on_step = Project("dir", {"main": started}, fake_br([e1, in_steps]), lambda since: None, {}, analysis)
@@ -687,17 +697,80 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     done = started.replace("- [ ] F-01 One", "- [x] F-01 One")
     again = sync_plan(project(done, links), config, epics_by_item(project(done, links)))["ops"]
     check("sync sends only the change", [(op["key"], op["args"]) for op in again],
-          [("item:F-01", {"id": results["item:F-01"]["id"], "state": "completed"})])
+          [("item:F-01", {"issue": {"id": f"@issue:{results['item:F-01']['id']}"}, "state": {"type": "completed"}})])
+    unblocked = {**links, "items": {**links["items"], "F-02": {**links["items"]["F-02"], "blocked_by": []}}}
+    check("sync adds a blocker to a published item",
+          [(op["key"], op["tool"], op["args"]) for op in sync_plan(project(started, unblocked), config,
+                                                                   epics_by_item(project(started, unblocked)))["ops"]],
+          [("item:F-02", "linear.UpdateIssue", {"issue": {"id": f"@issue:{results['item:F-02']['id']}"},
+                                                "issueRelations": [{"isBlockedBy": f"@issue:{results['item:F-01']['id']}"}]})])
+    renamed = started.replace("## M1 Core:", "## M1 Kernel:", 1)
+    check("sync renames a published milestone",
+          [(op["key"], op["tool"], op["args"]) for op in sync_plan(project(renamed, links), config,
+                                                                   epics_by_item(project(renamed, links)))["ops"]],
+          [("milestone:main:M1", "linear.UpdateProjectMilestone",
+            {"projectMilestone": {"id": links["milestones"]["main:M1"]["linear"]}, "name": "1.0.0 \u2014 Kernel"})])
     partial, failed = record_results({}, first["ops"], {"item:F-01": {"id": "L-1"}, "item:T-01": {"error": "boom"}})
     check("record a partial run", (len(failed), "F-01" in partial["items"], "T-01" in partial["items"]), (5, True, False))
     foreign, failed = record_results({}, [{"key": "youtrack:TG-1", "record": {}}, first["ops"][2]],
                                      {"youtrack:TG-1": {"id": "TG-1"}, first["ops"][2]["key"]: {"id": "L-1"}})
     check("record skips an operation key it does not know and reports it",
           (failed, sorted(foreign["items"])), (["youtrack:TG-1: not a Linear operation of sync, not recorded"], ["F-01"]))
+    returned = {op["key"]: {"id": f"L-{n}", "uuid": f"u-{n}"} for n, op in enumerate(first["ops"])
+                if op["key"].startswith(("item:", "step:"))}
+    returned.update({op["key"]: {"id": f"ms-{n}"} for n, op in enumerate(first["ops"]) if op["key"].startswith("milestone:")})
+    resolved = {"team": "team-uuid", "projects": {"P": "proj-uuid"}, "issues": {}}
+    stored, failed = record_results({}, first["ops"], {**returned, "resolved": resolved}, "T")
+    check("record keeps an issue's UUID and the team and project UUIDs, a milestone gets no UUID field",
+          (failed, stored["items"]["F-01"]["uuid"], stored["steps"]["e1.1"]["uuid"], stored["linear_ids"],
+           sorted(stored["milestones"]["main:M1"])),
+          ([], returned["item:F-01"]["uuid"], returned["step:e1.1"]["uuid"],
+           {"team": {"T": "team-uuid"}, "projects": {"P": "proj-uuid"}}, ["linear", "name"]))
+    check("a result without a UUID is accepted and leaves none",
+          "uuid" in record_results({}, first["ops"][2:3], {first["ops"][2]["key"]: {"id": "L-1"}})[0]["items"]["F-01"], False)
+    check("every link kind still reads the links with the linear_ids key, and rebuilding them keeps it",
+          (sorted(tracker_ids(stored)), sorted(record_results(stored, [], {})[0]),
+           sorted(set_linear(project(started, stored), "T-01", "MIS-5")[0])),
+          (sorted(v["id"] for k, v in returned.items() if k.startswith(("item:", "step:"))),
+           ["items", "linear_ids", "milestones", "steps"], ["items", "linear_ids", "milestones", "steps"]))
+    done_later = Project("dir", {"main": started.replace("- [ ] F-01 One", "- [x] F-01 One")}, fake_br([e1, e2]),
+                         lambda since: None, stored, analysis)
+    stored_plan = sync_plan(done_later, config, epics_by_item(done_later))
+    stored_ops = {op["key"]: op["args"] for op in stored_plan["ops"]}
+    check("a later run with the UUIDs stored writes them, and has nothing to resolve",
+          (stored_ops["item:F-01"], stored_ops["step:e2.1"]["team"], stored_ops["step:e2.1"]["project"],
+           stored_ops["step:e2.1"]["parent"], stored_ops["step:e2.1"]["milestone"], stored_plan["resolve"]),
+          ({"issue": {"id": returned["item:F-01"]["uuid"]}, "state": {"type": "completed"}}, {"id": "team-uuid"},
+           {"id": "proj-uuid"}, {"id": returned["item:F-01"]["uuid"]}, {"id": "ms-0"}, {}))
+    check("a run with nothing to send resolves nothing",
+          (lambda plan: (plan["ops"], plan["resolve"]))(sync_plan(project(started, stored), config,
+                                                                  epics_by_item(project(started, stored)))),
+          ([], {}))
+    no_uuid = {**links, "items": {**links["items"], "F-02": {**links["items"]["F-02"], "linear": "MIS-9"}}}
+    m2_ask = project(m2_started, no_uuid)
+    ask = sync_plan(m2_ask, config, epics_by_item(m2_ask))
+    check("an issue published without a UUID is named @issue:<identifier> and listed in resolve",
+          (ask["ops"][0]["args"]["issue"], ask["resolve"]), ({"id": "@issue:MIS-9"}, {"issues": ["MIS-9"]}))
+    answered = {"item:F-02": {"id": "MIS-9"}, "item:T-01": {"error": "boom"},
+                "resolved": {**resolved, "issues": {"MIS-9": "u-nine"}}}
+    answered_links, failed = record_results(no_uuid, ask["ops"] + [{"key": "item:T-01", "record": {}}], answered, "T")
+    check("record stores what was resolved when an operation failed, and does not report it as a failure",
+          (failed, answered_links["items"]["F-02"]["uuid"], answered_links["linear_ids"]["team"]),
+          (["item:T-01: boom"], "u-nine", {"T": "team-uuid"}))
+    m2_done = project(m2_started.replace("- [ ] F-02 Two", "- [x] F-02 Two"), answered_links)
+    next_ask = sync_plan(m2_done, config, epics_by_item(m2_done))
+    check("the UUID resolved once is written the next time",
+          ([op["args"]["issue"] for op in next_ask["ops"] if op["key"] == "item:F-02"], next_ask["resolve"]),
+          ([{"id": "u-nine"}], {}))
+    adopted_again, _ = set_linear(project(started, stored), "F-01", "MIS-77")
+    check("an item bound to another issue loses the UUID of the old one",
+          ("uuid" in adopted_again["items"]["F-01"], set_linear(project(started, stored), "F-01",
+                                                                stored["items"]["F-01"]["linear"])[0]["items"]["F-01"]["uuid"]),
+          (False, returned["item:F-01"]["uuid"]))
     dropped = started.replace("- status: active", "- status: dropped", 1).replace("- [ ] F-01 One", "- [x] F-01 One")
     gone = sync_plan(project(dropped, {}), config, epics_by_item(project(dropped, {})))
     check("sync cancels what a dropped milestone did not finish and leaves a ticked item",
-          {op["key"]: op["args"]["state"] for op in gone["ops"] if op["key"].startswith("item:")},
+          {op["key"]: op["args"]["state"]["type"] for op in gone["ops"] if op["key"].startswith("item:")},
           {"item:F-01": "completed", "item:T-01": "canceled", "item:F-02": "unstarted"})
     check("a dropped milestone asks for no full body",
           {b["item"]: b["length"] for b in gone["bodies"] if b["kind"] == "item"},
@@ -730,7 +803,8 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     cut = {op["key"]: op for op in sync_plan(with_steps(dropped_open, seen), config,
                                              epics_by_item(with_steps(dropped_open, seen)))["ops"]}
     check("under a canceled item an open published step is canceled, a closed one stays and an unpublished one is not created",
-          ({k: op["args"]["state"] for k, op in cut.items() if k.startswith("step:")}, cut["item:F-01"]["args"]["state"]),
+          ({k: op["args"]["state"]["type"] for k, op in cut.items() if k.startswith("step:")},
+           cut["item:F-01"]["args"]["state"]["type"]),
           ({"step:e3.1": "canceled"}, "canceled"))
     try:
         sync_plan(project(started, {}), {}, {})
@@ -746,7 +820,7 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     adopted, _ = set_linear(project(started, {}), "T-01", "MIS-99")
     check("linear adopts an issue", [(op["key"], sorted(op["args"])) for op in sync_plan(
         project(started, adopted), config, {})["ops"] if op["key"] == "item:T-01"],
-          [("item:T-01", ["id", "milestone", "state", "title"])])
+          [("item:T-01", ["issue", "milestone", "state", "title"])])
     no_br = Project("dir", {"main": started}, None, lambda since: None, tracked, analysis)
     check("tick names YouTrack", tick(no_br, "F-01", None)[0], "ticked F-01 in M1; youtrack TG-1")
 
@@ -767,8 +841,10 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
 
     filled = {"milestones": [{"id": "ms-a", "name": "1.0.0 First release"}, {"id": "ms-b", "name": "More"},
                              {"id": "ms-c", "name": "Someday"}],
-              "issues": [{"id": "MIS-1", "title": "one!", "milestone": "1.0.0 First release", "status_type": "backlog"},
-                         {"id": "MIS-2", "title": ru, "parent": "MIS-1", "status_type": "completed",
+              "projects": {"P": "proj-uuid"},
+              "issues": [{"id": "MIS-1", "uuid": "u-1", "title": "one!", "milestone": "1.0.0 First release",
+                          "status_type": "backlog"},
+                         {"id": "MIS-2", "uuid": "u-2", "title": ru, "parent": "MIS-1", "status_type": "completed",
                           "description": f"{ru}.\n\n>>> {ru}\ne1.1\n>>>"},
                          {"id": "MIS-3", "title": "Extra", "parent": "MIS-1"},
                          {"id": "MIS-4", "title": "Check"}, {"id": "MIS-5", "title": "Check"},
@@ -784,12 +860,18 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     bound, lines = bind_apply(fresh, filled, {**plan, "items": {**plan["items"], "T-01": "MIS-4"}}, epics_by_item(fresh))
     check("bind apply", (bound["items"]["F-01"]["milestone"], bound["items"]["F-01"]["state"], len(lines)),
           ("main:M1", "unstarted", 5))
+    check("bind apply keeps the UUIDs of the snapshot: issues that have one, and the projects",
+          ([bound["items"][t].get("uuid") for t in ("F-01", "T-01")], bound["steps"]["e1.1"].get("uuid"),
+           bound["linear_ids"]), (["u-1", None], "u-2", {"team": {}, "projects": {"P": "proj-uuid"}}))
     after = sync_plan(project(started, bound), config, epics_by_item(project(started, bound)))["ops"]
-    check("sync after bind creates only the rest", sorted((op["key"], "id" in op["args"]) for op in after), [
+    check("sync after bind creates only the rest", sorted((op["key"], op["tool"].startswith("linear.Update")) for op in after), [
         ("item:F-01", True), ("item:F-02", False), ("item:T-01", True),
         ("milestone:main:M1", True), ("milestone:main:M2", True), ("step:e1.1", True)])
     check("sync after bind gives a sub-issue its milestone", [op["args"] for op in after if op["key"] == "step:e1.1"],
-          [{"id": "MIS-2", "milestone": "ms-a"}])
+          [{"issue": {"id": "u-2"}, "milestone": {"id": "ms-a"}}])
+    check("sync after bind names an issue bound without a UUID, and a new one needs the team only",
+          (sync_plan(project(started, bound), config, epics_by_item(project(started, bound)))["resolve"]),
+          {"team": "T", "issues": ["MIS-4"]})
     check("sync after bind keeps bodies", [b["file"] for b in sync_plan(
         project(started, bound), config, epics_by_item(project(started, bound)))["bodies"]], ["item-F-02.md"])
     check("bind on a bound project", bind_plan(project(started, bound), filled, {})["items"], {})

@@ -277,7 +277,8 @@ def run_sync(args: argparse.Namespace) -> int:
     allowed_today = sorted(word for word, added in load_terms(project.dir).items() if added == date.today().isoformat())
     if allowed_today:
         plan["notes"].append(f"terms allowed today: {', '.join(allowed_today)}")
-    write_json(sync_path(project, "ops.json"), {"ops": plan["ops"], "inputs_hash": inputs_fingerprint(project, config)})
+    write_json(sync_path(project, "ops.json"), {"ops": plan["ops"], "resolve": plan["resolve"],
+                                                "inputs_hash": inputs_fingerprint(project, config)})
     plan["ops_file"] = sync_path(project, "ops.json")
     plan["bodies"] = [{**b, "file": sync_path(project, b["file"])} for b in plan["bodies"]]
     report(plan, args.json, format_sync)
@@ -393,7 +394,8 @@ def run_record(args: argparse.Namespace) -> int:
     results = read_json(sync_path(project, "results.json"), None)
     if results is None:
         raise Refusal("there is no sync/results.json: the tracker agent has not run the operations")
-    links, failed = record_results(project.links, ops, results)
+    team = (read_json(os.path.join(project.dir, TRACKERS_FILE), {}).get("linear") or {}).get("team")
+    links, failed = record_results(project.links, ops, results, team)
     write_json(os.path.join(project.dir, LINKS_FILE), links)
     os.remove(sync_path(project, "results.json"))
     print(f"recorded {len(ops) - len(failed)} of {len(ops)} operations")

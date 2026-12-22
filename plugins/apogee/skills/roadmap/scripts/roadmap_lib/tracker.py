@@ -7,7 +7,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from .model import (
     ANSWER_BY, AS_IS, BACKTICKED, FEATURE_LINE, ITEM_ID, LINK_KINDS, QUESTION_LINE, Line, Refusal,
@@ -27,6 +27,12 @@ TRACKERS_FILE = "trackers.json"
 
 
 SYNC_DIR = "sync"
+LINEAR_IDS = "linear_ids"
+# Linear's tools take UUIDs only. A UUID links.json holds is written into the operation; one it
+# lacks is a placeholder the tracker agent resolves first and returns in results.json.
+TEAM_REF = "@team"
+PROJECT_REF = "@project:"
+ISSUE_REF = "@issue:"
 DEPENDENCY_LINE = re.compile(rf"^- ({ITEM_ID}) needs (.+)$")
 STEP_STATES = {"closed": "completed", "tombstone": "completed", "in_progress": "started"}
 
@@ -106,11 +112,55 @@ def inputs_fingerprint(project: Project, config: Dict[str, Any]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
 
 
-def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
-    """The Linear operations that bring the published view level with the roadmap.
+def known_id(links: Dict[str, Any], part: str, name: str) -> Optional[str]:
+    """The UUID links.json remembers for a team or project name."""
+    return ((links.get(LINEAR_IDS) or {}).get(part) or {}).get(name)
 
-    An argument `@<key>` is the id another operation of the same run created; `@file:<path>` is a
-    body the main session writes before the run, relative to the sync directory. A br task or bug
+
+def team_ref(links: Dict[str, Any], team: str) -> str:
+    return known_id(links, "team", team) or TEAM_REF
+
+
+def project_ref(links: Dict[str, Any], name: str) -> str:
+    return known_id(links, "projects", name) or f"{PROJECT_REF}{name}"
+
+
+def issue_ref(entry: Dict[str, Any]) -> str:
+    """An issue published before UUIDs were kept has none: its identifier is resolved once."""
+    return entry.get("uuid") or f"{ISSUE_REF}{entry['linear']}"
+
+
+def placeholders(value: Any) -> Iterator[str]:
+    """Every string that starts with `@`, at any depth of an operation's arguments."""
+    if isinstance(value, str):
+        if value.startswith("@"):
+            yield value
+    elif isinstance(value, dict):
+        for inner in value.values():
+            yield from placeholders(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from placeholders(inner)
+
+
+def resolve_needs(ops: List[Dict[str, Any]], team: str) -> Dict[str, Any]:
+    """What the tracker agent resolves to UUIDs before it runs `ops`: the placeholders they use."""
+    found = [p for op in ops for p in placeholders(op.get("args"))]
+    needs: Dict[str, Any] = {
+        "team": team if TEAM_REF in found else None,
+        "projects": sorted({p[len(PROJECT_REF):] for p in found if p.startswith(PROJECT_REF)}),
+        "issues": sorted({p[len(ISSUE_REF):] for p in found if p.startswith(ISSUE_REF)}),
+    }
+    return {key: value for key, value in needs.items() if value}
+
+
+def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """The Linear operations that bring the published view level with the roadmap, and what the
+    tracker agent resolves to UUIDs first (`resolve`).
+
+    An argument `@<key>` is the UUID another operation of the same run created; `@file:<path>` is a
+    body the main session writes before the run, relative to the sync directory; `@team`,
+    `@project:<name>` and `@issue:<identifier>` are UUIDs the agent resolves, once. A br task or bug
     that carries an item's roadmap label links the item like an epic does, without sub-issues."""
     linear = config.get("linear") or {}
     team, projects = linear.get("team"), linear.get("projects") or {}
@@ -137,25 +187,28 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
 
     def ref(kind: str, key: str) -> str:
         known = published[kind].get(key)
-        return known["linear"] if known else f"@{kind[:-1]}:{key}"
+        if not (known and known.get("linear")):
+            return f"@{kind[:-1]}:{key}"
+        return issue_ref(known) if kind == "items" else known["linear"]
 
+    team_id = team_ref(project.links, team)
     for track in project.tracks:
         if track not in projects:
             notes.append(f"track {track} has no Linear project in {TRACKERS_FILE}; not published")
             continue
-        linear_project = projects[track]
+        linear_project = project_ref(project.links, projects[track])
         for m in project.roadmaps[track].milestones:
             key, name = f"{track}:{m.id}", f"{m.value('target')} — {m.name}".strip(" —")
             known = published["milestones"].get(key)
             if known is None:
                 body = f"milestone-{safe_name(key)}.md"
-                ops.append({"key": f"milestone:{key}", "tool": "linear.save_milestone",
-                            "args": {"project": linear_project, "name": name, "description": f"@file:{body}"},
+                ops.append({"key": f"milestone:{key}", "tool": "linear.CreateProjectMilestone",
+                            "args": {"project": {"id": linear_project}, "name": name, "description": f"@file:{body}"},
                             "record": {"name": name}})
                 bodies.append({"file": body, "kind": "milestone", "milestone": key, "name": name})
             elif known.get("name") != name:
-                ops.append({"key": f"milestone:{key}", "tool": "linear.save_milestone",
-                            "args": {"project": linear_project, "id": known["linear"], "name": name},
+                ops.append({"key": f"milestone:{key}", "tool": "linear.UpdateProjectMilestone",
+                            "args": {"projectMilestone": {"id": known["linear"]}, "name": name},
                             "record": {"name": name}})
         for m in project.roadmaps[track].milestones:
             milestone_key = f"{track}:{m.id}"
@@ -177,10 +230,10 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                 youtrack = published["items"].get(item.token, {}).get("youtrack")
                 block = {"title": beads_title, "text": beads_text(item_epics, tasks)}
                 ops += item_ops(item, scope, state, milestone_key, full, blocked, youtrack, youtrack_url,
-                                team, linear_project, published, ref, bodies, block)
+                                team_id, linear_project, published, ref, bodies, block)
                 for epic_info in item_epics:
                     for step in epic_info["steps"]:
-                        ops += step_ops(step, item, milestone_key, team, linear_project, published, ref, bodies,
+                        ops += step_ops(step, item, milestone_key, team_id, linear_project, published, ref, bodies,
                                         {"title": beads_title, "text": str(step.get("id"))}, state == "canceled")
     if project.br is not None and unlinked:
         notes.insert(0, f"{', '.join(unlinked)}: no br epic linked, so the beads block stays empty and the full "
@@ -190,7 +243,7 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
         if known.get("linear") and token not in in_scope:
             notes.append(f"{token} ({known['linear']}) is no longer in a milestone's scope; "
                          "move or cancel it in Linear if that is what the roadmap means")
-    return {"ops": ops, "bodies": bodies, "notes": notes}
+    return {"ops": ops, "resolve": resolve_needs(ops, team), "bodies": bodies, "notes": notes}
 
 
 def beads_text(epics: List[Dict[str, Any]], tasks: Optional[List[Dict[str, Any]]] = None) -> str:
@@ -238,24 +291,25 @@ def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, full:
         bodies.append({"file": body, "kind": "item", "item": item.token, "title": scope.text,
                        "milestone": milestone_key, "youtrack": youtrack, "length": length})
         record["body"] = length
-        args: Dict[str, Any] = {"team": team, "project": linear_project, "title": scope.text, "milestone": milestone,
-                                "state": state, "description": f"@file:{body}"}
+        args: Dict[str, Any] = {"team": {"id": team}, "project": {"id": linear_project}, "title": scope.text,
+                                "milestone": {"id": milestone}, "state": {"type": state},
+                                "description": f"@file:{body}"}
         if blocked:
-            args["blockedBy"] = [ref("items", other) for other in blocked]
+            args["relationships"] = [{"isBlockedBy": ref("items", other)} for other in blocked]
         if youtrack and youtrack_url:
             args["links"] = [{"url": f"{youtrack_url}/issue/{youtrack}", "title": f"YouTrack {youtrack}"}]
             record["youtrack_linked"] = True
-        return with_block([{"key": f"item:{item.token}", "tool": "linear.save_issue", "args": args, "record": record}], block)
-    args = {"id": known["linear"]}
+        return with_block([{"key": f"item:{item.token}", "tool": "linear.CreateIssue", "args": args, "record": record}], block)
+    args = {"issue": {"id": issue_ref(known)}}
     if known.get("title") != scope.text:
         args["title"] = scope.text
     if known.get("milestone") != milestone_key:
-        args["milestone"] = milestone
+        args["milestone"] = {"id": milestone}
     if known.get("state") != state:
-        args["state"] = state
+        args["state"] = {"type": state}
     new_blockers = [other for other in blocked if other not in (known.get("blocked_by") or [])]
     if new_blockers:
-        args["blockedBy"] = [ref("items", other) for other in new_blockers]
+        args["issueRelations"] = [{"isBlockedBy": ref("items", other)} for other in new_blockers]
     if youtrack and youtrack_url and not known.get("youtrack_linked"):
         args["links"] = [{"url": f"{youtrack_url}/issue/{youtrack}", "title": f"YouTrack {youtrack}"}]
         record["youtrack_linked"] = True
@@ -264,7 +318,7 @@ def item_ops(item: Item, scope: ScopeItem, state: str, milestone_key: str, full:
                        "milestone": milestone_key, "youtrack": youtrack, "length": "full", "replaces": "short"})
         args["description"] = f"@file:{body}"
         record["body"] = "full"
-    ops = [{"key": f"item:{item.token}", "tool": "linear.save_issue", "args": args, "record": record}]
+    ops = [{"key": f"item:{item.token}", "tool": "linear.UpdateIssue", "args": args, "record": record}]
     if "description" in args or known.get("beads") != block["text"]:
         return with_block(ops, block, first="beads" not in known)
     return [] if len(args) == 1 else ops
@@ -297,21 +351,22 @@ def step_ops(step: Dict[str, Any], item: Item, milestone_key: str, team: str, li
     known = published["steps"].get(step_id)
     if known is None:
         bodies.append(entry)
-        return with_block([{"key": f"step:{step_id}", "tool": "linear.save_issue", "record": record,
-                            "args": {"team": team, "project": linear_project, **text,
-                                     "parentId": ref("items", item.token),
-                                     "milestone": ref("milestones", milestone_key), "state": state}}], block)
-    args: Dict[str, Any] = {"id": known["linear"]}
+        return with_block([{"key": f"step:{step_id}", "tool": "linear.CreateIssue", "record": record,
+                            "args": {"team": {"id": team}, "project": {"id": linear_project}, **text,
+                                     "parent": {"id": ref("items", item.token)},
+                                     "milestone": {"id": ref("milestones", milestone_key)},
+                                     "state": {"type": state}}}], block)
+    args: Dict[str, Any] = {"issue": {"id": issue_ref(known)}}
     if known.get("milestone") != milestone_key:
-        args["milestone"] = ref("milestones", milestone_key)
+        args["milestone"] = {"id": ref("milestones", milestone_key)}
     if known.get("state") != state:
-        args["state"] = state
+        args["state"] = {"type": state}
     if "body" not in known:
         bodies.append({**entry, "length": "rewrite"})
         args.update(text)
     else:
         record["body"] = known["body"]
-    ops = [{"key": f"step:{step_id}", "tool": "linear.save_issue", "args": args, "record": record}]
+    ops = [{"key": f"step:{step_id}", "tool": "linear.UpdateIssue", "args": args, "record": record}]
     if "description" in args or known.get("beads") != block["text"]:
         return with_block(ops, block)
     return [] if len(args) == 1 else ops
@@ -439,8 +494,23 @@ def check_bodies(ops: List[Dict[str, Any]], read: Callable[[str], Optional[str]]
     return problems
 
 
-def record_results(links: Dict[str, Any], ops: List[Dict[str, Any]], results: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
-    """links.json after a run: every operation that returned an id is remembered with what it sent."""
+def as_dict(value: Any) -> Dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def remember_ids(links: Dict[str, Any], team: Dict[str, str], projects: Dict[str, str]) -> None:
+    """Merges the team and project UUIDs an agent resolved into `links`' `linear_ids`."""
+    if team or projects:
+        known = as_dict(links.get(LINEAR_IDS))
+        links[LINEAR_IDS] = {"team": {**as_dict(known.get("team")), **team},
+                             "projects": {**as_dict(known.get("projects")), **projects}}
+
+
+def record_results(links: Dict[str, Any], ops: List[Dict[str, Any]], results: Dict[str, Any],
+                   team: Optional[str] = None) -> Tuple[Dict[str, Any], List[str]]:
+    """links.json after a run: every operation that returned an id is remembered with what it sent,
+    and with the issue's UUID when it came back. `results["resolved"]` (the UUIDs the agent looked
+    up: the team named `team`, projects, issues) is kept even when operations failed."""
     merged = {kind: dict(links.get(kind, {})) for kind in LINK_KINDS}
     merged.update({k: v for k, v in links.items() if k not in merged})
     failed: List[str] = []
@@ -455,9 +525,18 @@ def record_results(links: Dict[str, Any], ops: List[Dict[str, Any]], results: Di
             continue
         section = merged[f"{kind}s"]
         entry = {**section.get(key, {}), **op.get("record", {}), "linear": result["id"]}
+        if kind != "milestone" and result.get("uuid"):
+            entry["uuid"] = result["uuid"]
         if kind == "item" and "blocked_by" in op.get("record", {}):
             entry["blocked_by"] = sorted(set(section.get(key, {}).get("blocked_by") or []) | set(op["record"]["blocked_by"]))
         section[key] = entry
+    resolved = as_dict(results.get("resolved"))
+    uuids = as_dict(resolved.get("issues"))
+    for kind in ("items", "steps"):
+        merged[kind] = {key: {**entry, "uuid": uuids[entry["linear"]]} if entry.get("linear") in uuids else entry
+                        for key, entry in merged[kind].items()}
+    team_uuid = resolved.get("team")
+    remember_ids(merged, {team: team_uuid} if team and team_uuid else {}, as_dict(resolved.get("projects")))
     return merged, failed
 
 
@@ -509,6 +588,8 @@ def with_item_link(project: Project, token: str, key: str, value: str) -> Tuple[
 def set_linear(project: Project, token: str, issue_id: str) -> Tuple[Dict[str, Any], List[str]]:
     """An issue the owner created in Linear becomes the item's: the next sync updates its structure."""
     item, links = with_item_link(project, token, "linear", issue_id)
+    if project.links.get("items", {}).get(item.token, {}).get("linear") != issue_id:
+        links["items"][item.token].pop("uuid", None)
     return links, [f"{item.token} is published as {issue_id}"]
 
 
@@ -612,10 +693,17 @@ def format_bind(plan: Dict[str, Any]) -> str:
     return "\n".join(lines) or "Linear holds nothing to pair"
 
 
+def with_uuid(entry: Dict[str, Any], issue: Dict[str, Any]) -> Dict[str, Any]:
+    """`entry` carries the snapshot issue's UUID; one it held for another issue is dropped."""
+    entry = {k: v for k, v in entry.items() if k != "uuid"}
+    return {**entry, "uuid": issue["uuid"]} if issue.get("uuid") else entry
+
+
 def bind_apply(project: Project, snapshot: Dict[str, Any], pairs: Dict[str, Any],
                epics: Dict[str, List[Dict[str, Any]]]) -> Tuple[Dict[str, Any], List[str]]:
     """links.json with the pairs of sync/bind.json, as the owner confirmed them. Each entry holds
-    what Linear has now, so the next sync changes only what differs from the roadmap."""
+    what Linear has now, so the next sync changes only what differs from the roadmap. The snapshot's
+    issue UUIDs and project UUIDs are kept with them."""
     links = {**project.links, **{kind: dict(project.links.get(kind, {})) for kind in LINK_KINDS}}
     milestones = {m.get("id"): m for m in snapshot.get("milestones") or []}
     issues = {i.get("id"): i for i in snapshot.get("issues") or []}
@@ -633,18 +721,20 @@ def bind_apply(project: Project, snapshot: Dict[str, Any], pairs: Dict[str, Any]
         if item is None or project.place(item).where == "missing" or linear_id not in issues:
             raise Refusal(f"item pair {token} = {linear_id}: not in the roadmap or not in the snapshot")
         issue = issues[linear_id]
-        links["items"][item.token] = {**links["items"].get(item.token, {}), "linear": linear_id,
-                                      "title": issue.get("title"), "milestone": by_name.get(issue.get("milestone")),
-                                      "state": known_state(issue.get("status_type")), "blocked_by": []}
+        links["items"][item.token] = with_uuid(
+            {**links["items"].get(item.token, {}), "linear": linear_id, "title": issue.get("title"),
+             "milestone": by_name.get(issue.get("milestone")), "state": known_state(issue.get("status_type")),
+             "blocked_by": []}, issue)
         done.append(f"item {item.token} is {linear_id}")
     for step_id, linear_id in (pairs.get("steps") or {}).items():
         if step_id not in step_item or linear_id not in issues:
             raise Refusal(f"step pair {step_id} = {linear_id}: not a step of a linked epic or not in the snapshot")
         issue = issues[linear_id]
-        links["steps"][step_id] = {"linear": linear_id, "item": step_item[step_id], "title": issue.get("title"),
-                                   "body": "owner", "state": known_state(issue.get("status_type")),
-                                   "milestone": by_name.get(issue.get("milestone"))}
+        links["steps"][step_id] = with_uuid(
+            {"linear": linear_id, "item": step_item[step_id], "title": issue.get("title"), "body": "owner",
+             "state": known_state(issue.get("status_type")), "milestone": by_name.get(issue.get("milestone"))}, issue)
         done.append(f"step {step_id} is {linear_id}")
+    remember_ids(links, {}, as_dict(snapshot.get("projects")))
     return links, done
 
 

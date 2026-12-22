@@ -281,9 +281,26 @@ grep -q 'names R38' <<<"$out" && verdict "sync names the code to reword" ok || v
 cmp -s "$sb/ops.good" "$rm_dir/sync/ops.json" && verdict "a refused sync leaves ops.json as it was" ok || verdict "a refused sync leaves ops.json as it was" bad
 cp "$sb/roadmap.good" "$rm_dir/roadmap.md"
 python3 -c 'import json, sys
+ops = json.load(open(sys.argv[1]))
+sys.exit(0 if ops["resolve"] == {"team": "T", "projects": ["P"]} else 1)' "$rm_dir/sync/ops.json" \
+  && verdict "a first sync asks for the team and the project UUIDs" ok || verdict "a first sync: resolve" bad
+# What the tracker agent writes: the UUIDs it looked up, then one result per operation.
+python3 -c 'import json, sys
 ops = json.load(open(sys.argv[1]))["ops"]
-json.dump({op["key"]: {"id": "L-%d" % n} for n, op in enumerate(ops)}, open(sys.argv[2], "w"))' "$rm_dir/sync/ops.json" "$rm_dir/sync/results.json"
+results = {op["key"]: {"id": "L-%d" % n} for n, op in enumerate(ops)}
+for n, op in enumerate(ops):
+    if not op["key"].startswith("milestone:"):
+        results[op["key"]]["uuid"] = "u-%d" % n
+results["resolved"] = {"team": "team-uuid", "projects": {"P": "proj-uuid"}, "issues": {}}
+json.dump(results, open(sys.argv[2], "w"))' "$rm_dir/sync/ops.json" "$rm_dir/sync/results.json"
 expect_rc "record the results" 0 in_proj record
+python3 -c 'import json, sys
+links = json.load(open(sys.argv[1]))
+ok = links["linear_ids"] == {"team": {"T": "team-uuid"}, "projects": {"P": "proj-uuid"}} \
+    and all(e["uuid"].startswith("u-") for kind in ("items", "steps") for e in links[kind].values()) \
+    and all("uuid" not in e for e in links["milestones"].values())
+sys.exit(0 if ok else 1)' "$rm_dir/links.json" \
+  && verdict "record remembers the UUIDs and the resolved team and project" ok || verdict "record remembers the UUIDs" bad
 run in_proj sync
 [ "$out" = "Linear is level with the roadmap" ] && verdict "sync after record has nothing to send" ok || verdict "sync after record: $out" bad
 # A br slug standing alone in an item's line is refused like any other token of technical shape,
@@ -375,8 +392,14 @@ git -C "$proj" -c user.name=t -c user.email=t@example.com commit -q --allow-empt
 run in_proj sync
 python3 -c 'import json, sys
 ops = json.load(open(sys.argv[1]))["ops"]
-sys.exit(0 if any(o["key"].endswith("F-02") and o["args"].get("state") == "started" for o in ops) else 1)' "$rm_dir/sync/ops.json" \
+sys.exit(0 if any(o["key"].endswith("F-02") and o["args"].get("state") == {"type": "started"} for o in ops) else 1)' "$rm_dir/sync/ops.json" \
   && verdict "sync moves the item of an open branch to started" ok || verdict "sync, open branch: $out" bad
+python3 -c 'import json, sys
+doc = json.load(open(sys.argv[1]))
+uuid = json.load(open(sys.argv[2]))["items"]["F-02"]["uuid"]
+op = next(o for o in doc["ops"] if o["key"].endswith("F-02"))
+sys.exit(0 if op["args"]["issue"] == {"id": uuid} and doc["resolve"] == {} else 1)' "$rm_dir/sync/ops.json" "$rm_dir/links.json" \
+  && verdict "the next sync writes the recorded UUID and has nothing to resolve" ok || verdict "the next sync: UUIDs" bad
 git -C "$proj" checkout -q -b other
 git -C "$proj" branch -q -D feature/sign-in
 run in_proj sync
