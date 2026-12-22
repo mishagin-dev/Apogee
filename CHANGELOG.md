@@ -4,6 +4,28 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.8.2] - 2026-12-22
+
+### Fixed
+- `apogee:roadmap`: publishing works with Linear's new tool set. Linear replaced `save_issue`,
+  `save_milestone`, `get_issue`, `list_issues` and `list_milestones` with tools that take UUIDs
+  (`CreateIssue`, `UpdateIssue`, `CreateProjectMilestone`, `UpdateProjectMilestone`), so every
+  `publish` and `pull` of 5.8.1 fails. `sync` now writes each operation in the new tool's shape
+  and lists what the tracker has to read first (the team, the projects, issues published
+  earlier); `record` keeps those UUIDs in `links.json`, so each is read once.
+- `apogee:tracker`: a project is found by its exact name, an issue by its own identifier, and
+  the snapshot reads archived issues too, so `pull` does not report them as gone.
+- `/apogee:finish`: only the finished branch's epic is closed. `br epic close-eligible` also
+  closed the epics of branches not merged yet, and the roadmap item was ticked too early.
+- `/apogee:start`, `/apogee:finish`: a zone worktree closes when a dependency ships its own
+  `AGENTS.md` or `.claude/` directory (under `node_modules`, for one); the local-only names are
+  matched at the worktree root only.
+
+### When updating
+- The session's Linear server must offer the new tools (`CreateIssue`); the earlier set is not
+  supported. A roadmap already published needs no migration: its issues are read on the first
+  run that changes them.
+
 ## [5.8.1] - 2026-12-16
 
 ### Fixed
