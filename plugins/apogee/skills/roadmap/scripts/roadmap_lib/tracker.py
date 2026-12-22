@@ -499,7 +499,7 @@ def as_dict(value: Any) -> Dict[str, Any]:
 
 
 def remember_ids(links: Dict[str, Any], team: Dict[str, str], projects: Dict[str, str]) -> None:
-    """Adds the team and project UUIDs an agent resolved to `links`' top level, replacing `linear_ids`."""
+    """Merges the team and project UUIDs an agent resolved into `links`' `linear_ids`."""
     if team or projects:
         known = as_dict(links.get(LINEAR_IDS))
         links[LINEAR_IDS] = {"team": {**as_dict(known.get("team")), **team},

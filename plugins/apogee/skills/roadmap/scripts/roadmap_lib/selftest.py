@@ -698,6 +698,18 @@ def self_test_tracker(started: str, check: Callable[[str, object, object], None]
     again = sync_plan(project(done, links), config, epics_by_item(project(done, links)))["ops"]
     check("sync sends only the change", [(op["key"], op["args"]) for op in again],
           [("item:F-01", {"issue": {"id": f"@issue:{results['item:F-01']['id']}"}, "state": {"type": "completed"}})])
+    unblocked = {**links, "items": {**links["items"], "F-02": {**links["items"]["F-02"], "blocked_by": []}}}
+    check("sync adds a blocker to a published item",
+          [(op["key"], op["tool"], op["args"]) for op in sync_plan(project(started, unblocked), config,
+                                                                   epics_by_item(project(started, unblocked)))["ops"]],
+          [("item:F-02", "linear.UpdateIssue", {"issue": {"id": f"@issue:{results['item:F-02']['id']}"},
+                                                "issueRelations": [{"isBlockedBy": f"@issue:{results['item:F-01']['id']}"}]})])
+    renamed = started.replace("## M1 Core:", "## M1 Kernel:", 1)
+    check("sync renames a published milestone",
+          [(op["key"], op["tool"], op["args"]) for op in sync_plan(project(renamed, links), config,
+                                                                   epics_by_item(project(renamed, links)))["ops"]],
+          [("milestone:main:M1", "linear.UpdateProjectMilestone",
+            {"projectMilestone": {"id": links["milestones"]["main:M1"]["linear"]}, "name": "1.0.0 \u2014 Kernel"})])
     partial, failed = record_results({}, first["ops"], {"item:F-01": {"id": "L-1"}, "item:T-01": {"error": "boom"}})
     check("record a partial run", (len(failed), "F-01" in partial["items"], "T-01" in partial["items"]), (5, True, False))
     foreign, failed = record_results({}, [{"key": "youtrack:TG-1", "record": {}}, first["ops"][2]],

@@ -65,7 +65,9 @@ an issue alike, so `sync` writes a UUID where `links.json` holds one and otherwi
 tracker reads those first, and `record` keeps them: an issue's `uuid` beside its identifier,
 the team and the projects under `linear_ids`. Each is read once; a roadmap published before
 this has its issues read on the first run that changes them. A project renamed in Linear is
-renamed in `trackers.json` too, and is read again under the new name.
+renamed in `trackers.json` too, and is read again under the new name. A team or a project
+deleted and made again under the same name has a new UUID: remove its line from `linear_ids`
+in `links.json`, and the next run reads it again.
 
 ## publish
 

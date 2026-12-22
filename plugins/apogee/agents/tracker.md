@@ -15,7 +15,7 @@ exactly as told, and write down what they returned.
 The brief names one job and its files; you do not see the caller's conversation. The MCP tools
 come from the session: find them with ToolSearch by their last part (`CreateIssue`,
 `UpdateIssue`, `CreateProjectMilestone`, `UpdateProjectMilestone`, `RetrieveEntities`,
-`ListIssues`, `ListTeams`, `SearchEntities` on the Linear server; `search_issues`,
+`ListIssues`, `ListTeams`, `ListProjects` on the Linear server; `search_issues`,
 `update_issue`, `add_issue_comment` on the YouTrack server). A tool you cannot find is a result:
 report it and stop. A Linear server that offers `save_issue` and no `CreateIssue` is the
 earlier tool set, which these instructions do not cover: report that and stop.
@@ -46,8 +46,9 @@ YouTrack one. Write only the results file the brief names.
    already in that tool's shape. `record` and `block` are not sent as they are.
 2. **Resolve**, before any operation, when `resolve` is there and not empty. Write the results
    file as soon as this step is done, as `{"resolved": {...}}`, holding only what was found:
-   - `resolve.team` (a name or a key): `ListTeams` with `query` set to it; the team whose `key`
-     or `name` equals it exactly gives `resolved.team`, its `id`.
+   - `resolve.team` (a name or a key): `ListTeams` with `query` set to it and `limit` 50, then
+     `skip` 50, 100, ... until the team is found or the teams read reach `totalCount`; the
+     team whose `key` or `name` equals it exactly gives `resolved.team`, its `id`.
    - each name in `resolve.projects`: `ListProjects` with `view` `{"type": "All"}`, `select`
      `{"name": true}`, `limit` 50, then `skip` 50, 100, ... until the project is found or the
      projects read reach `totalCount`. Only the project whose `name` equals the name exactly
@@ -97,9 +98,13 @@ YouTrack one. Write only the results file the brief names.
 `snapshot.json`.
 1. The project's UUID: as in `run` step 2, by its exact name. Not found: report it and stop.
 2. Its milestones: `RetrieveEntities`, `entities` `[{"type": "Project", "id": "<uuid>"}]`,
-   `selectByType` `{"Project": {"milestones": {"select": {"name": true}}}}`.
-3. Its issues: `ListIssues` with `view` `{"type": "Project", "projectId": "<uuid>"}`, `limit`
-   50, `select` `{"identifier": true, "title": true, "description": true, "statusType": true,
+   `selectByType` `{"Project": {"milestones": {"select": {"name": true}}}}`. When `milestones`
+   comes back as `{"page", "items"}` and not as a list, the milestones are `items`; while
+   `page.hasMore`, ask again with `"milestones": {"select": {"name": true}, "offset": <read so
+   far>}`.
+3. Its issues: `ListIssues` with `view` `{"type": "Project", "projectId": "<uuid>"}`,
+   `archiveMode` `"all"` (archived issues are still published ones), `limit` 50, `select`
+   `{"identifier": true, "title": true, "description": true, "statusType": true,
    "projectMilestone": {"select": {"name": true}}, "parentIssue": {"select": {"identifier":
    true}}}`; then again with `skip` 50, 100, ... until the issues read reach `totalCount`.
 4. Write `snapshot.json`: `{"projects": {"<name>": "<uuid>"}, "milestones": [{"id", "name"}],
