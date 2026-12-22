@@ -410,3 +410,34 @@ refused once after the update, until the session adds them as terms; titles of s
 milestones are checked now and may need rewording. Bodies keep their softer rule (a file name
 and a technology name may stand there); only the first class widened for them. The blocking
 surface of ADR 0005 is unchanged: this is a refusal of a tool's own command, not a hook.
+
+## Amendment (2026-12-22) — Linear's tools take UUIDs
+
+Linear replaced the tool set of its MCP server: `save_issue`, `save_milestone`, `get_issue`,
+`list_issues` and `list_milestones` are gone, and with them the references by name. The new
+tools (`CreateIssue`, `UpdateIssue`, `CreateProjectMilestone`, `UpdateProjectMilestone`) take a
+UUID for a team, a project, a milestone, an issue and a parent; only `RetrieveEntities` reads an
+issue by its identifier.
+
+1. **The script writes the tool's own arguments.** `sync` emits each operation under the new
+   tool's name and in its shape (`{"issue": {"id": ...}}`, `{"state": {"type": ...}}`,
+   `relationships` and `issueRelations` for blockers). The tracker substitutes references and
+   calls; it maps no field. The translation is tested in the script, not left to a Haiku agent.
+2. **A UUID is read once and kept.** `links.json` holds an issue's `uuid` beside its
+   identifier, and the team's and projects' under `linear_ids`. What it lacks, `sync` writes as
+   a reference (`@team`, `@project:<name>`, `@issue:<identifier>`) and lists under `resolve`;
+   the tracker reads those before the first operation, and `record` stores them. A roadmap
+   published before this needs no migration command: its issues are read on the first run that
+   changes them.
+3. **Names match exactly.** Linear's search returns near matches and misses a full name with
+   punctuation, so the tracker lists the projects and takes only the one whose name equals the
+   configured name; issues read by identifier are paired by the identifier each reply carries,
+   never by its place. An operation whose reference was not found fails as `unresolved`
+   instead of landing in another project or issue.
+4. **The earlier tool set is not supported.** The server is hosted by Linear and the same for
+   every session; keeping two argument shapes would double what the tracker has to get right.
+   A session that still offers only `save_issue` gets a report that says so.
+
+**Consequences.** The identifier stays what people and `pull` see; the UUID is plumbing. The
+snapshot reads issues fifty at a time, the new limit of a page, and carries each issue's UUID,
+so `bind` pairs a filled project without a second read.
