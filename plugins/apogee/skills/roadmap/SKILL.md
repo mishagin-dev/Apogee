@@ -118,7 +118,7 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
    roadmap; for `new`, anything there the roadmap does not cover is placed with `add` first.
    From here on `/apogee:update-docs` keeps them that way.
 9. **Linear.** With `trackers.json`, run `publish`. Without it and with a Linear MCP server in the
-   session (`ToolSearch` finds `save_issue`), the owner keeps the plan in Linear: ask through
+   session (`ToolSearch` finds `CreateIssue`), the owner keeps the plan in Linear: ask through
    `AskUserQuestion` with "publish now" recommended first (the first `publish`, which sets up
    `trackers.json` and pairs a project already filled by hand), "not now" second. A young
    roadmap is no reason to wait: the items of milestones not started get short bodies until

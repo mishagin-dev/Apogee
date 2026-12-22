@@ -20,7 +20,7 @@ Files, all in `docs/apogee/roadmap/` of the main checkout, local-only:
 | File | Written by | Holds |
 |---|---|---|
 | `trackers.json` | this skill, once, from the owner's answers | where to publish and what to read |
-| `links.json` | `roadmap.py record`, `roadmap.py yt` | what was published: ids and the last values sent |
+| `links.json` | `roadmap.py record`, `roadmap.py yt` | what was published: ids, the last values sent, and Linear's UUIDs once read |
 | `terms.json` | `roadmap.py term` | the product and technology names a title may keep ([format.md](format.md), Terms) |
 | `sync/ops.json` | `roadmap.py sync` | the operations of one run |
 | `sync/*.md` | the main session | bodies of new issues and milestones |
@@ -57,6 +57,17 @@ which `sync --check` looks for. A file without either gets it from the session, 
 language, without a question, since `sync` refuses to run without them. The YouTrack part is
 needed only for `intake` and the after-finish update; `done_state` is one of the project's states
 (read the issue fields schema of one issue to offer them).
+
+`team` and the projects are written as the owner names them: the team's name or key, each
+project's exact name. Linear's tools take UUIDs instead, for a team, a project, a milestone and
+an issue alike, so `sync` writes a UUID where `links.json` holds one and otherwise a reference
+(`@team`, `@project:<name>`, `@issue:<identifier>`), listed under `resolve` in `ops.json`. The
+tracker reads those first, and `record` keeps them: an issue's `uuid` beside its identifier,
+the team and the projects under `linear_ids`. Each is read once; a roadmap published before
+this has its issues read on the first run that changes them. A project renamed in Linear is
+renamed in `trackers.json` too, and is read again under the new name. A team or a project
+deleted and made again under the same name has a new UUID: remove its line from `linear_ids`
+in `links.json`, and the next run reads it again.
 
 ## publish
 
@@ -164,7 +175,11 @@ needed only for `intake` and the after-finish update; `done_state` is one of the
    `sync/results.json`. When the session does not offer `apogee:tracker`, the main session runs
    the job itself, exactly as the agent's own instructions give it
    (`${CLAUDE_PLUGIN_ROOT}/agents/tracker.md`), and says so in the report.
-5. `roadmap.py record`. Failed operations are reported; the next `publish` retries them.
+5. `roadmap.py record`. Failed operations are reported; the next `publish` retries them. One
+   that failed as `unresolved` names a team, a project or an issue Linear did not find under
+   that name: correct it in `trackers.json` (or the issue with `roadmap.py linear`), then
+   `sync` again. A tracker that reports the earlier Linear tool set (`save_issue`) cannot run
+   these operations: the session's Linear server has to be the current one.
 6. Report: created, updated, failed, and the notes (an item that left the scope is not moved in
    Linear by the script: the owner moves or cancels it there, or `pull` brings it back).
 
