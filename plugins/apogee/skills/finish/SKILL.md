@@ -152,7 +152,7 @@ tree, a failing gate, open steps), STOP and surface it.
    ticks nothing. Report its line. A refusal (the item shipped, its milestone was dropped, it was
    moved to `Later` or `Never`, or is gone) is reported for `/apogee:roadmap check`, never fixed
    by editing the file. The roadmap is local-only: nothing to commit. Criteria are ticked only by
-   `/apogee:roadmap check`.
+   `/apogee:roadmap`, modes `check` and `close`.
    A tick line ending in `youtrack <id>` means the team's YouTrack issue is done: draft its
    comment and ask the owner as `${CLAUDE_PLUGIN_ROOT}/skills/roadmap/references/trackers.md`,
    "After finish", says; nothing is sent without their yes, and unattended the draft goes into
