@@ -142,7 +142,8 @@ a milestone is overdue or ready, and after a release.
 1. `roadmap.py status <dir>`: the milestone, days left, open scope, open criteria, then each
    milestone `done` and not released. With several tracks, once per track (`--track`), and the
    rest of `check` per track. A line "released in <tag>, not recorded yet" is a fact read from
-   git: set that milestone `shipped` with `released-as: <tag>`, no question. One tag may ship
+   git: set that milestone `shipped` with `released-as: <tag>`, no question (with several tracks
+   and a tag that names none of them, ask). One tag may ship
    several. A `done` milestone's open `manual:` criteria are put to the owner as a list to
    perform; what they report passed is ticked.
 2. **Reconcile with tags.** A `tag_after_start` on an `active` or `ready` milestone (a final tag:

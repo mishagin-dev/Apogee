@@ -173,7 +173,9 @@ pre-release of it and for the final.
 branched by hand, the one place that is right; `git flow release finish` takes it as its own.
 `<commit>` is the milestone's `commit` in `roadmap.py status --json` (`built`), and it replaces
 `HEAD` in the scan of Step 1 (`git log ${last:+$last..}<commit> …`). It carries every earlier
-milestone not released yet: name them all in Step 1, in the notes and in the report.
+milestone not released yet: name them all in Step 1, in the notes and in the report. The target
+Step 1 compares with is this milestone's own, from its `built` entry, not the one of the
+milestone in work; the same goes for the status line shown.
 
 1. `released_in` is set → STOP: that release already holds it. Another `release/*` branch is open
    → STOP and name it: git-flow finishes one at a time.
@@ -181,6 +183,11 @@ milestone not released yet: name them all in Step 1, in the notes and in the rep
 3. The last final tag is not in it (`git merge-base --is-ancestor <last> HEAD` fails: that release
    went out after the milestone was built) → `git merge --no-edit <last>`, which brings its
    version, CHANGELOG and fixes and nothing of the later milestones. A conflict → STOP and report.
+4. **Fixes made since.** `git log <commit>..develop --no-merges --format='%h %s' --grep='^fix'`,
+   without those the branch already holds. Any → `AskUserQuestion` (several may be chosen): which
+   belong to this release, recommending those that repair what it contains; a fix of a later
+   milestone's code stays out. Each chosen one, oldest first: `git cherry-pick -x <sha>`. A
+   conflict → `git cherry-pick --abort`, and report that the fix needs the later work.
 
 In section D of the reference, the base whose CI is read is `<commit>`.
 

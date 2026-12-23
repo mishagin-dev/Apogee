@@ -252,6 +252,10 @@ if [ "$rc" -eq 1 ] && grep -q '/apogee:roadmap add' <<<"$out"; then verdict "lin
 run in_proj ready --json
 groups=$(python3 -c 'import json, sys; d = json.loads(sys.stdin.read()); print(*[",".join(e["id"] for e in d[k]) for k in ("run", "deferred", "unlinked")], d["halt"])' <<<"$out")
 [ "$groups" = "e1 e2 e3 []" ] && verdict "ready splits run, deferred and unlinked" ok || verdict "ready: $groups" bad
+expect_rc "through records the end of the plan" 0 python3 "$script" through "$proj/docs/apogee/roadmap" M1
+expect_rc "a roadmap with a recorded plan lints clean" 0 python3 "$script" lint "$proj/docs/apogee/roadmap"
+run in_proj ready
+grep -qx 'then build M1 (plan through M1): e1' <<<"$out" && verdict "ready says what follows" ok || verdict "ready says what follows: $out" bad
 run in_proj tick --epic e1
 [ "$out" = "not yet: epic e1 is open" ] && verdict "tick waits for the epic to close" ok || verdict "tick waits: $out" bad
 run in_proj tick F-01

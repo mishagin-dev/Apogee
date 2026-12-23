@@ -454,14 +454,17 @@ could never pass the end of a milestone.
    criteria nobody performed stay open and are listed by `status` until the owner verifies them:
    they hold the release, not the work.
 2. **The approved plan is the bound.** `/apogee:plan-feature M1-M3` plans several milestones in
-   one approval; `run-plan` and the lead build what has epics, close each milestone and stop
-   where the plan stops. No separate setting says how far to go. The steps of a later milestone
+   one approval; the last one is recorded in the frontmatter (`planned-through`), and `run-plan`
+   and the lead close and start milestones up to it. The epics that exist do not decide it: an
+   item moved by a cut keeps its epic, and technical epics hide the items they block. What
+   follows (`close`, `start`, `stop`) is computed by `roadmap.py ready`, not read from prose. The steps of a later milestone
    are corrected against the code before it starts, its scope and criteria are not.
 3. **A release can be cut from a milestone.** `/apogee:release M1` branches from `built`, so a
    half-built next milestone stays out. `git flow release start` accepts only a branch as its
    base, so this one branch is made with `git switch -c`; `git flow release finish` takes it. When
-   another release went out in between, its tag is merged into the release branch first.
-4. **Git says what shipped.** The first final tag that contains `built` is the release of that
+   another release went out in between, its tag is merged into the release branch first. Fixes made
+   on `develop` since are offered to the owner and cherry-picked.
+4. **Git says what shipped.** The first final version tag that contains `built` is the release of that
    milestone; `status` names it and `check` records it without a question. It is not offered as
    the release of the milestone in work.
 

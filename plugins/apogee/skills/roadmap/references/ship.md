@@ -55,10 +55,14 @@ All yes: `SHIP`. A no names what to fix, and that is then a blocker or a written
 
 Building and releasing are apart: the agent closes a milestone when it is built, the owner
 releases when they choose, one milestone or several at once. Mode `close` runs without questions,
-from `/apogee:run-plan`, from a lead on a plan of several milestones, or when the owner asks.
+from `/apogee:run-plan`, from a lead on a plan of whole milestones, or when the owner asks. A
+must-have still open ends it at once: nothing is verified or repaired around work not built.
 
-1. **CI.** `develop` is pushed; read its run with `forge.py wait develop` (`apogee:ci`). Red is a
-   `FAIL` below; no CI, or CI that cannot be read, is a line in the report.
+1. **CI.** `develop` is pushed; read its run with `forge.py wait develop` (`apogee:ci`), started
+   with `run_in_background`. `success`, `none` and `unknown` pass, the last two with a line in the
+   report; so does `blocked`, a run waiting for a person. `failure` is a `FAIL` below. `pending`
+   or `cancelled`: wait once more; still so → stop as after a failed repair, since the commit
+   recorded in step 5 does not move later.
 2. **br.** `roadmap.py audit`: tick the items whose epics are all closed; the other findings go
    into the report.
 3. **Criteria.** Verify each as "Per-criterion results" says and tick what passed. A `manual:`
@@ -73,11 +77,12 @@ from `/apogee:run-plan`, from a lead on a plan of several milestones, or when th
 6. **Linear**, when `links.json` exists: `publish` (trackers.md).
 
 A deadline that has passed does not stop the close: say it in the report. A fault found later in
-a `done` milestone is a `bugfix` with `item: none`, or an item of the milestone in work through
-`add`; the closed one does not reopen.
+a `done` milestone does not reopen it: it is a `bugfix` with `item: none` on `develop`, and
+`/apogee:release M<n>` offers the fixes made since the milestone was built, so the chosen ones go
+out with it. Found when its release branch is already open, it is fixed on that branch.
 
-**The next milestone** starts only when the approved plan covers it: its items have epics in br,
-or steps in the plan the lead carries. Before `roadmap.py start`, reread its part of the plan
+**The next milestone** starts only when the approved plan covers it: `planned-through` in the
+roadmap (`roadmap.py through`, written at approval) names it or a later one. Before `roadmap.py start`, reread its part of the plan
 against the code as it is now and correct the steps (add, reword, close a needless one), each
 correction with its reason in the report. Its scope and criteria stay as the owner approved them.
 An open question `start` prints is answered by the recommended default and logged, or, when the

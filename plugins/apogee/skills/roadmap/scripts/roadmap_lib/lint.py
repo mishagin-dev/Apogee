@@ -13,7 +13,7 @@ from .model import (
     CRITERIA_MIN, CRITERION, CRITERION_BOX, EXCEPTION_ITEM, EXTENSION_DEN, EXTENSION_NUM,
     FEATURE_LINE, FIELD_ORDER, FINISHED, HASH_RE, KEYWORD, MANUAL_BODY, MILESTONE_HEADING,
     MILESTONE_REF, MILESTONE_SECTIONS, MODES, MUST_MAX, NEVER_REASON, RISK_ITEM, STATUSES,
-    TAG_VERSION, TAIL_SECTIONS, Add, Deferral, Finding, Line, Milestone, Refusal,
+    TAG_VERSION, TAIL_SECTIONS, THROUGH, Add, Deferral, Finding, Line, Milestone, Refusal,
     Roadmap, ScopeItem, first_open, milestone_label, parse_budget, parse_date, parse_deferred,
     parse_roadmap, parse_scope, parse_version, plural, replace_lines, split_blocks, split_lines,
     tail_entries,
@@ -96,6 +96,9 @@ def check_frontmatter(rm: Roadmap, add: Add) -> Optional[str]:
     ready = current is not None and current.value("status") == "ready"
     if value is None or (ready and parse_date(value) is None) or (not ready and value != ""):
         add(line.no, "frontmatter-ready-since", "ready-since is a date while the milestone is ready, empty otherwise")
+    line, value = rm.front.get(THROUGH, (Line(1, ""), ""))
+    if value and value not in {m.id for m in rm.milestones}:
+        add(line.no, "frontmatter-planned-through", f"{THROUGH} names a milestone of this file, written by 'roadmap.py through'")
     return mode if mode in MODES else None
 
 
@@ -539,9 +542,30 @@ def built_milestones(milestones: List[Milestone], release_of: Callable[[str], Op
             for m in milestones if m.value("status") == "done"]
 
 
-def unclaimed_tag(tag: Optional[str], milestones: List[Milestone], release_of: Callable[[str], Optional[str]]) -> Optional[str]:
-    """`tag`, unless it is the release of an earlier milestone: one built before the current
-    milestone may be released while the current one is in work."""
+def through_text(text: str, milestone_id: str) -> str:
+    """Records the last milestone the approved plan covers: a run closes and starts no other."""
+    rm = parse_roadmap(text)
+    target = next((m for m in rm.milestones if m.id == milestone_id), None)
+    if target is None:
+        raise Refusal(f"there is no milestone {milestone_id}")
+    if target.value("status") in FINISHED:
+        raise Refusal(f"{milestone_id} is {target.value('status')}: a plan covers milestones not finished")
+    if rm.front is None or "ready-since" not in rm.front:
+        raise Refusal("the frontmatter needs a ready-since line")
+    content = f"{THROUGH}: {milestone_id}"
+    if THROUGH in rm.front:
+        return replace_lines(text, {rm.front[THROUGH][0].no: content})
+    last = rm.front["ready-since"][0]
+    newline = "\r\n" if "\r\n" in text else "\n"
+    return replace_lines(text, {last.no: f"{last.text}{newline}{content}"})
+
+
+def unclaimed_tag(tag: Optional[str], current: Optional[Milestone], milestones: List[Milestone],
+                  release_of: Callable[[str], Optional[str]]) -> Optional[str]:
+    """`tag`, unless it is the release of an earlier milestone, which may go out while the current
+    one is in work. A `ready` milestone is offered it anyway: one release may hold both."""
+    if current is not None and current.value("status") == "ready":
+        return tag
     claimed = {m.value("released-as") for m in milestones} | {b["released_in"] for b in built_milestones(milestones, release_of)}
     return None if tag in claimed else tag
 
@@ -579,7 +603,7 @@ def status_info(text: str, track: str, today: date, tag: Callable[[str], Optiona
             "done": sum(1 for b in boxes if b and b.group(1) == "x"),
         },
         "frozen": current.value("status") != "planned",
-        "tag_after_start": unclaimed_tag(tag(started.isoformat()), rm.milestones, release_of) if started else None,
+        "tag_after_start": unclaimed_tag(tag(started.isoformat()), current, rm.milestones, release_of) if started else None,
         "built": built,
     }
 

@@ -78,6 +78,9 @@ ROADMAP_LINK = (
     "`<track>:<id>` for another track, or `none` for technical work and fixes), so run-plan "
     "builds it in its milestone. `add` may leave the idea in `Later`, which `link` refuses: "
     "then link the epic `none` and say in the report that the idea is in `Later`. "
+    "A plan of whole milestones (not of single items) also records where it ends, "
+    f"`python3 \"{ROADMAP_PY}\" through <roadmap directory> M<last>`: a run closes and starts "
+    "milestones up to there and no further. "
 )
 
 

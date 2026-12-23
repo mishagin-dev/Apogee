@@ -7,11 +7,11 @@ import json
 import os
 import subprocess
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from .model import (
     CONFIG_KEY, FINISHED, ITEM_TOKEN, NONE, PRERELEASE_TAG, ROADMAP_DIR, ROADMAP_FILE,
-    ROADMAP_LABEL, InputError, Milestone, Refusal, Roadmap, ScopeItem,
+    ROADMAP_LABEL, TAG_VERSION, THROUGH, InputError, Milestone, Refusal, Roadmap, ScopeItem,
     first_open, milestone_label, parse_date, parse_roadmap, parse_scope, read_file, replace_lines,
     roadmap_name, split_lines, tail_entries,
 )
@@ -88,7 +88,7 @@ class Project:
     tag_after: Callable[[str], Optional[str]]
     links: Dict[str, Any] = field(default_factory=dict)
     analysis: str = ""
-    release_of: Callable[[str], Optional[str]] = lambda commit: None
+    release_of: Callable[[str, str], Optional[str]] = lambda commit, track: None
     roadmaps: Dict[str, Roadmap] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -98,9 +98,13 @@ class Project:
     def tracks(self) -> List[str]:
         return sorted(self.texts)
 
-    def tag_for(self, rm: Roadmap, started: str) -> Optional[str]:
-        """The newest tag since `started` that no earlier milestone was released under."""
-        return unclaimed_tag(self.tag_after(started), rm.milestones, self.release_of) if parse_date(started) else None
+    def tag_for(self, track: str, m: Milestone) -> Optional[str]:
+        """The newest tag since `m` started that is not the release of an earlier milestone."""
+        started = m.value("started")
+        if not parse_date(started):
+            return None
+        return unclaimed_tag(self.tag_after(started), m, self.roadmaps[track].milestones,
+                             lambda commit: self.release_of(commit, track))
 
     def default_track(self) -> str:
         if "main" in self.texts:
@@ -222,11 +226,12 @@ def load_project(directory: Optional[str], git: Git) -> Project:
     beads = root is not None and os.path.isdir(os.path.join(root, ".beads"))
     tags_in = root or directory
     analysis_path = os.path.join(directory, "analysis.md")
-    return Project(directory, read_tracks(directory), br_runner(root) if beads and root else None,
+    texts = read_tracks(directory)
+    return Project(directory, texts, br_runner(root) if beads and root else None,
                    lambda started: git_tag_after(tags_in, started),
                    read_json(os.path.join(directory, LINKS_FILE), {}),
                    read_file(analysis_path) if os.path.isfile(analysis_path) else "",
-                   lambda commit: git_release_of(tags_in, commit))
+                   lambda commit, track: git_release_of(tags_in, commit, set(texts) - {track}))
 
 
 def current_branch(git: Git) -> str:
@@ -247,14 +252,13 @@ def scope_info(project: Project, track: str, milestone_id: Optional[str] = None)
             raise Refusal(f"there is no milestone {milestone_id}")
     if current is None:
         raise Refusal("every milestone is done, shipped or dropped")
-    started = current.value("started")
     return {
         "track": track,
         "current": current.id,
         "name": current.name,
         "target": current.value("target") or None,
         "status": current.value("status"),
-        "tag_after_start": project.tag_for(rm, started),
+        "tag_after_start": project.tag_for(track, current),
         "items": [{"item": Item(track, s.id).token, "text": s.text, "must": not s.nice, "done": s.done,
                    "linear": project.links.get("items", {}).get(Item(track, s.id).token, {}).get("linear")}
                   for s in parse_scope(current.entries("Scope"))[0]],
@@ -317,10 +321,37 @@ def item_of_epic(project: Project, epic_id: str) -> str:
     return token_of(item_of_label(labels[0])) if labels else ""
 
 
+def advance(project: Project, track: str) -> Optional[Dict[str, Any]]:
+    """What a run does with the track's milestone once no ready epic is left: `build` (its epics
+    are open, so what is not ready is blocked), `close`, `start`, or `stop` with the reason. None
+    without a recorded plan of whole milestones: such a run closes and starts nothing."""
+    rm = project.roadmaps[track]
+    through = rm.front.get(THROUGH, (None, ""))[1] if rm.front else ""
+    last = next((m for m in rm.milestones if m.id == through), None)
+    if last is None:
+        return None
+    current = first_open(rm.milestones)
+    entry: Dict[str, Any] = {"track": track, "milestone": current.id if current else None, "through": last.id}
+    if current is None or current.num > last.num:
+        return {**entry, "action": "stop", "why": f"the plan ends with {last.id}"}
+    if current.value("status") == "planned":
+        return {**entry, "action": "start"}
+    scope = parse_scope(current.entries("Scope"))[0]
+    labels = {Item(track, s.id).label for s in scope}
+    waiting = [e.get("id") for e in all_epics(project.need_br()) if not closed(e) and e.get("status") != "tombstone"
+               and labels & set(e.get("labels") or [])]
+    if waiting:
+        return {**entry, "action": "build", "epics": waiting}
+    missing = [s.id for s in scope if not s.nice and not s.done]
+    if missing:
+        return {**entry, "action": "stop", "why": f"open must-haves with no open epic: {', '.join(missing)}"}
+    return {**entry, "action": "close"}
+
+
 def ready_info(project: Project) -> Dict[str, Any]:
     epics = issues(project.need_br()(["ready", "-t", "epic", "--json"]))
     info: Dict[str, Any] = {"roadmap": bool(project.texts), "halt": [], "warnings": [],
-                            "run": [], "deferred": [], "unlinked": [], "stale": []}
+                            "run": [], "deferred": [], "unlinked": [], "stale": [], "advance": []}
     used: set = set()
     for epic in epics:
         entry: Dict[str, Any] = {"id": epic.get("id"), "title": epic.get("title")}
@@ -350,7 +381,11 @@ def ready_info(project: Project) -> Dict[str, Any]:
             info["deferred"].append({**entry, "where": place.describe()})
         else:
             info["stale"].append({**entry, "why": f"the item is in {place.describe()}"})
+    planned = {track: plan for track in project.tracks if (plan := advance(project, track))}
+    info["advance"] = list(planned.values())
     for track in sorted(used):
+        if planned.get(track, {}).get("action") == "start":
+            continue
         prefix = "" if track == "main" else f"{track}: "
         current = first_open(project.roadmaps[track].milestones)
         if current is None:
@@ -358,7 +393,7 @@ def ready_info(project: Project) -> Dict[str, Any]:
         elif current.value("status") == "planned":
             info["halt"].append(f"{prefix}{current.id} is not started; run /apogee:roadmap check")
         else:
-            tag = project.tag_for(project.roadmaps[track], current.value("started"))
+            tag = project.tag_for(track, current)
             if tag:
                 info["warnings"].append(f"{prefix}tag {tag} was created after {current.id} started; "
                                         "/apogee:roadmap check asks whether it shipped the milestone")
@@ -373,6 +408,10 @@ def format_ready(info: Dict[str, Any]) -> str:
             detail = entry.get("where") or entry.get("why") or ""
             item = f" [{entry['item']}]" if "item" in entry else ""
             lines.append(f"{group}: {entry['id']}{item} {entry['title']}" + (f" — {detail}" if detail else ""))
+    for entry in info["advance"]:
+        detail = entry.get("why") or ", ".join(map(str, entry.get("epics", [])))
+        lines.append(f"then {entry['action']} {entry['milestone'] or entry['through']} (plan through {entry['through']})"
+                     + (f": {detail}" if detail else ""))
     return "\n".join(lines) or "no ready epics"
 
 
@@ -580,10 +619,19 @@ def git_tag_after(directory: str, started: str) -> Optional[str]:
     return newest_tag_after(result.stdout, started) if result.returncode == 0 else None
 
 
-def git_release_of(directory: str, commit: str) -> Optional[str]:
+def release_tag(listing: str, other_tracks: Iterable[str]) -> Optional[str]:
+    """The first final version tag of `listing` whose prefix does not name another track."""
+    foreign = set(other_tracks)
+    for name in listing.splitlines():
+        version = TAG_VERSION.search(name)
+        if version and not PRERELEASE_TAG.search(name) and name[:version.start()].removesuffix("v").strip("-_/@") not in foreign:
+            return name
+    return None
+
+
+def git_release_of(directory: str, commit: str, other_tracks: Iterable[str]) -> Optional[str]:
     """The first final tag that holds `commit`: the release a milestone built there went out in."""
-    names = git_runner(directory)(["tag", "--contains", commit, "--sort=creatordate"]) or ""
-    return next((name for name in names.splitlines() if not PRERELEASE_TAG.search(name)), None)
+    return release_tag(git_runner(directory)(["tag", "--contains", commit, "--sort=creatordate"]) or "", other_tracks)
 
 
 def sibling_texts(directory: str, track: str) -> List[str]:

@@ -85,10 +85,8 @@ review; the regression coverage lives in `enforce-git-flow-skill.py --test` and
 4. **Context.** If `docs/apogee/ai-context/` was not read in this session, run `/apogee:prime`
    (the Skill tool, `apogee:prime`) before the first epic.
 5. **The roadmap decides what may run.** `roadmap.py ready --json` (`roadmap.py` is
-   `python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py"`). A `halt` that a
-   milestone is not started, with an epic of that milestone's items in `run`: the plan covers it,
-   start it as "Between milestones" below says. Any other `halt` → refuse to start and quote the
-   reasons, which need the owner. `warnings` go into the pre-flight summary. A project without a roadmap gets
+   `python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py"`). A non-empty `halt` →
+   refuse to start and quote the reasons, which need the owner. `warnings` go into the pre-flight summary. A project without a roadmap gets
    every ready epic in `run`.
 6. Initialize an in-context epic counter at 0 (tracked across this session's turns — no file
    needed, the whole loop runs within one continuous session).
@@ -119,7 +117,8 @@ never use it outside an actual run.
 
 Repeat until termination (see below). Each iteration:
 
-1. **Pick the next epic.** `roadmap.py ready --json`; take the first epic of `run` (br's own
+1. **Pick the next epic.** `roadmap.py ready --json`. An `advance` entry with `start` comes first:
+   "Between milestones" below. Then take the first epic of `run` (br's own
    ordering of `br ready -t epic`). `run` holds the epics of the current milestone's items, done
    or not (an item may span several epics), and technical ones (`roadmap:none`). A technical epic
    that only epics of a later milestone depend on (`br show <id> --json`) waits for that milestone,
@@ -174,16 +173,22 @@ Repeat until termination (see below). Each iteration:
 
 ## Between milestones
 
-With a roadmap, when the current milestone has no epic left to build:
+How far the plan goes was recorded at approval (`roadmap.py through`), not guessed from the epics
+that exist. With nothing left in `run`, the `advance` entry of `roadmap.py ready --json` says what
+follows, one per track:
 
-1. **Close it**: `apogee:roadmap`, mode `close` (its ship.md, "Close a milestone without a
-   release"). Refused because a must-have has no closed epic, or a criterion still fails after two
-   repair rounds → stop the loop and report; the next milestone does not start.
-2. **Does the plan go on?** `roadmap.py ready --json` again. An epic in `run` with an `item` of the
-   milestone that is now current → the owner approved it: reread its part of the plan against the
-   code as ship.md says, `roadmap.py start <dir> M<n>`, publish to Linear when `links.json`
-   exists, and return to the main loop. None → success: the plan ends here. Never plan a
-   milestone the owner has not approved.
+- **`close`**: `apogee:roadmap`, mode `close` (its ship.md, "Close a milestone without a
+  release"), then `ready` again. A criterion that still fails after two repair rounds stops the
+  loop; the next milestone does not start.
+- **`start`**: reread that milestone's part of the plan against the code as ship.md says, then
+  `roadmap.py start <dir> M<n>`, publish to Linear when `links.json` exists, and return to the
+  main loop.
+- **`build`**: epics of the milestone are open but none is ready: something blocks them. Stop and
+  report them with their blockers (`br show <id> --json`).
+- **`stop`**: the plan is carried out, or a must-have has no open epic; `why` says which. End the
+  loop with it. Never plan a milestone the owner has not approved.
+- **No entry**: the plan covered single items. The loop ends; the milestone is neither closed nor
+  its criteria run.
 
 Nothing is released on the way: no release branch, no tag. The owner releases any closed
 milestone later, from its own commit, with `/apogee:release M<n>`.
@@ -192,8 +197,8 @@ milestone later, from its own commit, with `/apogee:release M<n>`.
 
 ## Termination
 
-- **Success** — the plan is built: no epic is left in `run`, and with a roadmap the last milestone
-  it covers is closed.
+- **Success** — the plan is built: no epic is left in `run`, and `advance` has no entry or says the
+  plan ends.
 - **Circuit breaker** — the epic cap was reached. Re-invoking `/apogee:run-plan` continues from
   wherever `br ready` picks back up.
 - **`br dep cycles` becomes non-empty mid-run** — abort immediately; this is a safety check, not a

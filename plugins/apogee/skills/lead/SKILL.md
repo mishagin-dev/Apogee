@@ -73,9 +73,10 @@ before dispatching.
   check the plan's dependencies and start what they no longer hold back, the next wave's
   branches included, in the same turn. Nothing waits for a whole wave to end.
 
-**A plan of several milestones** runs one milestone at a time, its waves as above. When the last
-branch of a milestone is finished, close it yourself: `apogee:roadmap`, mode `close`, then start
-the next one the plan covers as its ship.md says. A milestone that cannot be closed stops the
+**A plan of whole milestones**, one or several, runs one milestone at a time, its waves as above.
+A milestone still `planned` is started before its first branch (`roadmap.py start`). When its last
+branch is finished, close it yourself: `apogee:roadmap`, mode `close`, then start the next one the
+plan covers as its ship.md says. A milestone that cannot be closed stops the
 run. Nothing is released on the way.
 
 Step 6's report comes once, after the last branch, with a line per branch and per milestone

@@ -70,7 +70,9 @@ ready-since:
 The file opens with this block. **[lint]** `mode` is `new` or `adopt`. `current` is the id of the first milestone that is not `done`, `shipped` or `dropped`, empty when there is none;
 `deadline` repeats that milestone's deadline (empty while it is `planned`); `ready-since` is the
 date its status became `ready`, empty otherwise. The three mirror the body so the session-start
-reminder reads only these lines; **[lint]** checks them against the body.
+reminder reads only these lines; **[lint]** checks them against the body. An optional
+`planned-through: M<n>`, written by `roadmap.py through`, is the last milestone the approved plan
+covers, where an unattended run stops; **[lint]** it names a milestone of the file.
 
 ### A milestone
 
@@ -241,9 +243,11 @@ criteria only, and the next `roadmap.py except` writes the sixteen-character for
 
 `days_left` is negative past the deadline. `tag_after_start` is the newest git tag created after
 `started`, when the project root is a git repository: `check` offers it as `released-as`. The
-release of an earlier milestone is not offered. `built` lists the milestones `done` and not
+release of an earlier milestone is not offered, unless this one is `ready`: one release may hold
+both. `built` lists the milestones `done` and not
 recorded as shipped: `id`, `name`, `target`, `commit`, `unverified` (the `manual:` criteria left
-open) and `released_in`, the first final tag that holds the commit. With no milestone in work
+open) and `released_in`, the first final version tag that holds the commit; a tag whose
+prefix names another track is skipped. With no milestone in work
 `current` is null and only `built` is filled.
 
 ## The link to the work

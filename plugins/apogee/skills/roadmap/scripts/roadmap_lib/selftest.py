@@ -225,6 +225,28 @@ def fake_git(branch: Optional[str], config: Dict[str, str]) -> Git:
     return call
 
 
+def self_test_advance(started: str, finished: str, built: str, check: Callable[[str, object, object], None]) -> None:
+    """What follows the ready epics, for a plan recorded through M2: M1 in work, M1 with all ticked, M1 done."""
+    def after(text: str, epics: List[Dict[str, Any]]) -> Dict[str, Any]:
+        return ready_info(Project("dir", {"main": text}, fake_br(epics), lambda since: None))
+
+    def step(text: str, epics: List[Dict[str, Any]]) -> Tuple[Any, ...]:
+        return tuple((a["action"], a["milestone"]) for a in after(text, epics)["advance"])
+
+    first, second = epic("a", labels=["roadmap:F-01"]), epic("b", labels=["roadmap:F-02"])
+    check("a plan with open epics builds", step(started, [first, second]), (("build", "M1"),))
+    check("an open must-have without an epic stops, it is not closed around", step(started, [second]), (("stop", "M1"),))
+    check("all ticked and no open epic closes", step(finished, [second]), (("close", "M1"),))
+    technical = epic("t", labels=["roadmap:none"])
+    for label, epics in (("item epic", [second]), ("technical epic only", [technical])):
+        check(f"the next planned milestone starts, no halt ({label})",
+              (step(built, epics), after(built, epics)["halt"]), ((("start", "M2"),), []))
+    beyond = built.replace("planned-through: M2", "planned-through: M1")
+    check("beyond the plan it stops, and an epic there halts the next run",
+          (step(beyond, [second]), after(beyond, [second])["halt"]), ((("stop", "M2"),), ["M2 is not started; run /apogee:roadmap check"]))
+    check("without a recorded plan nothing follows", step(started.replace("planned-through: M2\n", ""), [first]), ())
+
+
 def self_test_links(started: str, shipped: str, check: Callable[[str, object, object], None]) -> None:
     def project(texts: Dict[str, str], epics: List[Dict[str, Any]], tag: Optional[str] = None) -> Project:
         return Project("dir", texts, fake_br(epics), lambda since: tag)

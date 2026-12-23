@@ -73,6 +73,10 @@ One plan for every open item of the milestone, so the order and the parallelism 
   that order.
 - Research and the second opinion cover the whole plan, not each epic.
 
+A plan of whole milestones, one or several, records its last one at approval,
+`roadmap.py through <dir> M<n>`: a run closes and starts milestones up to it and no further. A
+plan of single items records nothing, and its run closes no milestone.
+
 **Several milestones** are one plan and one approval, a part per milestone in order, each with
 its own epics and its own table. Waves never cross from one milestone into the next: the next
 starts when the one before is closed. Every epic of every part is recorded in br at approval;
