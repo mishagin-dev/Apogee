@@ -1,7 +1,7 @@
 ---
 name: release
 description: "Prepare a release: decide the version by the project's scheme (plain a.b.c, alpha/beta/rc pre-releases, or a build number for app stores), bump it in lockstep, refresh the CHANGELOG, run the validate gate, commit the prep, then hand the git-flow finish (or a pre-release tag) and the push to the operator."
-argument-hint: "[<version>|major|minor|patch|alpha|beta|rc]"
+argument-hint: "[<version>|major|minor|patch|alpha|beta|rc|M<n>]"
 disable-model-invocation: true
 ---
 
@@ -48,6 +48,8 @@ tag`): prepare everything, print the commands, stop.
 - A stage (`/apogee:release alpha` / `beta` / `rc`) — a pre-release, in a project whose scheme is
   `prerelease` ([references/schemes.md](references/schemes.md)); in another scheme, STOP and say
   the scheme does not have pre-releases.
+- A milestone (`/apogee:release M1`): the release is cut from the commit that milestone was built
+  at, so work of later milestones already on `develop` stays out ("From a milestone" below).
 - `hotfix` → not here: a hotfix is a unit of work, opened with `/apogee:start hotfix` and closed with
   `/apogee:finish`, which runs the same preparation from the shared reference.
 
@@ -144,6 +146,11 @@ see it even on resume.
      re-run here (the gate in section D runs the suite once). The version number still comes from
      this step, never from the roadmap. After the release, `/apogee:roadmap check` records the tag
      on the milestone.
+   - The same command lists the milestones `done` and not released, with the criteria the owner has
+     to verify by hand: show them. When there is one and `develop` has moved on since its `built`
+     commit, the confirmation also asks where to cut: from the newest `done` milestone
+     (recommended while a milestone is in work), an earlier one, or `develop` as it is, unfinished
+     work included.
 
 ---
 
@@ -159,6 +166,23 @@ git flow release start <core>
 
 `<core>` is the version without a pre-release suffix: the branch is the same for every
 pre-release of it and for the final.
+
+### From a milestone
+
+`git flow release start` takes only a branch as its base, so a release of a `done` milestone is
+branched by hand, the one place that is right; `git flow release finish` takes it as its own.
+`<commit>` is the milestone's `commit` in `roadmap.py status --json` (`built`), and it replaces
+`HEAD` in the scan of Step 1 (`git log ${last:+$last..}<commit> …`). It carries every earlier
+milestone not released yet: name them all in Step 1, in the notes and in the report.
+
+1. `released_in` is set → STOP: that release already holds it. Another `release/*` branch is open
+   → STOP and name it: git-flow finishes one at a time.
+2. `git switch -c release/<core> <commit>`.
+3. The last final tag is not in it (`git merge-base --is-ancestor <last> HEAD` fails: that release
+   went out after the milestone was built) → `git merge --no-edit <last>`, which brings its
+   version, CHANGELOG and fixes and nothing of the later milestones. A conflict → STOP and report.
+
+In section D of the reference, the base whose CI is read is `<commit>`.
 
 ---
 

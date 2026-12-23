@@ -1,7 +1,7 @@
 ---
 name: roadmap
-description: "Turn a development task, or the current state of a project, into a roadmap of milestones with a fixed calendar deadline each, and answer whether the current milestone can ship from release criteria written before the work started. Load it to plan a product or a large task into versions, to decide what goes into the MVP, to check whether the current milestone can ship, when an idea arrives while a milestone is in progress, or to publish the roadmap to Linear, pull the owner's changes back, or take issues from YouTrack."
-argument-hint: "[new <task or brief path> | adopt | check | add <idea> | publish | pull | intake]"
+description: "Turn a development task, or the current state of a project, into a roadmap of milestones with a fixed calendar deadline each, and answer whether the current milestone can ship from release criteria written before the work started. Load it to plan a product or a large task into versions, to decide what goes into the MVP, to check whether the current milestone can ship, when an idea arrives while a milestone is in progress, to close a built milestone without releasing it, or to publish the roadmap to Linear, pull the owner's changes back, or take issues from YouTrack."
+argument-hint: "[new <task or brief path> | adopt | check | close | add <idea> | publish | pull | intake]"
 ---
 
 # Roadmap
@@ -50,6 +50,7 @@ runs the MCP calls.
 | Plan a task or a new product | `new <task>` | [analysis.md](references/analysis.md), [slicing.md](references/slicing.md), [example.md](references/example.md) |
 | Plan an existing project from what it is today | `adopt` | [adopt.md](references/adopt.md), then as `new` |
 | Can the current milestone ship? | `check` | [ship.md](references/ship.md) |
+| The milestone is built and work goes on without a release | `close` | [ship.md](references/ship.md) "Close a milestone without a release" |
 | An idea arrived while a milestone runs | `add <idea>` | [ship.md](references/ship.md) |
 | Show the roadmap in Linear, or bring it level | `publish` | [trackers.md](references/trackers.md) |
 | The owner changed something in Linear | `pull` | [trackers.md](references/trackers.md) |
@@ -109,7 +110,7 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
    latest tag), the owner's choice written into `target`.
 7. **Start.** `roadmap.py start <dir> M1` (per track, with several) writes `started`, `deadline`
    and the criteria hash. Tell the owner the date. Each later milestone starts when the one before
-   it is `shipped` or `dropped`. `start` prints a note for each open question of `analysis.md`
+   it is `done`, `shipped` or `dropped`. `start` prints a note for each open question of `analysis.md`
    whose `answer by` is this milestone or an earlier one: put each to the owner, through
    `AskUserQuestion`, before the work that needs the answer.
 8. **One plan, not two.** In `docs/apogee/ai-context/progress.md`, replace the bodies of `Next
@@ -138,8 +139,12 @@ gets `M1`, not "0.1.0".
 [ship.md](references/ship.md). Run it when the owner asks whether to ship, when the reminder says
 a milestone is overdue or ready, and after a release.
 
-1. `roadmap.py status <dir>`: the milestone, days left, open scope, open criteria. With several
-   tracks, once per track (`--track`), and the rest of `check` per track.
+1. `roadmap.py status <dir>`: the milestone, days left, open scope, open criteria, then each
+   milestone `done` and not released. With several tracks, once per track (`--track`), and the
+   rest of `check` per track. A line "released in <tag>, not recorded yet" is a fact read from
+   git: set that milestone `shipped` with `released-as: <tag>`, no question. One tag may ship
+   several. A `done` milestone's open `manual:` criteria are put to the owner as a list to
+   perform; what they report passed is ticked.
 2. **Reconcile with tags.** A `tag_after_start` on an `active` or `ready` milestone (a final tag:
    a pre-release one is not offered): ask whether that tag shipped it. If yes, first move the
    milestone's open must-haves to a later milestone with a Deferred line each (lint refuses a
@@ -162,7 +167,8 @@ a milestone is overdue or ready, and after a release.
    listing blockers only.
 6. On `SHIP`: set `status: ready` and `ready-since` to today. Write the open nice-to-haves and the
    non-blocking findings as known issues for the release notes. Name `/apogee:release` as the next
-   step. This skill cannot run it: the user starts it. A `ready` milestone whose criteria must
+   step. This skill cannot run it: the user starts it. An owner who wants
+   to build on and release later gets `close` instead. A `ready` milestone whose criteria must
    change first returns to `active` here (`status: active`, and `ready-since` emptied
    in the frontmatter); `roadmap.py except` refuses a `ready` one.
 7. **Past the deadline**, ask the cut question of [ship.md](references/ship.md) before anything

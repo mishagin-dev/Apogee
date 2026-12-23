@@ -51,6 +51,38 @@ For what remains open (nice-to-haves, non-blocking findings), the test is four q
 
 All yes: `SHIP`. A no names what to fix, and that is then a blocker or a written reason to cut.
 
+## Close a milestone without a release
+
+Building and releasing are apart: the agent closes a milestone when it is built, the owner
+releases when they choose, one milestone or several at once. Mode `close` runs without questions,
+from `/apogee:run-plan`, from a lead on a plan of several milestones, or when the owner asks.
+
+1. **CI.** `develop` is pushed; read its run with `forge.py wait develop` (`apogee:ci`). Red is a
+   `FAIL` below; no CI, or CI that cannot be read, is a line in the report.
+2. **br.** `roadmap.py audit`: tick the items whose epics are all closed; the other findings go
+   into the report.
+3. **Criteria.** Verify each as "Per-criterion results" says and tick what passed. A `manual:`
+   step this session cannot perform stays open: it does not hold the milestone, it waits for the
+   owner. A `cmd:` that cannot run here does hold it.
+4. **A `FAIL`** is repaired: `/apogee:start bugfix <slug> item: none`, the fix, `/apogee:finish`,
+   then the criteria again. After two rounds that did not help, stop: the milestone stays
+   `active`, the next one does not start, the report names the criterion and what was tried. The
+   criterion itself is never changed to pass, and scope is never moved out to close.
+5. **`roadmap.py done <dir> M<n>`** writes `done` and the commit of `develop`, and prints the
+   `manual:` criteria left. They go into the report as the owner's list before the release.
+6. **Linear**, when `links.json` exists: `publish` (trackers.md).
+
+A deadline that has passed does not stop the close: say it in the report. A fault found later in
+a `done` milestone is a `bugfix` with `item: none`, or an item of the milestone in work through
+`add`; the closed one does not reopen.
+
+**The next milestone** starts only when the approved plan covers it: its items have epics in br,
+or steps in the plan the lead carries. Before `roadmap.py start`, reread its part of the plan
+against the code as it is now and correct the steps (add, reword, close a needless one), each
+correction with its reason in the report. Its scope and criteria stay as the owner approved them.
+An open question `start` prints is answered by the recommended default and logged, or, when the
+answer is hard to undo, the item that needs it is set aside.
+
 ## Known issues
 
 On `SHIP`, write the open nice-to-haves and the non-blocking findings as a short list the owner
@@ -60,7 +92,7 @@ must-haves of its goal.
 
 ## Before a milestone is set `shipped`
 
-Lint refuses a `shipped` milestone that holds an unticked must-have: the work would be lost from
+A `done` milestone already holds none. Lint refuses a `shipped` milestone that holds an unticked must-have: the work would be lost from
 the plan. So before `check` sets `shipped`, each open must-have of the milestone either was
 ticked (it passed) or moves to a later milestone: its line leaves the Scope, a Deferred line
 `- <id> <text> → M<n>: <reason>` stays in the shipped milestone, and the item is placed in the

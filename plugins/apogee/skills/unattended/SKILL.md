@@ -23,7 +23,8 @@ ask for the commands this work needs, say so now. Then carry on without question
   piece aside and move to the next.
 - **Keep the usual loop.** Branches through `/apogee:start` and `/apogee:finish`, commits through
   `git-commit`, tests of what you change. A `br` plan goes through `/apogee:run-plan` with
-  `max-epics: 0`, so its circuit breaker does not end the night after three epics. The wall on
+  `max-epics: 0`, so its circuit breaker does not end the night after three epics; it closes each
+  milestone the plan covers and goes on to the next. The wall on
   `main` and tags holds as always; a release waits for the user.
 - **Blocked is not stuck.** A failing test you cannot fix in two attempts, a missing credential, an
   ambiguous requirement: record it and continue with what does not depend on it. Stop only when
