@@ -247,6 +247,9 @@ def self_test_links(started: str, shipped: str, check: Callable[[str, object, ob
                      {"items": {Item("main", "F-01").token: {"linear": "MIS-7"}}})
     check("scope names the Linear issue", format_scope(scope_info(linked, "main")).splitlines()[1],
           "- [ ] F-01 One (MIS-7)")
+    check("scope of a named milestone", (scope_info(main_only, "main", "M2")["current"],
+                                         [i["item"] for i in scope_info(main_only, "main", "M2")["items"]]), ("M2", ["F-02"]))
+    refused("scope of an unknown milestone", lambda: scope_info(main_only, "main", "M9"))
     check("item of main", main_only.parse_item("F-01"), Item("main", "F-01"))
     check("item none", main_only.parse_item("none"), None)
     refused("item of a missing track", lambda: main_only.parse_item("ios:F-01"))

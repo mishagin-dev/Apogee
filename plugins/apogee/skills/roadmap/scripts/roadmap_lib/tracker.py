@@ -10,7 +10,7 @@ import unicodedata
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from .model import (
-    ANSWER_BY, AS_IS, BACKTICKED, FEATURE_LINE, ITEM_ID, LINK_KINDS, QUESTION_LINE, Line, Refusal,
+    ANSWER_BY, AS_IS, BACKTICKED, FEATURE_LINE, FINISHED, ITEM_ID, LINK_KINDS, QUESTION_LINE, Line, Refusal,
     ScopeItem, parse_scope, split_blocks, split_lines,
 )
 from .codes import Context, advice, body_codes, refused
@@ -222,7 +222,7 @@ def sync_plan(project: Project, config: Dict[str, Any], epics: Dict[str, List[Di
                 steps = {s.get("id") for e in item_epics for s in e["steps"]}
                 tasks = [t for t in labelled.get(item.token, []) if t["id"] not in steps]
                 state = "canceled" if dropped and not scope.done else item_state(scope.done, item_epics + tasks)
-                if full and not scope.done and m.value("status") != "shipped" and scope.id not in built \
+                if full and not scope.done and m.value("status") not in FINISHED and scope.id not in built \
                         and not tasks and not any(e.get("id") for e in item_epics):
                     unlinked.append(item.token)
                 blocked = sorted(Item(placed_in[other], other).token for other in needs.get(scope.id, [])

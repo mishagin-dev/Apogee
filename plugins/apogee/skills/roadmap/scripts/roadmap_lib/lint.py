@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from .model import (
-    AS_IS, AS_IS_VALUES, BACKTICKED, BUDGET_MAX, CHECKBOX_PREFIX, CMD_BODY, CRITERIA_MAX,
+    AS_IS, AS_IS_VALUES, BACKTICKED, BUDGET_MAX, BUILT, CHECKBOX_PREFIX, CMD_BODY, COMMIT_RE, CRITERIA_MAX,
     CRITERIA_MIN, CRITERION, CRITERION_BOX, EXCEPTION_ITEM, EXTENSION_DEN, EXTENSION_NUM,
     FEATURE_LINE, FIELD_ORDER, FINISHED, HASH_RE, KEYWORD, MANUAL_BODY, MILESTONE_HEADING,
     MILESTONE_REF, MILESTONE_SECTIONS, MODES, MUST_MAX, NEVER_REASON, RISK_ITEM, STATUSES,
@@ -109,7 +109,7 @@ def check_status_order(milestones: List[Milestone], add: Add) -> None:
             blocker = m if status not in FINISHED else None
         elif status in ("active", "ready", *FINISHED):
             add(m.line_of("status"), "status-order",
-                f"{m.id} is {status} but {blocker.id} before it is not shipped or dropped")
+                f"{m.id} is {status} but {blocker.id} before it is not done, shipped or dropped")
 
 
 def check_target_order(milestones: List[Milestone], add: Add) -> None:
@@ -137,7 +137,7 @@ def check_fields(m: Milestone, add: Add) -> None:
     for line in m.stray:
         add(line.no, "fields", "expected a '- key: value' field line")
     keys = [key for _, key, _ in m.fields]
-    if keys != list(FIELD_ORDER):
+    if keys not in (list(FIELD_ORDER), [*FIELD_ORDER, BUILT]):
         add(m.head.no, "fields", f"fields must be {', '.join(FIELD_ORDER)} in this order, found {', '.join(keys) or 'none'}")
 
 
@@ -147,6 +147,10 @@ def check_values(m: Milestone, add: Add) -> None:
         released = m.value("released-as")
         if (status == "shipped") != bool(released):
             add(m.line_of("released-as"), "released-as", "released-as is set if and only if the milestone is shipped")
+        built = m.value(BUILT)
+        if (status == "done" and not built) or (built and (status not in FINISHED or not COMMIT_RE.match(built))):
+            add(m.line_of(BUILT), "built", "built is the full commit hash 'roadmap.py done' writes when a milestone is "
+                "done; a milestone still planned or in work has none")
     if parse_version(m.value("target")) is None:
         add(m.line_of("target"), "target", "target is the version the milestone is planned to ship as, X.Y.Z")
     budget = parse_budget(m.value("budget"))
@@ -209,11 +213,11 @@ def check_scope(m: Milestone, add: Add) -> List[ScopeItem]:
     lowest = 0 if status == "shipped" else 1
     if "Scope" in m.sections and status != "dropped" and not lowest <= must <= MUST_MAX:
         add(m.sections["Scope"].head.no, "scope-size", f"a milestone has {lowest} to {MUST_MAX} must-haves, this one has {must}")
-    if status == "shipped":
+    if status in ("done", "shipped"):
         for item in items:
             if not item.nice and not item.done:
                 add(item.line, "shipped-open",
-                    f"{item.id} is an unticked must-have of a shipped milestone: move it to a later milestone "
+                    f"{item.id} is an unticked must-have of a {status} milestone: move it to a later milestone "
                     f"with a Deferred line ('- {item.id} <text> → M<n>: <reason>'), or tick it")
     return items
 
@@ -361,7 +365,7 @@ def check_placement(scopes: Dict[int, List[ScopeItem]], deferrals: Dict[int, Lis
                     add_analysis: Add, add_roadmap: Add, elsewhere: Optional[List[str]] = None,
                     history: Iterable[int] = ()) -> None:
     """A feature is placed once across all the tracks of the directory: `elsewhere` lists what the
-    other tracks place. A Deferred line of a milestone in `history` (shipped or dropped) is not checked."""
+    other tracks place. A Deferred line of a milestone in `history` (done, shipped or dropped) is not checked."""
     places: Dict[str, List[Tuple[int, str]]] = {}
     for num, items in scopes.items():
         for item in items:
@@ -471,7 +475,7 @@ def start_text(text: str, milestone_id: str, today: date) -> str:
         raise Refusal(f"{milestone_id} is {target.value('status')}, only a planned milestone starts")
     unfinished = next((m for m in rm.milestones if m.num < target.num and m.value("status") not in FINISHED), None)
     if unfinished is not None:
-        raise Refusal(f"{unfinished.id} is not shipped or dropped yet")
+        raise Refusal(f"{unfinished.id} is not done, shipped or dropped yet")
     deadline = (today + timedelta(days=parse_budget(target.value("budget")) or 0)).isoformat()
     criteria = freeze_hash([line.text for line in target.entries("Release criteria")],
                            today.isoformat(), target.value("budget"))
@@ -490,11 +494,67 @@ def start_text(text: str, milestone_id: str, today: date) -> str:
     return replace_lines(text, changes)
 
 
-def status_info(text: str, track: str, today: date, tag: Callable[[str], Optional[str]]) -> Dict[str, Any]:
+def done_text(text: str, milestone_id: str, commit: str) -> Tuple[str, List[str]]:
+    """Marks a milestone built without a release: the new text, and the `manual:` criteria nobody
+    performed yet, which wait for the owner. A must-have or a `cmd:` criterion left open refuses."""
+    rm = parse_roadmap(text)
+    target = next((m for m in rm.milestones if m.id == milestone_id), None)
+    if target is None:
+        raise Refusal(f"there is no milestone {milestone_id}")
+    if target.value("status") not in ("active", "ready"):
+        raise Refusal(f"{milestone_id} is {target.value('status')}; only a milestone in work is closed")
+    if rm.front is None or any(key not in rm.front for key in ("current", "deadline", "ready-since")):
+        raise Refusal("the frontmatter needs current, deadline and ready-since lines")
+    still_open = [f"{item.id} {item.text}" for item in parse_scope(target.entries("Scope"))[0] if not item.nice and not item.done]
+    unticked = open_criteria(target)
+    still_open += [line for line, kind in unticked if kind == "cmd"]
+    if still_open:
+        raise Refusal("\n".join([f"{milestone_id} is not built yet; open:", *still_open]))
+    following = next((m for m in rm.milestones if m is not target and m.value("status") not in FINISHED), None)
+    last = target.fields[-1][0]
+    newline = "\r\n" if "\r\n" in text else "\n"
+    return replace_lines(text, {
+        target.line_of("status"): "- status: done",
+        last.no: f"{last.text}{newline}- {BUILT}: {commit}",
+        rm.front["current"][0].no: f"current: {following.id}" if following else "current:",
+        rm.front["deadline"][0].no: "deadline:",
+        rm.front["ready-since"][0].no: "ready-since:",
+    }), [line for line, _ in unticked]
+
+
+def open_criteria(m: Milestone) -> List[Tuple[str, str]]:
+    """The unticked criteria, each without its checkbox, and its kind: `cmd` or `manual`."""
+    found: List[Tuple[str, str]] = []
+    for line in m.entries("Release criteria"):
+        match = CRITERION.match(line.text)
+        if match and match.group(1) == " ":
+            found.append((CHECKBOX_PREFIX.sub("", line.text), match.group(2)))
+    return found
+
+
+def built_milestones(milestones: List[Milestone], release_of: Callable[[str], Optional[str]]) -> List[Dict[str, Any]]:
+    """The milestones done and not recorded as shipped, each with the release that already holds it, if any."""
+    return [{"id": m.id, "name": m.name, "target": m.value("target") or None, "commit": m.value(BUILT),
+             "unverified": [line for line, _ in open_criteria(m)], "released_in": release_of(m.value(BUILT))}
+            for m in milestones if m.value("status") == "done"]
+
+
+def unclaimed_tag(tag: Optional[str], milestones: List[Milestone], release_of: Callable[[str], Optional[str]]) -> Optional[str]:
+    """`tag`, unless it is the release of an earlier milestone: one built before the current
+    milestone may be released while the current one is in work."""
+    claimed = {m.value("released-as") for m in milestones} | {b["released_in"] for b in built_milestones(milestones, release_of)}
+    return None if tag in claimed else tag
+
+
+def status_info(text: str, track: str, today: date, tag: Callable[[str], Optional[str]],
+                release_of: Callable[[str], Optional[str]] = lambda commit: None) -> Dict[str, Any]:
     rm = parse_roadmap(text)
     current = first_open(rm.milestones)
+    built = built_milestones(rm.milestones, release_of)
     if current is None:
-        raise Refusal("every milestone is shipped or dropped")
+        if not built:
+            raise Refusal("every milestone is shipped or dropped")
+        return {"track": track, "current": None, "name": None, "target": None, "status": None, "built": built}
     items, _ = parse_scope(current.entries("Scope"))
     boxes = [CRITERION_BOX.match(line.text) for line in current.entries("Release criteria")]
     started, deadline = parse_date(current.value("started")), parse_date(current.value("deadline"))
@@ -519,11 +579,25 @@ def status_info(text: str, track: str, today: date, tag: Callable[[str], Optiona
             "done": sum(1 for b in boxes if b and b.group(1) == "x"),
         },
         "frozen": current.value("status") != "planned",
-        "tag_after_start": tag(started.isoformat()) if started else None,
+        "tag_after_start": unclaimed_tag(tag(started.isoformat()), rm.milestones, release_of) if started else None,
+        "built": built,
     }
 
 
+def format_built(entry: Dict[str, Any]) -> str:
+    label = milestone_label({**entry, "current": entry["id"]})
+    if entry["released_in"]:
+        return f"{label}: done, released in {entry['released_in']}, not recorded yet"
+    count = len(entry["unverified"])
+    left = f", {count} {plural(count, 'criterion', 'criteria')} to verify by hand" if count else ""
+    return f"{label}: done, not released{left}"
+
+
 def format_status(info: Dict[str, Any]) -> str:
+    return "\n".join([format_current(info) if info["current"] else "no milestone in work", *map(format_built, info["built"])])
+
+
+def format_current(info: Dict[str, Any]) -> str:
     left = info["days_left"]
     if left is None:
         when = "not started"

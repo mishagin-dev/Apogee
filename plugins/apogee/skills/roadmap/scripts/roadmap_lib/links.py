@@ -15,6 +15,7 @@ from .model import (
     first_open, milestone_label, parse_date, parse_roadmap, parse_scope, read_file, replace_lines,
     roadmap_name, split_lines, tail_entries,
 )
+from .lint import unclaimed_tag
 
 
 # The join between the roadmap and the work: br epics carry one roadmap label, work branches the
@@ -65,11 +66,11 @@ class Place(NamedTuple):
     where: str  # "scope", "Later", "Never" or "missing"
     milestone: Optional[Milestone]
     scope: Optional[ScopeItem]
-    current: bool  # the milestone is the first one not shipped
+    current: bool  # the milestone is the first one not finished
 
     @property
     def open(self) -> bool:
-        """In the scope of a milestone that has not shipped or been dropped: the only place work can still land."""
+        """In the scope of a milestone not done, shipped or dropped: the only place work can still land."""
         return self.milestone is not None and self.milestone.value("status") not in FINISHED
 
     def describe(self) -> str:
@@ -87,6 +88,7 @@ class Project:
     tag_after: Callable[[str], Optional[str]]
     links: Dict[str, Any] = field(default_factory=dict)
     analysis: str = ""
+    release_of: Callable[[str], Optional[str]] = lambda commit: None
     roadmaps: Dict[str, Roadmap] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -95,6 +97,10 @@ class Project:
     @property
     def tracks(self) -> List[str]:
         return sorted(self.texts)
+
+    def tag_for(self, rm: Roadmap, started: str) -> Optional[str]:
+        """The newest tag since `started` that no earlier milestone was released under."""
+        return unclaimed_tag(self.tag_after(started), rm.milestones, self.release_of) if parse_date(started) else None
 
     def default_track(self) -> str:
         if "main" in self.texts:
@@ -219,7 +225,8 @@ def load_project(directory: Optional[str], git: Git) -> Project:
     return Project(directory, read_tracks(directory), br_runner(root) if beads and root else None,
                    lambda started: git_tag_after(tags_in, started),
                    read_json(os.path.join(directory, LINKS_FILE), {}),
-                   read_file(analysis_path) if os.path.isfile(analysis_path) else "")
+                   read_file(analysis_path) if os.path.isfile(analysis_path) else "",
+                   lambda commit: git_release_of(tags_in, commit))
 
 
 def current_branch(git: Git) -> str:
@@ -229,13 +236,17 @@ def current_branch(git: Git) -> str:
     return name
 
 
-def scope_info(project: Project, track: str) -> Dict[str, Any]:
+def scope_info(project: Project, track: str, milestone_id: Optional[str] = None) -> Dict[str, Any]:
     rm = project.roadmaps.get(track)
     if rm is None:
         raise Refusal(f"there is no {roadmap_name(track)} in {project.dir}")
     current = first_open(rm.milestones)
+    if milestone_id:
+        current = next((m for m in rm.milestones if m.id == milestone_id), None)
+        if current is None:
+            raise Refusal(f"there is no milestone {milestone_id}")
     if current is None:
-        raise Refusal("every milestone is shipped or dropped")
+        raise Refusal("every milestone is done, shipped or dropped")
     started = current.value("started")
     return {
         "track": track,
@@ -243,7 +254,7 @@ def scope_info(project: Project, track: str) -> Dict[str, Any]:
         "name": current.name,
         "target": current.value("target") or None,
         "status": current.value("status"),
-        "tag_after_start": project.tag_after(started) if parse_date(started) else None,
+        "tag_after_start": project.tag_for(rm, started),
         "items": [{"item": Item(track, s.id).token, "text": s.text, "must": not s.nice, "done": s.done,
                    "linear": project.links.get("items", {}).get(Item(track, s.id).token, {}).get("linear")}
                   for s in parse_scope(current.entries("Scope"))[0]],
@@ -267,8 +278,8 @@ def link(project: Project, git: Git, token: str, epic_id: Optional[str], branch:
             raise Refusal(f"{item.token} is in Later; move it into a milestone with /apogee:roadmap add first, "
                           "or link none")
         if not place.open:
-            raise Refusal(f"{item.token} is in {place.describe()}; link an item of a milestone not shipped or "
-                          "dropped, or none")
+            raise Refusal(f"{item.token} is in {place.describe()}; link an item of a milestone not done, shipped "
+                          "or dropped, or none")
     name = None
     if branch or not epic_id:
         name = branch or current_branch(git)
@@ -343,11 +354,11 @@ def ready_info(project: Project) -> Dict[str, Any]:
         prefix = "" if track == "main" else f"{track}: "
         current = first_open(project.roadmaps[track].milestones)
         if current is None:
-            info["halt"].append(f"{prefix}every milestone is shipped or dropped; plan the next one with /apogee:roadmap")
+            info["halt"].append(f"{prefix}every milestone is done, shipped or dropped; plan the next one with /apogee:roadmap")
         elif current.value("status") == "planned":
             info["halt"].append(f"{prefix}{current.id} is not started; run /apogee:roadmap check")
         else:
-            tag = project.tag_after(current.value("started")) if parse_date(current.value("started")) else None
+            tag = project.tag_for(project.roadmaps[track], current.value("started"))
             if tag:
                 info["warnings"].append(f"{prefix}tag {tag} was created after {current.id} started; "
                                         "/apogee:roadmap check asks whether it shipped the milestone")
@@ -395,7 +406,7 @@ def tick(project: Project, token: Optional[str], epic_id: Optional[str]) -> Tupl
         raise Refusal(f"{item.token} is in {place.describe()}, not in a milestone's scope; nothing was written")
     m = place.milestone
     if not place.open:
-        raise Refusal(f"{item.token} is in {place.describe()}, which has shipped or been dropped; nothing was written")
+        raise Refusal(f"{item.token} is in {place.describe()}, which is finished; nothing was written")
     unread = ""
     if project.br is not None:
         try:
@@ -567,6 +578,12 @@ def git_tag_after(directory: str, started: str) -> Optional[str]:
     except (OSError, subprocess.SubprocessError):
         return None
     return newest_tag_after(result.stdout, started) if result.returncode == 0 else None
+
+
+def git_release_of(directory: str, commit: str) -> Optional[str]:
+    """The first final tag that holds `commit`: the release a milestone built there went out in."""
+    names = git_runner(directory)(["tag", "--contains", commit, "--sort=creatordate"]) or ""
+    return next((name for name in names.splitlines() if not PRERELEASE_TAG.search(name)), None)
 
 
 def sibling_texts(directory: str, track: str) -> List[str]:

@@ -11,8 +11,9 @@ from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tu
 
 
 FIELD_ORDER = ("status", "target", "released-as", "budget", "started", "deadline", "criteria-hash", "depends")
-STATUSES = ("planned", "active", "ready", "shipped", "dropped")
-FINISHED = ("shipped", "dropped")  # terminal: no work lands there any more
+BUILT = "built"  # one more field, last, written by `roadmap.py done`: the commit the milestone was built at
+STATUSES = ("planned", "active", "ready", "done", "shipped", "dropped")
+FINISHED = ("done", "shipped", "dropped")  # no work lands there any more; `done` still waits for a release
 LINK_KINDS = ("milestones", "items", "steps")
 AS_IS_VALUES = ("shipped", "working-unreleased", "half-built", "planned", "broken")
 MODES = ("new", "adopt")
@@ -27,6 +28,7 @@ ITEM_ID = r"[FT]-\d{2,}"
 CHECKBOX = r"- \[([ x])\] "
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HASH_RE = re.compile(r"^(?:[0-9a-f]{8}){1,2}$")
+COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 BUDGET_RE = re.compile(r"^(\d+)d$")
 FRONT_KEY = re.compile(r"^([a-z-]+):[ \t]*(.*)$")
 FIELD_RE = re.compile(r"^- ([a-z-]+):[ \t]*(.*)$")

@@ -79,6 +79,37 @@ open(sys.argv[2], "w").write(m1 + "## M2" + rest)' "$work/roadmap.md" "$shipped/
 expect_rc "start the next milestone after one shipped" 0 python3 "$script" start "$shipped" M2 --today 2027-01-05
 expect_line "start moves the frontmatter to the next milestone" "$shipped/roadmap.md" "current: M2"
 expect_rc "the next milestone lints clean" 0 python3 "$script" lint "$shipped"
+
+# A milestone closed without a release, and the release that later goes out from its commit.
+built="$sb/built"
+mkdir "$built"
+git -C "$built" init -q -b develop
+git -C "$built" config user.email t@example.com
+git -C "$built" config user.name t
+git -C "$built" config commit.gpgsign false
+git -C "$built" config tag.gpgsign false
+git -C "$built" commit -q --allow-empty -m "milestone one"
+sha=$(git -C "$built" rev-parse HEAD)
+cp "$work/analysis.md" "$work/roadmap.md" "$built/"
+expect_rc "done is refused while must-haves are open" 1 python3 "$script" done "$built" M1
+cmp -s "$work/roadmap.md" "$built/roadmap.md" && verdict "a refused done writes nothing" ok || verdict "a refused done writes nothing" bad
+python3 -c 'import sys
+text = open(sys.argv[1]).read()
+m1, rest = text.split("## M2", 1)
+open(sys.argv[1], "w").write(m1.replace("- [ ] ", "- [x] ") + "## M2" + rest)' "$built/roadmap.md"
+expect_rc "done closes a milestone without a release" 0 python3 "$script" done "$built" M1
+expect_line "done writes the commit" "$built/roadmap.md" "- built: $sha"
+expect_line "done moves the frontmatter on" "$built/roadmap.md" "current: M2"
+expect_rc "a roadmap with a done milestone lints clean" 0 python3 "$script" lint "$built"
+expect_rc "the next milestone starts with nothing released" 0 python3 "$script" start "$built" M2 --today 2026-12-20
+git -C "$built" commit -q --allow-empty -m "milestone two, in work"
+run python3 "$script" status "$built" --today 2026-12-20
+grep -qx 'M1 1.0.0 MVP: done, not released' <<<"$out" && verdict "status lists what waits for a release" ok || verdict "status: $out" bad
+git -C "$built" tag -a 1.0.0-rc.1 -m rc "$sha"
+git -C "$built" tag -a 1.0.0 -m 1.0.0 "$sha"
+run python3 "$script" status "$built" --today 2026-12-20
+grep -qx 'M1 1.0.0 MVP: done, released in 1.0.0, not recorded yet' <<<"$out" && verdict "status finds the final release by the commit" ok || verdict "status after the release: $out" bad
+
 # A shipped milestone holds no unticked must-have: it moves, with a Deferred line, or the lint refuses.
 open_must="$sb/open-must"
 mkdir "$open_must"
