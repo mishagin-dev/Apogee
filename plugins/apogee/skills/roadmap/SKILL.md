@@ -28,9 +28,10 @@ keys, ids and keywords stay as [format.md](references/format.md) writes them.
 `roadmap.py` in this skill stands for `python3
 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py"`: `roadmap.py lint <dir>`,
 `roadmap.py status <dir>`, `roadmap.py start <dir> <milestone>` and `roadmap.py except <dir>
-<milestone>` (records changed criteria after their Exceptions line). Structure, caps, dates and the
+<milestone>` (records changed criteria after their Exceptions line), and `done` and `through`
+("Close a milestone without a release" in ship.md). Structure, caps, dates and the
 criteria freeze are checked by the script, not by the model's reading of its own output. A project
-with several tracks runs `lint`, `status`, `start` and `except` once per track, with `--track
+with several tracks runs `lint`, `status`, `start`, `except`, `done` and `through` once per track, with `--track
 <name>` (the default is `main`); the analysis is shared, and `lint` judges that each feature is
 placed once across all the tracks.
 
@@ -159,7 +160,7 @@ a milestone is overdue or ready, and after a release.
    (`roadmap.py tick <item>`), a ticked item with an epic still open (untick it, or close the
    epic), a label naming no item (`roadmap.py link <item> --epic <id>`, or `none`), an epic not
    linked at all (link it, or leave it out of `run-plan`), an open epic whose item sits in a
-   shipped or dropped milestone (move the item to a later milestone with a Deferred line, or close
+   done, shipped or dropped milestone (move the item to a later milestone with a Deferred line, or close
    the epic). Technical work closed in the milestone is listed in the report: it is where time
    went that the scope does not show.
 4. **Verify each criterion.** A `cmd:` is run. A `manual:` is performed when this session can do

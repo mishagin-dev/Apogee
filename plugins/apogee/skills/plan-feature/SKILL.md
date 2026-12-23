@@ -75,13 +75,15 @@ One plan for every open item of the milestone, so the order and the parallelism 
 
 A plan of whole milestones, one or several, records its last one at approval,
 `roadmap.py through <dir> M<n>`: a run closes and starts milestones up to it and no further. A
-plan of single items records nothing, and its run closes no milestone.
+plan of single items records nothing and closes no milestone by itself; an end recorded by an
+earlier milestone plan stays in force.
 
 **Several milestones** are one plan and one approval, a part per milestone in order, each with
 its own epics and its own table. Waves never cross from one milestone into the next: the next
 starts when the one before is closed. Every epic of every part is recorded in br at approval;
 a technical epic (`item: none`) of a later part is recorded as blocking the item epics that need
-it, which is how `run-plan` knows not to build it early.
+it, and one that nothing needs as blocked by the last epic of the milestone before, which is how
+`run-plan` knows not to build it early.
 The later parts are written on what is known now and are corrected against the code before their
 milestone starts, scope and criteria excepted; so their steps may be coarser, but each names its
 files. The plan says in one line what is only checked by hand in each milestone: a fault there is

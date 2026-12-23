@@ -149,7 +149,7 @@ tree, a failing gate, open steps), STOP and surface it.
    item from step 1: `roadmap.py tick <item>`. Neither: nothing to tick. It ticks only when the
    epic is closed and no other open epic or labelled issue carries the item (with `br`, that
    check for other open epics and issues also runs without `--epic`), and says "not yet" otherwise; `none`
-   ticks nothing. Report its line. A refusal (the item shipped, its milestone was dropped, it was
+   ticks nothing. Report its line. A refusal (the item's milestone is done, shipped or dropped, it was
    moved to `Later` or `Never`, or is gone) is reported for `/apogee:roadmap check`, never fixed
    by editing the file. The roadmap is local-only: nothing to commit. Criteria are ticked only by
    `/apogee:roadmap`, modes `check` and `close`.

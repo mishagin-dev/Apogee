@@ -5,7 +5,7 @@ Usage: roadmap.py lint <dir> [--track NAME]
        roadmap.py status <dir> [--track NAME] [--json] [--today YYYY-MM-DD]
        roadmap.py start <dir> <milestone-id> [--track NAME] [--today YYYY-MM-DD]
        roadmap.py except <dir> <milestone-id> [--track NAME] [--today YYYY-MM-DD]
-       roadmap.py done <dir> <milestone-id> [--track NAME] [--commit REF]
+       roadmap.py done <dir> <milestone-id> [--track NAME]
        roadmap.py through <dir> <milestone-id> [--track NAME]
        roadmap.py scope [--dir DIR] [--track NAME] [--milestone ID] [--json]
        roadmap.py link <item> [--epic ID] [--branch NAME] [--dir DIR]
@@ -38,7 +38,7 @@ grammar is in skills/roadmap/references/format.md; every rule marked [lint] ther
           says why: records the new criteria-hash, so the next change trips the freeze again
   done    closes a milestone in work without a release: refuses while a must-have or a `cmd:`
           criterion is open or lint is not clean; then writes status and built (the commit of the
-          develop branch, or --commit) into the milestone and moves the frontmatter to the next one;
+          develop branch) into the milestone and moves the frontmatter to the next one;
           prints the `manual:` criteria left for the owner to verify
   through records the last milestone the approved plan covers (`planned-through`), which is where an
           unattended run stops
@@ -140,9 +140,7 @@ def build_parser() -> Parser:
         if name in ("start", "except", "done", "through"):
             sub.add_argument("milestone")
         sub.add_argument("--track", default="main")
-        if name == "done":
-            sub.add_argument("--commit", default=None)
-        elif name not in ("lint", "through"):
+        if name not in ("lint", "done", "through"):
             sub.add_argument("--today", type=iso_date, default=None)
         if name == "status":
             sub.add_argument("--json", action="store_true")
@@ -232,10 +230,10 @@ def run_done(args: argparse.Namespace) -> int:
     text = read_file(roadmap_path)
     refuse_findings(lint_texts(read_file(analysis_path), text, analysis_path, roadmap_path,
                                title_context(args.dir, git), sibling_texts(args.dir, args.track)))
-    ref = args.commit or git(["config", "gitflow.branch.develop"]) or "develop"
+    ref = git(["config", "gitflow.branch.develop"]) or "develop"
     commit = git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"])
     if not commit:
-        raise Refusal(f"{ref} is not a commit of this repository; pass --commit")
+        raise Refusal(f"{ref} is not a branch of this repository")
     updated, unverified = done_text(text, args.milestone, commit)
     with open(roadmap_path, "w", encoding="utf-8", newline="") as handle:
         handle.write(updated)
@@ -827,7 +825,9 @@ def run_self_test() -> int:
     waiting = status_info(second, "main", TODAY, lambda since: "1.0.0")
     check("status names the current milestone, then what waits for a release",
           (waiting["current"], format_status(waiting).split("\n")[1]),
-          ("M2", "M1 1.0.0 Core: done, not released, 1 criterion to verify by hand"))
+          ("M2", "M1 1.0.0 Core: done, not released, 1 criterion to verify by hand:"))
+    check("status prints what is left to verify", format_status(waiting).split("\n")[2:],
+          ["  It shows. manual: open the page \u2192 it renders"])
     out_in = status_info(second, "main", TODAY, lambda since: "1.0.0", lambda commit: "1.0.0")
     check("the release of a done milestone is not taken for the current one's",
           (waiting["tag_after_start"], out_in["tag_after_start"], out_in["built"][0]["released_in"]), ("1.0.0", None, "1.0.0"))

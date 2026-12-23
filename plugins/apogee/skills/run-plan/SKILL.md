@@ -126,8 +126,8 @@ Repeat until termination (see below). Each iteration:
    to "Between milestones". Without a
    roadmap, an empty `run` ends the loop (success termination). The other groups are never built here: `deferred`
    (an item of a later milestone or `Later`), `unlinked` (no roadmap label: someone has to say
-   which item it delivers, through `/apogee:start` or `roadmap.py link`) and `stale` (an item that
-   shipped, was dropped or does not exist); they go into the final summary.
+   which item it delivers, through `/apogee:start` or `roadmap.py link`) and `stale` (an item
+   whose milestone is done, shipped or dropped, or that does not exist); they go into the final summary.
 
 2. **Open or resume the epic.** If the epic's `external_ref` is set and that branch exists
    locally, check it out. If the branch is gone locally, a previous finish may have stopped after
@@ -181,7 +181,7 @@ follows, one per track:
   release"), then `ready` again. A criterion that still fails after two repair rounds stops the
   loop; the next milestone does not start.
 - **`start`**: reread that milestone's part of the plan against the code as ship.md says, then
-  `roadmap.py start <dir> M<n>`, publish to Linear when `links.json` exists, and return to the
+  `roadmap.py start <dir> M<n>` (`--track` of the entry), publish to Linear when `links.json` exists, and return to the
   main loop.
 - **`build`**: epics of the milestone are open but none is ready: something blocks them. Stop and
   report them with their blockers (`br show <id> --json`).

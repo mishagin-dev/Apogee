@@ -613,8 +613,8 @@ def format_built(entry: Dict[str, Any]) -> str:
     if entry["released_in"]:
         return f"{label}: done, released in {entry['released_in']}, not recorded yet"
     count = len(entry["unverified"])
-    left = f", {count} {plural(count, 'criterion', 'criteria')} to verify by hand" if count else ""
-    return f"{label}: done, not released{left}"
+    left = f", {count} {plural(count, 'criterion', 'criteria')} to verify by hand:" if count else ""
+    return "\n".join([f"{label}: done, not released{left}", *(f"  {line}" for line in entry["unverified"])])
 
 
 def format_status(info: Dict[str, Any]) -> str:

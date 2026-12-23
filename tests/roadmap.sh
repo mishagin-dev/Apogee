@@ -97,6 +97,13 @@ python3 -c 'import sys
 text = open(sys.argv[1]).read()
 m1, rest = text.split("## M2", 1)
 open(sys.argv[1], "w").write(m1.replace("- [ ] ", "- [x] ") + "## M2" + rest)' "$built/roadmap.md"
+cp "$built/roadmap.md" "$sb/ticked.md"
+git -C "$built" config gitflow.branch.develop trunk
+expect_rc "done is refused when the develop branch is missing" 1 python3 "$script" done "$built" M1
+git -C "$built" config gitflow.branch.develop develop
+sed 's/^- target: 1.0.0$/- target: soon/' "$sb/ticked.md" > "$built/roadmap.md"
+expect_rc "done is refused on a roadmap that does not lint" 1 python3 "$script" done "$built" M1
+cp "$sb/ticked.md" "$built/roadmap.md"
 expect_rc "done closes a milestone without a release" 0 python3 "$script" done "$built" M1
 expect_line "done writes the commit" "$built/roadmap.md" "- built: $sha"
 expect_line "done moves the frontmatter on" "$built/roadmap.md" "current: M2"

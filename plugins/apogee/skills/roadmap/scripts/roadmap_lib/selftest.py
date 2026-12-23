@@ -14,7 +14,7 @@ from .codes import (
     NO_CONTEXT, BrKnown, advice, classify, load_terms, make_context, refused, title_problems, tokens,
     tracker_ids,
 )
-from .lint import criterion_ok
+from .lint import criterion_ok, start_text
 from .links import (
     Br, Git, Item, Project, audit_info, branch_items, closed, epics_by_item, format_audit,
     format_ready, format_scope, item_of_branch, item_of_epic, item_of_label, link, ready_info,
@@ -244,6 +244,17 @@ def self_test_advance(started: str, finished: str, built: str, check: Callable[[
     beyond = built.replace("planned-through: M2", "planned-through: M1")
     check("beyond the plan it stops, and an epic there halts the next run",
           (step(beyond, [second]), after(beyond, [second])["halt"]), ((("stop", "M2"),), ["M2 is not started; run /apogee:roadmap check"]))
+    on_second = start_text(built, "M2", TODAY)
+    for label, release, warnings in (("held by an earlier milestone", "1.0.0", 0), ("not held", None, 1)):
+        pool = Project("dir", {"main": on_second}, fake_br([second]), lambda since: "1.0.0",
+                       release_of=lambda commit, track, release=release: release)
+        check(f"ready and scope on a tag {label}", (len(ready_info(pool)["warnings"]), scope_info(pool, "main")["tag_after_start"]),
+              (warnings, None if release else "1.0.0"))
+    config = {"linear": {"team": "T", "projects": {"main": "P"}, "beads_title": "Links",
+                         "sections": {"result": "R", "done": "D", "check": "C"}}}
+    nice_left = [note for note in sync_plan(Project("dir", {"main": built}, fake_br([]), lambda since: None), config, {})["notes"]
+                 if "no br epic linked" in note]
+    check("an item left open in a done milestone is not reported as unlinked", nice_left, [])
     check("without a recorded plan nothing follows", step(started.replace("planned-through: M2\n", ""), [first]), ())
 
 

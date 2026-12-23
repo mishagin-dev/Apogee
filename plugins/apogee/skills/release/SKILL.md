@@ -177,9 +177,13 @@ milestone not released yet: name them all in Step 1, in the notes and in the rep
 Step 1 compares with is this milestone's own, from its `built` entry, not the one of the
 milestone in work; the same goes for the status line shown.
 
-1. `released_in` is set → STOP: that release already holds it. Another `release/*` branch is open
+1. With several tracks, the track is asked when the argument does not name it (`ios:M1`), and
+   `status` runs with `--track`. The milestone has no `built` entry → STOP: it is not `done`
+   (`/apogee:roadmap close` closes it) or its release is recorded. `released_in` is set → STOP: that release already holds it. Another `release/*` branch is open
    → STOP and name it: git-flow finishes one at a time.
-2. `git switch -c release/<core> <commit>`.
+2. `git switch -c release/<core> <commit>`, then
+   `git config branch.release/<core>.apogeeMilestone M<n>`: a resume that finds this key runs steps
+   3 and 4 again before Step 3 of the shared steps; both skip what the branch already holds.
 3. The last final tag is not in it (`git merge-base --is-ancestor <last> HEAD` fails: that release
    went out after the milestone was built) → `git merge --no-edit <last>`, which brings its
    version, CHANGELOG and fixes and nothing of the later milestones. A conflict → STOP and report.

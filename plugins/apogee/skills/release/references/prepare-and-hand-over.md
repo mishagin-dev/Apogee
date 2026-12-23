@@ -1,6 +1,7 @@
 # Prepare and hand over a release or hotfix
 
-Shared by `/apogee:release` (a `release/<version>` branch cut from `develop`) and `/apogee:finish`
+Shared by `/apogee:release` (a `release/<version>` branch cut from `develop`, or from
+the commit a milestone was built at) and `/apogee:finish`
 on a `hotfix/<version>` branch. Both arrive here on the branch, with `<version>` fixed (the branch
 slug, or for a pre-release that slug with its `-<stage>.N`). The project's versioning scheme
 (`plain`, `prerelease`, `build`) is in [schemes.md](schemes.md); what it changes is named below.

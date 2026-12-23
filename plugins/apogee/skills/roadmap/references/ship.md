@@ -2,7 +2,7 @@
 
 The verdict and the rules around it. The grammar of the files is [format.md](format.md); the
 steps of each mode are in `SKILL.md`. A project with several tracks runs `roadmap.py lint`,
-`status`, `start` and `except` once per track, with `--track <name>`.
+`status`, `start`, `except`, `done` and `through` once per track, with `--track <name>`.
 
 ## Per-criterion results
 
@@ -102,7 +102,7 @@ the plan. So before `check` sets `shipped`, each open must-have of the milestone
 ticked (it passed) or moves to a later milestone: its line leaves the Scope, a Deferred line
 `- <id> <text> → M<n>: <reason>` stays in the shipped milestone, and the item is placed in the
 Scope of `M<n>`. An open `br` epic of such an item keeps its label (it names the item, not the
-milestone); `roadmap.py audit` reports an open epic whose item sits in a shipped or dropped
+milestone); `roadmap.py audit` reports an open epic whose item sits in a done, shipped or dropped
 milestone. Open nice-to-haves (`~`) may stay unticked: they are the known issues. The Deferred
 line of a shipped or dropped milestone is history: lint does not check it against the later
 moves of the item.
