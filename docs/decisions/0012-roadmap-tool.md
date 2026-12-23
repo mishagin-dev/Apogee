@@ -441,3 +441,38 @@ issue by its identifier.
 **Consequences.** The identifier stays what people and `pull` see; the UUID is plumbing. The
 snapshot reads issues fifty at a time, the new limit of a page, and carries each issue's UUID,
 so `bind` pairs a filled project without a second read.
+
+## Amendment (2026-12-23) — A milestone closes without a release
+
+A milestone could end only `shipped` or `dropped`, so the next one waited for a release. The
+release is the operator's (ADR 0007), and a test team may hold one for a week: an unattended run
+could never pass the end of a milestone.
+
+1. **`done` is built, not released.** `roadmap.py done` closes a milestone in work once every
+   must-have and every `cmd:` criterion is ticked, and records in `built` the commit of the
+   develop branch. The next milestone starts after `done`, `shipped` or `dropped`. `manual:`
+   criteria nobody performed stay open and are listed by `status` until the owner verifies them:
+   they hold the release, not the work.
+2. **The approved plan is the bound.** `/apogee:plan-feature M1-M3` plans several milestones in
+   one approval; the last one is recorded in the frontmatter (`planned-through`), and `run-plan`
+   and the lead close and start milestones up to it. The epics that exist do not decide it: an
+   item moved by a cut keeps its epic, and technical epics hide the items they block. What
+   follows (`close`, `start`, `stop`) is computed by `roadmap.py ready`, not read from prose. The steps of a later milestone
+   are corrected against the code before it starts, its scope and criteria are not.
+3. **A release can be cut from a milestone.** `/apogee:release M1` branches from `built`, so a
+   half-built next milestone stays out. `git flow release start` accepts only a branch as its
+   base, so this one branch is made with `git switch -c`; `git flow release finish` takes it. When
+   another release went out in between, its tag is merged into the release branch first. Fixes made
+   on `develop` since are offered to the owner and cherry-picked.
+4. **Git says what shipped.** The first final version tag that contains `built` is the release of that
+   milestone; `status` names it and `check` records it without a question. It is not offered as
+   the release of the milestone in work.
+
+**Rejected.** Letting the agent run the release finish locally and leaving the push to the
+operator: unpublished merges would pile up on `main` and hold every push of `develop`, and the
+moment of a release, to testers or to production, is the owner's to choose. ADR 0007 stands
+unchanged.
+
+**Consequences.** A fault only a person can see in the first milestone may be found after the
+third is built on it; the plan names what is checked by hand, and the owner sizes the range with
+that in mind. `built` is an optional field, so existing roadmaps lint as before.

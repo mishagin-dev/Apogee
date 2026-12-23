@@ -1,7 +1,7 @@
 ---
 name: plan-feature
-description: "Plan a feature, or with a roadmap the whole current milestone (one epic per item, ordered by priority and dependencies, in waves), in Plan Mode with parallel research and an independent second opinion before exiting. After approval it asks how to carry the plan out: as usual, or through /apogee:lead with subagents, a team or a workflow; --lead [--team | --workflow] answers in advance."
-argument-hint: "[--lead [--team | --workflow]] [feature description]"
+description: "Plan a feature, or with a roadmap the current milestone or several in a row (one epic per item, ordered by priority and dependencies, in waves), in Plan Mode with parallel research and an independent second opinion before exiting. After approval it asks how to carry the plan out: as usual, or through /apogee:lead with subagents, a team or a workflow; --lead [--team | --workflow] answers in advance."
+argument-hint: "[--lead [--team | --workflow]] [feature description | M<n> | M<n>-M<m>]"
 effort: high
 ---
 
@@ -35,14 +35,17 @@ roadmap first: `roadmap.py scope --json`
 (`python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py" scope --json`), the current
 milestone with its target version and its items, done or not. Several tracks
 (`roadmap-<track>.md` beside `roadmap.md`): `scope --track <track> --json` for each, and the
-question below names the track of each option; a milestone plan covers one track's milestone.
+question below names the track of each option; a milestone plan covers one track.
 
 - `$ARGUMENTS` is `milestone`, `release` or a milestone id: the whole current milestone, no
   question.
+- A range, `M1-M3`: those milestones, no question. It starts at the current one and skips none;
+  `scope --milestone M<n> --json` reads each later one. **What the plan covers is what gets
+  built**: one milestone, and the run stops after it; three, and it goes through three.
 - Empty: one `AskUserQuestion`. First option the whole milestone, its open items counted, the
-  must-haves and nice-to-haves (recommended); then one option per open item to plan alone, up to
-  three, must-haves first, then nice-to-haves; the open items left over are listed in the
-  question for "Other".
+  must-haves and nice-to-haves (recommended); then the milestone and the one after it, when there
+  is one; then one option per open item to plan alone, up to two, must-haves first. The other
+  open items, and that a longer range (`M1-M3`) can be typed, go into the question for "Other".
 - One open item: plan that item, no question. Nothing open: say so and point at
   `/apogee:roadmap check`.
 
@@ -69,6 +72,22 @@ One plan for every open item of the milestone, so the order and the parallelism 
   wave run side by side, a worktree each; `run-plan`, unattended, takes them one after another in
   that order.
 - Research and the second opinion cover the whole plan, not each epic.
+
+A plan of whole milestones, one or several, records its last one at approval,
+`roadmap.py through <dir> M<n>`: a run closes and starts milestones up to it and no further. A
+plan of single items records nothing and closes no milestone by itself; an end recorded by an
+earlier milestone plan stays in force.
+
+**Several milestones** are one plan and one approval, a part per milestone in order, each with
+its own epics and its own table. Waves never cross from one milestone into the next: the next
+starts when the one before is closed. Every epic of every part is recorded in br at approval;
+a technical epic (`item: none`) of a later part is recorded as blocking the item epics that need
+it, and one that nothing needs as blocked by the last epic of the milestone before, which is how
+`run-plan` knows not to build it early.
+The later parts are written on what is known now and are corrected against the code before their
+milestone starts, scope and criteria excepted; so their steps may be coarser, but each names its
+files. The plan says in one line what is only checked by hand in each milestone: a fault there is
+found after the next ones are built on it.
 
 ### One item
 
@@ -124,7 +143,7 @@ as usual and note it in the report), and `/apogee:init`. Then:
   of a wave at once, and finishes each branch as it is done ("A plan of several branches" in
   `apogee:lead`).
 - **As usual:** in a beads + git-flow project hand off to `/apogee:run-plan`, which builds the
-  epics of the current milestone in br's order; else open the work with `/apogee:start` (and
+  epics of each milestone the plan covers, in br's order, and closes it; else open the work with `/apogee:start` (and
   close it with `/apogee:finish`).
 
 ---

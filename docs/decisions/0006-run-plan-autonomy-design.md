@@ -61,3 +61,12 @@ Both are fixed in `enforce-git-flow-skill.py` and covered by its `--test` mode a
 - `commands/run-plan.md` carries a two-line pointer to this ADR instead of the design note.
 - Any change to the tag, the fail-closed behaviour, the clean-tree rule or the breaker default
   needs a review comparable to the one that produced them, and an amendment here.
+
+## Amendment (2026-12-23) — With a roadmap the plan is the bound
+
+The breaker of 3 epics stays the default only in a project without a roadmap. With one, the loop
+ends where the approved plan ends (ADR 0012, amendment of the same date): the owner decided how
+many milestones to hand over, and stopping after three epics would contradict that. Each
+milestone's close is the checkpoint instead: its criteria are run, `develop`'s CI is read, and a
+failure that two repair rounds did not fix stops the loop. `max-epics:` still sets a cap in
+either case. The tag, the fail-closed check and the clean-tree rule are unchanged.

@@ -7,14 +7,15 @@ import json
 import os
 import subprocess
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from .model import (
     CONFIG_KEY, FINISHED, ITEM_TOKEN, NONE, PRERELEASE_TAG, ROADMAP_DIR, ROADMAP_FILE,
-    ROADMAP_LABEL, InputError, Milestone, Refusal, Roadmap, ScopeItem,
+    ROADMAP_LABEL, TAG_VERSION, THROUGH, InputError, Milestone, Refusal, Roadmap, ScopeItem,
     first_open, milestone_label, parse_date, parse_roadmap, parse_scope, read_file, replace_lines,
     roadmap_name, split_lines, tail_entries,
 )
+from .lint import unclaimed_tag
 
 
 # The join between the roadmap and the work: br epics carry one roadmap label, work branches the
@@ -65,11 +66,11 @@ class Place(NamedTuple):
     where: str  # "scope", "Later", "Never" or "missing"
     milestone: Optional[Milestone]
     scope: Optional[ScopeItem]
-    current: bool  # the milestone is the first one not shipped
+    current: bool  # the milestone is the first one not finished
 
     @property
     def open(self) -> bool:
-        """In the scope of a milestone that has not shipped or been dropped: the only place work can still land."""
+        """In the scope of a milestone not done, shipped or dropped: the only place work can still land."""
         return self.milestone is not None and self.milestone.value("status") not in FINISHED
 
     def describe(self) -> str:
@@ -87,6 +88,7 @@ class Project:
     tag_after: Callable[[str], Optional[str]]
     links: Dict[str, Any] = field(default_factory=dict)
     analysis: str = ""
+    release_of: Callable[[str, str], Optional[str]] = lambda commit, track: None
     roadmaps: Dict[str, Roadmap] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -95,6 +97,14 @@ class Project:
     @property
     def tracks(self) -> List[str]:
         return sorted(self.texts)
+
+    def tag_for(self, track: str, m: Milestone) -> Optional[str]:
+        """The newest tag since `m` started that is not the release of an earlier milestone."""
+        started = m.value("started")
+        if not parse_date(started):
+            return None
+        return unclaimed_tag(self.tag_after(started), m, self.roadmaps[track].milestones,
+                             lambda commit: self.release_of(commit, track))
 
     def default_track(self) -> str:
         if "main" in self.texts:
@@ -216,10 +226,12 @@ def load_project(directory: Optional[str], git: Git) -> Project:
     beads = root is not None and os.path.isdir(os.path.join(root, ".beads"))
     tags_in = root or directory
     analysis_path = os.path.join(directory, "analysis.md")
-    return Project(directory, read_tracks(directory), br_runner(root) if beads and root else None,
+    texts = read_tracks(directory)
+    return Project(directory, texts, br_runner(root) if beads and root else None,
                    lambda started: git_tag_after(tags_in, started),
                    read_json(os.path.join(directory, LINKS_FILE), {}),
-                   read_file(analysis_path) if os.path.isfile(analysis_path) else "")
+                   read_file(analysis_path) if os.path.isfile(analysis_path) else "",
+                   lambda commit, track: git_release_of(tags_in, commit, set(texts) - {track}))
 
 
 def current_branch(git: Git) -> str:
@@ -229,21 +241,24 @@ def current_branch(git: Git) -> str:
     return name
 
 
-def scope_info(project: Project, track: str) -> Dict[str, Any]:
+def scope_info(project: Project, track: str, milestone_id: Optional[str] = None) -> Dict[str, Any]:
     rm = project.roadmaps.get(track)
     if rm is None:
         raise Refusal(f"there is no {roadmap_name(track)} in {project.dir}")
     current = first_open(rm.milestones)
+    if milestone_id:
+        current = next((m for m in rm.milestones if m.id == milestone_id), None)
+        if current is None:
+            raise Refusal(f"there is no milestone {milestone_id}")
     if current is None:
-        raise Refusal("every milestone is shipped or dropped")
-    started = current.value("started")
+        raise Refusal("every milestone is done, shipped or dropped")
     return {
         "track": track,
         "current": current.id,
         "name": current.name,
         "target": current.value("target") or None,
         "status": current.value("status"),
-        "tag_after_start": project.tag_after(started) if parse_date(started) else None,
+        "tag_after_start": project.tag_for(track, current),
         "items": [{"item": Item(track, s.id).token, "text": s.text, "must": not s.nice, "done": s.done,
                    "linear": project.links.get("items", {}).get(Item(track, s.id).token, {}).get("linear")}
                   for s in parse_scope(current.entries("Scope"))[0]],
@@ -267,8 +282,8 @@ def link(project: Project, git: Git, token: str, epic_id: Optional[str], branch:
             raise Refusal(f"{item.token} is in Later; move it into a milestone with /apogee:roadmap add first, "
                           "or link none")
         if not place.open:
-            raise Refusal(f"{item.token} is in {place.describe()}; link an item of a milestone not shipped or "
-                          "dropped, or none")
+            raise Refusal(f"{item.token} is in {place.describe()}; link an item of a milestone not done, shipped "
+                          "or dropped, or none")
     name = None
     if branch or not epic_id:
         name = branch or current_branch(git)
@@ -306,10 +321,37 @@ def item_of_epic(project: Project, epic_id: str) -> str:
     return token_of(item_of_label(labels[0])) if labels else ""
 
 
+def advance(project: Project, track: str) -> Optional[Dict[str, Any]]:
+    """What a run does with the track's milestone once no ready epic is left: `build` (its epics
+    are open, so what is not ready is blocked), `close`, `start`, or `stop` with the reason. None
+    without a recorded plan of whole milestones: such a run closes and starts nothing."""
+    rm = project.roadmaps[track]
+    through = rm.front.get(THROUGH, (None, ""))[1] if rm.front else ""
+    last = next((m for m in rm.milestones if m.id == through), None)
+    if last is None:
+        return None
+    current = first_open(rm.milestones)
+    entry: Dict[str, Any] = {"track": track, "milestone": current.id if current else None, "through": last.id}
+    if current is None or current.num > last.num:
+        return {**entry, "action": "stop", "why": f"the plan ends with {last.id}"}
+    if current.value("status") == "planned":
+        return {**entry, "action": "start"}
+    scope = parse_scope(current.entries("Scope"))[0]
+    labels = {Item(track, s.id).label for s in scope}
+    waiting = [e.get("id") for e in all_epics(project.need_br()) if not closed(e) and e.get("status") != "tombstone"
+               and labels & set(e.get("labels") or [])]
+    if waiting:
+        return {**entry, "action": "build", "epics": waiting}
+    missing = [s.id for s in scope if not s.nice and not s.done]
+    if missing:
+        return {**entry, "action": "stop", "why": f"open must-haves with no open epic: {', '.join(missing)}"}
+    return {**entry, "action": "close"}
+
+
 def ready_info(project: Project) -> Dict[str, Any]:
     epics = issues(project.need_br()(["ready", "-t", "epic", "--json"]))
     info: Dict[str, Any] = {"roadmap": bool(project.texts), "halt": [], "warnings": [],
-                            "run": [], "deferred": [], "unlinked": [], "stale": []}
+                            "run": [], "deferred": [], "unlinked": [], "stale": [], "advance": []}
     used: set = set()
     for epic in epics:
         entry: Dict[str, Any] = {"id": epic.get("id"), "title": epic.get("title")}
@@ -339,15 +381,19 @@ def ready_info(project: Project) -> Dict[str, Any]:
             info["deferred"].append({**entry, "where": place.describe()})
         else:
             info["stale"].append({**entry, "why": f"the item is in {place.describe()}"})
+    planned = {track: plan for track in project.tracks if (plan := advance(project, track))}
+    info["advance"] = list(planned.values())
     for track in sorted(used):
+        if planned.get(track, {}).get("action") == "start":
+            continue
         prefix = "" if track == "main" else f"{track}: "
         current = first_open(project.roadmaps[track].milestones)
         if current is None:
-            info["halt"].append(f"{prefix}every milestone is shipped or dropped; plan the next one with /apogee:roadmap")
+            info["halt"].append(f"{prefix}every milestone is done, shipped or dropped; plan the next one with /apogee:roadmap")
         elif current.value("status") == "planned":
             info["halt"].append(f"{prefix}{current.id} is not started; run /apogee:roadmap check")
         else:
-            tag = project.tag_after(current.value("started")) if parse_date(current.value("started")) else None
+            tag = project.tag_for(track, current)
             if tag:
                 info["warnings"].append(f"{prefix}tag {tag} was created after {current.id} started; "
                                         "/apogee:roadmap check asks whether it shipped the milestone")
@@ -362,6 +408,10 @@ def format_ready(info: Dict[str, Any]) -> str:
             detail = entry.get("where") or entry.get("why") or ""
             item = f" [{entry['item']}]" if "item" in entry else ""
             lines.append(f"{group}: {entry['id']}{item} {entry['title']}" + (f" — {detail}" if detail else ""))
+    for entry in info["advance"]:
+        detail = entry.get("why") or ", ".join(map(str, entry.get("epics", [])))
+        lines.append(f"then {entry['action']} {entry['milestone'] or entry['through']} (plan through {entry['through']})"
+                     + (f": {detail}" if detail else ""))
     return "\n".join(lines) or "no ready epics"
 
 
@@ -395,7 +445,7 @@ def tick(project: Project, token: Optional[str], epic_id: Optional[str]) -> Tupl
         raise Refusal(f"{item.token} is in {place.describe()}, not in a milestone's scope; nothing was written")
     m = place.milestone
     if not place.open:
-        raise Refusal(f"{item.token} is in {place.describe()}, which has shipped or been dropped; nothing was written")
+        raise Refusal(f"{item.token} is in {place.describe()}, which is finished; nothing was written")
     unread = ""
     if project.br is not None:
         try:
@@ -567,6 +617,21 @@ def git_tag_after(directory: str, started: str) -> Optional[str]:
     except (OSError, subprocess.SubprocessError):
         return None
     return newest_tag_after(result.stdout, started) if result.returncode == 0 else None
+
+
+def release_tag(listing: str, other_tracks: Iterable[str]) -> Optional[str]:
+    """The first final version tag of `listing` whose prefix does not name another track."""
+    foreign = set(other_tracks)
+    for name in listing.splitlines():
+        version = TAG_VERSION.search(name)
+        if version and not PRERELEASE_TAG.search(name) and name[:version.start()].removesuffix("v").strip("-_/@") not in foreign:
+            return name
+    return None
+
+
+def git_release_of(directory: str, commit: str, other_tracks: Iterable[str]) -> Optional[str]:
+    """The first final tag that holds `commit`: the release a milestone built there went out in."""
+    return release_tag(git_runner(directory)(["tag", "--contains", commit, "--sort=creatordate"]) or "", other_tracks)
 
 
 def sibling_texts(directory: str, track: str) -> List[str]:

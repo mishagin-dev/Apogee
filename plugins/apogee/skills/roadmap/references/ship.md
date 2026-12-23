@@ -2,7 +2,7 @@
 
 The verdict and the rules around it. The grammar of the files is [format.md](format.md); the
 steps of each mode are in `SKILL.md`. A project with several tracks runs `roadmap.py lint`,
-`status`, `start` and `except` once per track, with `--track <name>`.
+`status`, `start`, `except`, `done` and `through` once per track, with `--track <name>`.
 
 ## Per-criterion results
 
@@ -51,6 +51,43 @@ For what remains open (nice-to-haves, non-blocking findings), the test is four q
 
 All yes: `SHIP`. A no names what to fix, and that is then a blocker or a written reason to cut.
 
+## Close a milestone without a release
+
+Building and releasing are apart: the agent closes a milestone when it is built, the owner
+releases when they choose, one milestone or several at once. Mode `close` runs without questions,
+from `/apogee:run-plan`, from a lead on a plan of whole milestones, or when the owner asks. A
+must-have still open ends it at once: nothing is verified or repaired around work not built.
+
+1. **CI.** `develop` is pushed; read its run with `forge.py wait develop` (`apogee:ci`), started
+   with `run_in_background`. `success`, `none` and `unknown` pass, the last two with a line in the
+   report; so does `blocked`, a run waiting for a person. `failure` is a `FAIL` below. `pending`
+   or `cancelled`: wait once more; still so → stop as after a failed repair, since the commit
+   recorded in step 5 does not move later.
+2. **br.** `roadmap.py audit`: tick the items whose epics are all closed; the other findings go
+   into the report.
+3. **Criteria.** Verify each as "Per-criterion results" says and tick what passed. A `manual:`
+   step this session cannot perform stays open: it does not hold the milestone, it waits for the
+   owner. A `cmd:` that cannot run here does hold it.
+4. **A `FAIL`** is repaired: `/apogee:start bugfix <slug> item: none`, the fix, `/apogee:finish`,
+   then the criteria again. After two rounds that did not help, stop: the milestone stays
+   `active`, the next one does not start, the report names the criterion and what was tried. The
+   criterion itself is never changed to pass, and scope is never moved out to close.
+5. **`roadmap.py done <dir> M<n>`** writes `done` and the commit of `develop`, and prints the
+   `manual:` criteria left. They go into the report as the owner's list before the release.
+6. **Linear**, when `links.json` exists: `publish` (trackers.md).
+
+A deadline that has passed does not stop the close: say it in the report. A fault found later in
+a `done` milestone does not reopen it: it is a `bugfix` with `item: none` on `develop`, and
+`/apogee:release M<n>` offers the fixes made since the milestone was built, so the chosen ones go
+out with it. Found when its release branch is already open, it is fixed on that branch.
+
+**The next milestone** starts only when the approved plan covers it: `planned-through` in the
+roadmap (`roadmap.py through`, written at approval) names it or a later one. Before `roadmap.py start`, reread its part of the plan
+against the code as it is now and correct the steps (add, reword, close a needless one), each
+correction with its reason in the report. Its scope and criteria stay as the owner approved them.
+An open question `start` prints is answered by the recommended default and logged, or, when the
+answer is hard to undo, the item that needs it is set aside.
+
 ## Known issues
 
 On `SHIP`, write the open nice-to-haves and the non-blocking findings as a short list the owner
@@ -60,12 +97,12 @@ must-haves of its goal.
 
 ## Before a milestone is set `shipped`
 
-Lint refuses a `shipped` milestone that holds an unticked must-have: the work would be lost from
+A `done` milestone already holds none. Lint refuses a `shipped` milestone that holds an unticked must-have: the work would be lost from
 the plan. So before `check` sets `shipped`, each open must-have of the milestone either was
 ticked (it passed) or moves to a later milestone: its line leaves the Scope, a Deferred line
 `- <id> <text> → M<n>: <reason>` stays in the shipped milestone, and the item is placed in the
 Scope of `M<n>`. An open `br` epic of such an item keeps its label (it names the item, not the
-milestone); `roadmap.py audit` reports an open epic whose item sits in a shipped or dropped
+milestone); `roadmap.py audit` reports an open epic whose item sits in a done, shipped or dropped
 milestone. Open nice-to-haves (`~`) may stay unticked: they are the known issues. The Deferred
 line of a shipped or dropped milestone is history: lint does not check it against the later
 moves of the item.

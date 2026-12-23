@@ -5,7 +5,9 @@ Usage: roadmap.py lint <dir> [--track NAME]
        roadmap.py status <dir> [--track NAME] [--json] [--today YYYY-MM-DD]
        roadmap.py start <dir> <milestone-id> [--track NAME] [--today YYYY-MM-DD]
        roadmap.py except <dir> <milestone-id> [--track NAME] [--today YYYY-MM-DD]
-       roadmap.py scope [--dir DIR] [--track NAME] [--json]
+       roadmap.py done <dir> <milestone-id> [--track NAME]
+       roadmap.py through <dir> <milestone-id> [--track NAME]
+       roadmap.py scope [--dir DIR] [--track NAME] [--milestone ID] [--json]
        roadmap.py link <item> [--epic ID] [--branch NAME] [--dir DIR]
        roadmap.py item [--branch NAME | --epic ID] [--dir DIR]
        roadmap.py ready [--dir DIR] [--json]
@@ -26,24 +28,32 @@ Usage: roadmap.py lint <dir> [--track NAME]
 grammar is in skills/roadmap/references/format.md; every rule marked [lint] there is a rule id here.
   lint    one finding per line, `<file>:<line>: <rule-id>: <message>`; exit 1 when there is any;
           a feature is placed once across all the tracks of <dir>
-  status  the current milestone: one human line, or the JSON object with --json
-  start   refuses unless the milestone is planned, every earlier one is shipped or dropped and
+  status  the current milestone: one human line, or the JSON object with --json; then a line for each
+          milestone done and not released
+  start   refuses unless the milestone is planned, every earlier one is done, shipped or dropped and
           lint is clean; then writes status, started, deadline and criteria-hash into the
           milestone and current and deadline into the frontmatter, and nothing else; prints a note
           for each open question whose `answer by` is this milestone or an earlier one
   except  after a criterion of an active milestone changed and an Exceptions line dated today
           says why: records the new criteria-hash, so the next change trips the freeze again
+  done    closes a milestone in work without a release: refuses while a must-have or a `cmd:`
+          criterion is open or lint is not clean; then writes status and built (the commit of the
+          develop branch) into the milestone and moves the frontmatter to the next one;
+          prints the `manual:` criteria left for the owner to verify
+  through records the last milestone the approved plan covers (`planned-through`), which is where an
+          unattended run stops
 
 The other commands join the roadmap to the work: an <item> is `<id>` (main track, or the only
 one), `<track>:<id>`, or `none` for technical work. Without --dir they find
 docs/apogee/roadmap/ in the main checkout of the project the current directory belongs to, and
 ask `br` only when that project has .beads/.
-  scope   the current milestone and its scope items
+  scope   the current milestone, or the one --milestone names, and its scope items
   link    labels a br epic `roadmap:<id>` (`roadmap-<track>:<id>`, `roadmap:none`), replacing its
           other roadmap label, and records the item in the branch's git config
           (branch.<name>.apogeeRoadmap): with --branch, or on the current branch without --epic
   item    prints the item recorded for a branch, or carried by an epic's label, or nothing
-  ready   the ready epics split into run, deferred, unlinked and stale, and what halts a run
+  ready   the ready epics split into run, deferred, unlinked and stale, what halts a run, and for a
+          plan of whole milestones what follows them: build, close, start or stop
   tick    ticks the item's scope line; with --epic only once that epic is closed, and in a project
           with br only while no other open epic or labelled issue carries the item (else "not yet",
           exit 0)
@@ -80,7 +90,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 try:
     from roadmap_lib.model import (
-        TAG_VERSION, InputError, Refusal, parse_budget, parse_date, parse_scope, parse_version, plural,
+        TAG_VERSION, Finding, InputError, Refusal, parse_budget, parse_date, parse_scope, parse_version, plural,
         read_file, roadmap_name,
     )
     from roadmap_lib.codes import (
@@ -88,13 +98,13 @@ try:
         tokens, tracker_ids,
     )
     from roadmap_lib.lint import (
-        START_REWRITES, criteria_hash, except_text, format_status, freeze_hash, lint_texts, start_text,
+        START_REWRITES, criteria_hash, done_text, except_text, through_text, format_status, freeze_hash, lint_texts, start_text,
         status_info,
     )
     from roadmap_lib.links import (
         LINKS_FILE, Git, Project, audit_info, br_runner, branch_items, epics_by_item, format_audit,
-        format_ready, format_scope, git_runner, git_tag_after, issues, item_of_branch, item_of_epic,
-        link, load_project, newest_tag_after, project_root, read_json, ready_info, scope_info,
+        format_ready, format_scope, git_release_of, git_runner, git_tag_after, issues, item_of_branch, item_of_epic,
+        link, load_project, newest_tag_after, project_root, read_json, read_tracks, ready_info, release_tag, scope_info,
         sibling_texts, tick, with_open_branches, write_json,
     )
     from roadmap_lib.tracker import (
@@ -124,13 +134,13 @@ class Parser(argparse.ArgumentParser):
 def build_parser() -> Parser:
     parser = Parser(prog="roadmap.py", description=__doc__.split("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
-    for name in ("lint", "status", "start", "except"):
+    for name in ("lint", "status", "start", "except", "done", "through"):
         sub = commands.add_parser(name)
         sub.add_argument("dir")
-        if name in ("start", "except"):
+        if name in ("start", "except", "done", "through"):
             sub.add_argument("milestone")
         sub.add_argument("--track", default="main")
-        if name != "lint":
+        if name not in ("lint", "done", "through"):
             sub.add_argument("--today", type=iso_date, default=None)
         if name == "status":
             sub.add_argument("--json", action="store_true")
@@ -149,6 +159,7 @@ def build_parser() -> Parser:
             sub.add_argument("--branch", default=None)
         if name == "scope":
             sub.add_argument("--track", default=None)
+            sub.add_argument("--milestone", default=None)
         if name in ("scope", "ready", "audit", "sync", "pull", "bind"):
             sub.add_argument("--json", action="store_true")
         if name == "bind":
@@ -174,9 +185,17 @@ def run_lint(args: argparse.Namespace) -> int:
 
 def run_status(args: argparse.Namespace) -> int:
     text = read_file(os.path.join(args.dir, roadmap_name(args.track)))
-    info = status_info(text, args.track, args.today or date.today(), lambda started: git_tag_after(args.dir, started))
+    info = status_info(text, args.track, args.today or date.today(), lambda started: git_tag_after(args.dir, started),
+                       lambda commit: git_release_of(args.dir, commit, set(read_tracks(args.dir)) - {args.track}))
     print(json.dumps(info, ensure_ascii=False) if args.json else format_status(info))
     return 0
+
+
+def refuse_findings(findings: List[Finding]) -> None:
+    if findings:
+        for finding in findings:
+            print(f"{finding.file}:{finding.line}: {finding.rule}: {finding.message}")
+        raise Refusal("lint is not clean; nothing was written")
 
 
 def run_start(args: argparse.Namespace) -> int:
@@ -184,13 +203,9 @@ def run_start(args: argparse.Namespace) -> int:
     analysis_path = os.path.join(args.dir, "analysis.md")
     text = read_file(roadmap_path)
     analysis = read_file(analysis_path)
-    findings = [f for f in lint_texts(analysis, text, analysis_path, roadmap_path,
-                                      title_context(args.dir, git_runner(args.dir)), sibling_texts(args.dir, args.track))
-                if f.rule not in START_REWRITES]
-    if findings:
-        for finding in findings:
-            print(f"{finding.file}:{finding.line}: {finding.rule}: {finding.message}")
-        raise Refusal("lint is not clean; nothing was written")
+    refuse_findings([f for f in lint_texts(analysis, text, analysis_path, roadmap_path,
+                                           title_context(args.dir, git_runner(args.dir)), sibling_texts(args.dir, args.track))
+                     if f.rule not in START_REWRITES])
     updated = start_text(text, args.milestone, args.today or date.today())
     with open(roadmap_path, "w", encoding="utf-8", newline="") as handle:
         handle.write(updated)
@@ -208,13 +223,42 @@ def run_except(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_done(args: argparse.Namespace) -> int:
+    git = git_runner(args.dir)
+    roadmap_path = os.path.join(args.dir, roadmap_name(args.track))
+    analysis_path = os.path.join(args.dir, "analysis.md")
+    text = read_file(roadmap_path)
+    refuse_findings(lint_texts(read_file(analysis_path), text, analysis_path, roadmap_path,
+                               title_context(args.dir, git), sibling_texts(args.dir, args.track)))
+    ref = git(["config", "gitflow.branch.develop"]) or "develop"
+    commit = git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"])
+    if not commit:
+        raise Refusal(f"{ref} is not a branch of this repository")
+    updated, unverified = done_text(text, args.milestone, commit)
+    with open(roadmap_path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(updated)
+    print(f"{args.milestone} is done at {commit[:12]} ({ref})")
+    for line in unverified:
+        print(f"verify by hand: {line}")
+    return 0
+
+
+def run_through(args: argparse.Namespace) -> int:
+    roadmap_path = os.path.join(args.dir, roadmap_name(args.track))
+    updated = through_text(read_file(roadmap_path), args.milestone)
+    with open(roadmap_path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(updated)
+    print(f"the approved plan covers the milestones through {args.milestone}")
+    return 0
+
+
 def report(info: Dict[str, Any], as_json: bool, human: Callable[[Dict[str, Any]], str]) -> None:
     print(json.dumps(info, ensure_ascii=False) if as_json else human(info))
 
 
 def run_scope(args: argparse.Namespace) -> int:
     project = load_project(args.dir, git_runner(os.getcwd()))
-    report(scope_info(project, args.track or project.default_track()), args.json, format_scope)
+    report(scope_info(project, args.track or project.default_track(), args.milestone), args.json, format_scope)
     return 0
 
 
@@ -478,7 +522,8 @@ def run_term(args: argparse.Namespace) -> int:
 
 
 COMMANDS: Dict[str, Callable[[argparse.Namespace], int]] = {
-    "lint": run_lint, "status": run_status, "start": run_start, "except": run_except, "scope": run_scope, "link": run_link,
+    "lint": run_lint, "status": run_status, "start": run_start, "except": run_except, "done": run_done, "through": run_through,
+    "scope": run_scope, "link": run_link,
     "item": run_item, "ready": run_ready, "tick": run_tick, "audit": run_audit, "sync": run_sync,
     "record": run_record, "pull": run_pull, "bind": run_bind, "yt": run_yt, "linear": run_yt, "term": run_term,
 }
@@ -503,8 +548,8 @@ def run_self_test() -> int:
 
     # Imported here so that no other command depends on the self-test module loading.
     from roadmap_lib.selftest import (
-        ANALYSIS, ANALYSIS_TWO, LINT_CASES, ROADMAP, ROADMAP_IOS, TODAY, self_test_links,
-        self_test_tracker,
+        ANALYSIS, ANALYSIS_TWO, LINT_CASES, ROADMAP, ROADMAP_IOS, TODAY, self_test_advance,
+        self_test_links, self_test_tracker,
     )
 
     failures: List[str] = []
@@ -754,6 +799,56 @@ def run_self_test() -> int:
     check("a dropped milestone after one not finished is out of order", "status-order" in rules(
         ANALYSIS, ROADMAP.replace("- status: planned\n- target: 1.1.0", "- status: dropped\n- target: 1.1.0")), True)
 
+    sha = "a" * 40
+    must_done = started.replace("- [ ] F-01 One", "- [x] F-01 One").replace("- [ ] It works", "- [x] It works")
+    built, by_hand = done_text(must_done, "M1", sha)
+    check("done closes the milestone, names what is left to verify and lints clean",
+          (by_hand, "- status: done" in built, f"- depends: none\n- built: {sha}\n" in built, "\ncurrent: M2\ndeadline:\n" in built,
+           rules(ANALYSIS, built)),
+          (["It shows. manual: open the page \u2192 it renders"], True, True, True, []))
+    check("done keeps CRLF", done_text(must_done.replace("\n", "\r\n"), "M1", sha)[0], built.replace("\n", "\r\n"))
+    check("done refuses an open must-have, an open cmd criterion, a planned and a done milestone",
+          [raises(lambda text=text, m=m: done_text(text, m, sha)) for text, m in (
+              (started, "M1"), (must_done.replace("- [x] It works", "- [ ] It works"), "M1"),
+              (must_done.replace("- [x] F-01 One", "- [ ] F-01 One"), "M1"), (must_done, "M2"), (built, "M1"))], [True] * 5)
+    check("the next milestone starts after a done one", rules(ANALYSIS, start_text(built, "M2", TODAY)), [])
+    check("built belongs to a finished milestone, is a full hash, and done needs it",
+          ("built" in rules(ANALYSIS, built.replace(f"- built: {sha}\n", "")),
+           "built" in rules(ANALYSIS, built.replace(sha, "abc1234")),
+           "built" in rules(ANALYSIS, started.replace("- depends: none\n", f"- depends: none\n- built: {sha}\n", 1))),
+          (True, True, True))
+    check("a done milestone keeps its commit when it ships", "built" in rules(
+        ANALYSIS, built.replace("- status: done", "- status: shipped").replace("- released-as:\n", "- released-as: 1.0.0\n", 1)), False)
+    check("a done milestone holds no unticked must-have",
+          "shipped-open" in rules(ANALYSIS, built.replace("- [x] F-01 One", "- [ ] F-01 One")), True)
+    second = start_text(built, "M2", TODAY)
+    waiting = status_info(second, "main", TODAY, lambda since: "1.0.0")
+    check("status names the current milestone, then what waits for a release",
+          (waiting["current"], format_status(waiting).split("\n")[1]),
+          ("M2", "M1 1.0.0 Core: done, not released, 1 criterion to verify by hand:"))
+    check("status prints what is left to verify", format_status(waiting).split("\n")[2:],
+          ["  It shows. manual: open the page \u2192 it renders"])
+    out_in = status_info(second, "main", TODAY, lambda since: "1.0.0", lambda commit: "1.0.0")
+    check("the release of a done milestone is not taken for the current one's",
+          (waiting["tag_after_start"], out_in["tag_after_start"], out_in["built"][0]["released_in"]), ("1.0.0", None, "1.0.0"))
+    ready_second = second.replace("- status: active", "- status: ready").replace("\nready-since:", "\nready-since: 2026-12-20")
+    check("a ready milestone is offered the tag even when it also holds an earlier one",
+          status_info(ready_second, "main", TODAY, lambda since: "1.1.0", lambda commit: "1.1.0")["tag_after_start"], "1.1.0")
+    check("only a final version tag of this track is a release",
+          (release_tag("nightly-7\nandroid-2.0.0\n1.0.0-rc.1\nios-1.0.0\n", {"android"}), release_tag("android-v2.0.0\nv1.0.0\n", {"android"}),
+           release_tag("nightly\n", set())), ("ios-1.0.0", "v1.0.0", None))
+    through = through_text(started, "M2")
+    check("through is written once, replaced after, and lints clean",
+          ("\nready-since:\nplanned-through: M2\n---" in through, through_text(through, "M1").count("planned-through"), rules(ANALYSIS, through),
+           "frontmatter-planned-through" in rules(ANALYSIS, through.replace("through: M2", "through: M9"))), (True, 1, [], True))
+    check("through keeps CRLF, refuses an unknown and a finished milestone",
+          (through_text(started.replace("\n", "\r\n"), "M2") == through.replace("\n", "\r\n"),
+           raises(lambda: through_text(started, "M9")), raises(lambda: through_text(built, "M1"))), (True, True, True))
+    check("a sha-256 repository's commit is a valid built", "built" in rules(ANALYSIS, built.replace(sha, "a" * 64)), False)
+    check("status with every milestone finished and one not released", format_status(status_info(
+        dropped_m1.replace("- status: planned", "- status: dropped").replace("- status: dropped", "- status: done", 1)
+        .replace("- [ ] F-01 One", "- [x] F-01 One"), "main", TODAY, lambda since: None)).split("\n")[0], "no milestone in work")
+
     questions = ANALYSIS.replace("## Open questions\n- none",
                                  "## Open questions\n- Q-01 Does a refund need a second approval. answer by: M2\n"
                                  "- Q-02 Which provider? answer by: M1\n- Q-03 No milestone yet\n- Q-04 Late one. answer by: M3")
@@ -799,6 +894,7 @@ def run_self_test() -> int:
     check("version of a tag", (parse_version("v1.2.0", TAG_VERSION), parse_version("ios-2.0.1", TAG_VERSION)), ((1, 2, 0), (2, 0, 1)))
 
     self_test_links(started, shipped, check)
+    self_test_advance(through, through_text(must_done, "M2"), through_text(built, "M2"), check)
     self_test_tracker(started, check)
 
     for failure in failures:
