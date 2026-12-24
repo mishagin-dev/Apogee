@@ -180,7 +180,7 @@ Skip when there is no `.beads/` at the repo root.
 
 When an item was decided above: `roadmap.py link <item> --branch <branch>`, plus
 `--epic <epicId>` in a beads project. It labels the epic and records the item in the branch's git
-config. A refusal (an item of a shipped or dropped milestone, in `Later` or `Never`, unknown) is
+config. A refusal (an item of a done, shipped or dropped milestone, in `Later` or `Never`, unknown) is
 shown to the owner; the branch stays open, and the item is decided again rather than written by
 hand. An item in `Later` is moved into a milestone with `/apogee:roadmap add` first; until then
 the branch is linked `none`.

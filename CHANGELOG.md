@@ -4,6 +4,33 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.9.0] - 2026-12-23
+
+### Added
+- `apogee:roadmap`: a milestone can be closed without a release. The new mode
+  `/apogee:roadmap close` reads the CI of `develop`, verifies the criteria and sets the status
+  `done` (built, not released) with the commit it was built at; the next milestone may then
+  start. It becomes `shipped` when a release holds it. Criteria checked by hand stay listed
+  until the owner verifies them.
+- `/apogee:plan-feature M1-M3`: several milestones in one plan with one approval. The plan is
+  the bound of the run: one milestone planned, one is built; three planned, three are built.
+- `/apogee:run-plan`, `/apogee:lead`, `/apogee:unattended`: a run closes each milestone the
+  approved plan covers and starts the next. It stops at the last one, or at a milestone that
+  cannot be closed. Nothing is released on the way.
+- `/apogee:release M1`: a release cut from the commit the milestone was built at. It holds that
+  milestone and every earlier one not released yet, without the work done after them; fixes
+  made since are offered for the release.
+- `roadmap.py`: commands `done` and `through`, `scope --milestone M<n>`; `status` lists the
+  milestones built and not yet recorded as shipped.
+
+### Changed
+- `/apogee:run-plan`: with a roadmap the default stop after three epics no longer applies; the
+  approved plan bounds the run. Without a roadmap it is as before.
+
+### When updating
+- An existing roadmap needs no migration: `built` and `planned-through` are optional and
+  written by `roadmap.py`.
+
 ## [5.8.2] - 2026-12-22
 
 ### Fixed

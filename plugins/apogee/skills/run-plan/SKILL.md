@@ -1,6 +1,6 @@
 ---
 name: run-plan
-description: "Autonomously drive a br-recorded plan epic by epic in a beads + git-flow project; pushes develop, never main or tags."
+description: "Autonomously drive a br-recorded plan epic by epic, through every milestone the plan covers, in a beads + git-flow project; pushes develop, never main or tags."
 argument-hint: "[max-epics: <N>] [notes]"
 ---
 
@@ -11,9 +11,11 @@ git-flow branch, implement and close every step, run the review→docs pipeline 
 tests of the change, finish the branch into develop, then move to the next epic — repeating with **no
 per-micro-decision confirmation** (no "should I start this branch?", no "should I merge?"). The one
 hard, non-negotiable exception: this command **never touches `main` or tags** -- it pushes
-`develop` and work branches (ADR 0007), and the hook refuses anything beyond that. A conservative circuit
-breaker (default: 3 epics per invocation) stops the loop periodically so you can check in; re-invoke
-`/apogee:run-plan` to continue.
+`develop` and work branches (ADR 0007), and the hook refuses anything beyond that. With a
+roadmap the loop ends where the approved plan ends: a plan of one milestone builds one, a plan of
+three builds three, each closed when it is built and none released. Without a roadmap a circuit
+breaker (3 epics per invocation) stops the loop so you can check in; re-invoke `/apogee:run-plan`
+to continue.
 
 **Context from user:** $ARGUMENTS
 
@@ -23,8 +25,8 @@ breaker (default: 3 epics per invocation) stops the loop periodically so you can
 
 One documented use for `$ARGUMENTS`:
 
-- `max-epics: <N>` — the circuit-breaker cap for this invocation. Default 3; `max-epics: 0`
-  means unlimited for this run. Example: `/apogee:run-plan max-epics: 1` to watch the very first
+- `max-epics: <N>` — the circuit-breaker cap for this invocation. Default 3 without a roadmap, none
+  with one (the plan is the bound); `max-epics: 0` means unlimited for this run. Example: `/apogee:run-plan max-epics: 1` to watch the very first
   autonomous epic closely before trusting the default cap.
 
 Anything else in `$ARGUMENTS` is free-form context for you to factor into which epic you pick first
@@ -75,7 +77,7 @@ review; the regression coverage lives in `enforce-git-flow-skill.py --test` and
    anything; a broken dependency graph makes `br ready` unreliable, and there is nothing safe to
    automate on top of it.
 3. **Resolve the circuit breaker and the test runner.** `max_epics` is the `max-epics:` value
-   from `$ARGUMENTS`, default 3 (`0` = unlimited). Tests per epic are the ones covering its changes
+   from `$ARGUMENTS`, else 3 without a roadmap and 0 with one (`0` = unlimited). Tests per epic are the ones covering its changes
    (`/apogee:finish` step 6), run with the targeted form documented in the Testing section of the
    project's `CLAUDE.md` (HTML comments stripped). No way to run tests documented or detectable →
    say so in the pre-flight summary rather than silently skipping them. The full suite is the
@@ -84,8 +86,7 @@ review; the regression coverage lives in `enforce-git-flow-skill.py --test` and
    (the Skill tool, `apogee:prime`) before the first epic.
 5. **The roadmap decides what may run.** `roadmap.py ready --json` (`roadmap.py` is
    `python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py"`). A non-empty `halt` →
-   refuse to start, quote the reasons; they name `/apogee:roadmap check` or the next plan, which
-   need the owner. `warnings` go into the pre-flight summary. A project without a roadmap gets
+   refuse to start and quote the reasons, which need the owner. `warnings` go into the pre-flight summary. A project without a roadmap gets
    every ready epic in `run`.
 6. Initialize an in-context epic counter at 0 (tracked across this session's turns — no file
    needed, the whole loop runs within one continuous session).
@@ -116,13 +117,17 @@ never use it outside an actual run.
 
 Repeat until termination (see below). Each iteration:
 
-1. **Pick the next epic.** `roadmap.py ready --json`; take the first epic of `run` (br's own
+1. **Pick the next epic.** `roadmap.py ready --json`. An `advance` entry with `start` comes first:
+   "Between milestones" below. Then take the first epic of `run` (br's own
    ordering of `br ready -t epic`). `run` holds the epics of the current milestone's items, done
-   or not (an item may span several epics), and technical ones (`roadmap:none`). Empty `run` →
-   the loop is done (success termination). The other groups are never built here: `deferred`
+   or not (an item may span several epics), and technical ones (`roadmap:none`). A technical epic
+   that only epics of a later milestone depend on (`br show <id> --json`) waits for that milestone,
+   or its work would land in the commit this one is released from. Nothing else left in `run` → go
+   to "Between milestones". Without a
+   roadmap, an empty `run` ends the loop (success termination). The other groups are never built here: `deferred`
    (an item of a later milestone or `Later`), `unlinked` (no roadmap label: someone has to say
-   which item it delivers, through `/apogee:start` or `roadmap.py link`) and `stale` (an item that
-   shipped, was dropped or does not exist); they go into the final summary.
+   which item it delivers, through `/apogee:start` or `roadmap.py link`) and `stale` (an item
+   whose milestone is done, shipped or dropped, or that does not exist); they go into the final summary.
 
 2. **Open or resume the epic.** If the epic's `external_ref` is set and that branch exists
    locally, check it out. If the branch is gone locally, a previous finish may have stopped after
@@ -166,9 +171,34 @@ Repeat until termination (see below). Each iteration:
 
 ---
 
+## Between milestones
+
+How far the plan goes was recorded at approval (`roadmap.py through`), not guessed from the epics
+that exist. With nothing left in `run`, the `advance` entry of `roadmap.py ready --json` says what
+follows, one per track:
+
+- **`close`**: `apogee:roadmap`, mode `close` (its ship.md, "Close a milestone without a
+  release"), then `ready` again. A criterion that still fails after two repair rounds stops the
+  loop; the next milestone does not start.
+- **`start`**: reread that milestone's part of the plan against the code as ship.md says, then
+  `roadmap.py start <dir> M<n>` (`--track` of the entry), publish to Linear when `links.json` exists, and return to the
+  main loop.
+- **`build`**: epics of the milestone are open but none is ready: something blocks them. Stop and
+  report them with their blockers (`br show <id> --json`).
+- **`stop`**: the plan is carried out, or a must-have has no open epic; `why` says which. End the
+  loop with it. Never plan a milestone the owner has not approved.
+- **No entry**: the plan covered single items. The loop ends; the milestone is neither closed nor
+  its criteria run.
+
+Nothing is released on the way: no release branch, no tag. The owner releases any closed
+milestone later, from its own commit, with `/apogee:release M<n>`.
+
+---
+
 ## Termination
 
-- **Success** — no epic is left in `run`.
+- **Success** — the plan is built: no epic is left in `run`, and `advance` has no entry or says the
+  plan ends.
 - **Circuit breaker** — the epic cap was reached. Re-invoking `/apogee:run-plan` continues from
   wherever `br ready` picks back up.
 - **`br dep cycles` becomes non-empty mid-run** — abort immediately; this is a safety check, not a
@@ -182,6 +212,8 @@ Repeat until termination (see below). Each iteration:
 
 On every exit path, print a structured summary before returning control:
 - Epics processed, branches opened/merged, steps closed, commits made, roadmap items ticked.
+- Milestones closed, each with its commit, what was corrected in the plan of the next one, and the
+  `manual:` criteria the owner has to verify before a release (`roadmap.py status`).
 - Ready epics left unbuilt, from the last `roadmap.py ready`: `deferred` with where their item
   is, `unlinked` as "not linked: run `/apogee:start` or `roadmap.py link`", `stale` with why.
 - Any halt reason, verbatim, if the loop stopped on something other than success or the circuit

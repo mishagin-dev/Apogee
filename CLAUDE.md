@@ -32,7 +32,8 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
   strict validator refuses `bin/`. Its version bump and CHANGELOG come from `/apogee:release`.
 - **`apogee:roadmap`: deadline fixed, scope variable** (ADR 0012): the roadmap lives in the host
   project's `docs/apogee/roadmap/` (local-only), its `roadmap.py` (the one entry point; modules in `scripts/roadmap_lib/`) is
-  called by absolute path like `apogee:qa`'s scripts, and it only states a verdict: nothing in it blocks a release. Linear is the
+  called by absolute path like `apogee:qa`'s scripts, and it only states a verdict: nothing in it blocks a release. A milestone
+  closes as `done` (built, not released) and the approved plan bounds an unattended run; releases stay the operator's. Linear is the
   human view, written through the `apogee:tracker` agent; YouTrack is read on request only.
 - **`apogee:ci` reads CI, it never gates** (ADR 0013): one read-only `forge.py` (absolute path)
   reads runs on GitHub (`gh`), GitLab (`glab`), Gitea/Forgejo (REST, `FORGEJO_TOKEN`/`GITEA_TOKEN`),

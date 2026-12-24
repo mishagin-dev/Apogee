@@ -67,10 +67,12 @@ ready-since:
 ---
 ```
 
-The file opens with this block. **[lint]** `mode` is `new` or `adopt`. `current` is the id of the first milestone that is not `shipped` or `dropped`;
+The file opens with this block. **[lint]** `mode` is `new` or `adopt`. `current` is the id of the first milestone that is not `done`, `shipped` or `dropped`, empty when there is none;
 `deadline` repeats that milestone's deadline (empty while it is `planned`); `ready-since` is the
 date its status became `ready`, empty otherwise. The three mirror the body so the session-start
-reminder reads only these lines; **[lint]** checks them against the body.
+reminder reads only these lines; **[lint]** checks them against the body. An optional
+`planned-through: M<n>`, written by `roadmap.py through`, is the last milestone the approved plan
+covers, where an unattended run stops; **[lint]** it names a milestone of the file.
 
 ### A milestone
 
@@ -110,10 +112,12 @@ reminder reads only these lines; **[lint]** checks them against the body.
   only other second-level headings are `## Later` and `## Never`.
 - **Sections**: all five (`Scope`, `Deferred`, `Release criteria`, `Risks`, `Exceptions`) are
   present, `Exceptions` empty until it is needed. **[lint]**
-- **Fields**, one per line, all eight present, in this order. **[lint]**
-  - `status`: `planned`, `active`, `ready`, `shipped` or `dropped`. At most one milestone is
-    `active` or `ready`; every milestone before it is `shipped` or `dropped`, every one after it
-    `planned`. `dropped` is terminal, like `shipped`, and has no `released-as`: the milestone was
+- **Fields**, one per line, all eight present, in this order, and `built` after them once
+  `roadmap.py done` wrote it. **[lint]**
+  - `status`: `planned`, `active`, `ready`, `done`, `shipped` or `dropped`. At most one milestone
+    is `active` or `ready`; every milestone before it is `done`, `shipped` or `dropped`, every one
+    after it `planned`. `done` is built and not released: no work lands in it any more, the next
+    milestone may start, and it becomes `shipped` when a release holds it. `dropped` is terminal, like `shipped`, and has no `released-as`: the milestone was
     given up, before it started (its `started`, `deadline` and `criteria-hash` stay empty) or
     after. Its Scope may hold unticked items and has no cap; its items count as placed; lint does
     not check its Deferred lines against later moves. The next milestone starts after it, and
@@ -135,6 +139,9 @@ reminder reads only these lines; **[lint]** checks them against the body.
     its second half the `started` and `budget` values (see "The criteria hash"), so those two
     cannot move together with the deadline unnoticed.
   - `depends`: `none` or earlier milestone ids, comma-separated.
+  - `built`: the full hash of the commit the milestone was built at, written by `roadmap.py done`
+    and kept when it ships; `/apogee:release M<n>` cuts the release there. Required while `done`,
+    absent before. **[lint]**
 - **Scope**: `- [ ] <id> <text>` or `- [x] …`; a `~` before the id marks a nice-to-have.
   `<text>` is the item's Linear title, and a milestone's name its Linear name: words a person
   reads, no token of technical shape. **[lint]** checks every milestone, finished ones too, and
@@ -153,8 +160,8 @@ reminder reads only these lines; **[lint]** checks them against the body.
   Words, numbers, versions (`1.2.3`, `v2`), `4K` and plain hyphenated words (`sign-in`) pass.
   See "Terms" below for the second class.
   **[lint]** 1 to 5 must-haves (0 to 5 for a `shipped` milestone, which may have moved them all
-  out; not checked for a `dropped` milestone); any number of nice-to-haves. A `shipped` milestone
-  holds no unticked must-have: it moves to a later milestone with a Deferred line first
+  out; not checked for a `dropped` milestone); any number of nice-to-haves. A `done` or
+  `shipped` milestone holds no unticked must-have: it moves to a later milestone with a Deferred line first
   (nice-to-haves may stay unticked). An id is `F-nn` (from the
   analysis) or `T-nn` (work the milestone needs that is not a feature), and appears once in a
   roadmap file: a repeat is a finding (`feature-placement` for a feature of the analysis,
@@ -163,8 +170,8 @@ reminder reads only these lines; **[lint]** checks them against the body.
   here.
 - **Deferred**: `- <id> <text> → <target>: <reason>`; the target is a later milestone that
   exists, `Later` or `Never`. **[lint]** The section may hold only `- none`. The id must be
-  placed in the target while the milestone is not finished; the Deferred line of a `shipped` or
-  `dropped` milestone is history and is not checked, so a later move of the item does not break it.
+  placed in the target while the milestone is not finished; the Deferred line of a `done`,
+  `shipped` or `dropped` milestone is history and is not checked, so a later move of the item does not break it.
 - **Release criteria**: `- [ ] <statement>. cmd: \`<command>\`` or `… manual: <step> → <result>`.
   **[lint]** 2 to 7 lines, each with exactly one of `cmd:` and `manual:`, and at least as many
   criteria as a third of the must-haves, rounded up. Wording is the skill's job: a statement
@@ -230,11 +237,18 @@ criteria only, and the next `roadmap.py except` writes the sixteen-character for
 {"track": "main", "current": "M1", "name": "MVP", "target": "0.1.0", "status": "active",
  "started": "2026-12-14", "deadline": "2026-12-28", "days_left": 3, "ready_since": null,
  "scope": {"must_open": 2, "must_done": 2, "nice_open": 1},
- "criteria": {"open": 2, "done": 0}, "frozen": true, "tag_after_start": null}
+ "criteria": {"open": 2, "done": 0}, "frozen": true, "tag_after_start": null,
+ "built": []}
 ```
 
 `days_left` is negative past the deadline. `tag_after_start` is the newest git tag created after
-`started`, when the project root is a git repository: `check` offers it as `released-as`.
+`started`, when the project root is a git repository: `check` offers it as `released-as`. The
+release of an earlier milestone is not offered, unless this one is `ready`: one release may hold
+both. `built` lists the milestones `done` and not
+recorded as shipped: `id`, `name`, `target`, `commit`, `unverified` (the `manual:` criteria left
+open) and `released_in`, the first final version tag that holds the commit; a tag whose
+prefix names another track is skipped. With no milestone in work
+`current` is null and only `built` is filled.
 
 ## The link to the work
 
@@ -250,7 +264,7 @@ A roadmap item is joined to the work that delivers it in two places, written and
   project, with or without beads. Git drops the key with the branch, so `/apogee:finish` reads
   it before the merge.
 
-Only an item in the scope of a milestone that has not shipped or been dropped can be linked or
+Only an item in the scope of a milestone not `done`, `shipped` or `dropped` can be linked or
 ticked. An item in `Later` or `Never` is refused by `link`: it is moved into a milestone with
 `/apogee:roadmap add` first, or the work is linked `none`. Ticking an item of a later,
 `planned` milestone is allowed with a warning: the work landed ahead of the plan.

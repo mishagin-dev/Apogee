@@ -203,8 +203,12 @@ text and design guides), without touching the docs it already has.
    ```
 
 Plan Mode works too: approve a plan in a project with `br` and git-flow, and `/apogee:run-plan`
-executes it epic by epic, unattended, through the same start/finish pair. It stops after three
-epics by default (`max-epics:` to change); run it again to continue.
+executes it epic by epic, unattended, through the same start/finish pair. With a roadmap the plan
+sets how far it goes: `/apogee:plan-feature M1` builds one milestone, `/apogee:plan-feature M1-M3`
+three in a row, each closed when it is built. Nothing is released on the way: you release when you
+choose, all of `develop` or one milestone from the commit it was built at
+(`/apogee:release M1`). Without a roadmap it stops after three epics (`max-epics:` to change); run
+it again to continue.
 
 ---
 
@@ -273,12 +277,12 @@ refreshes the ones whose sources changed.
 | Skill | Purpose |
 |---|---|
 | `/apogee:init`, `/apogee:prime` | Onboard a project once; load its context every session |
-| `/apogee:plan-feature` | Plan in Plan Mode with parallel research and a second opinion; with a roadmap it reads the current milestone and asks whether to plan all of it (one epic per item, in priority and dependency order, with the waves that could run side by side) or one item; after approval asks how to carry the plan out (as usual or through `/apogee:lead`, with subagents, a team or a workflow); `--lead [--team \| --workflow]` answers in advance |
+| `/apogee:plan-feature` | Plan in Plan Mode with parallel research and a second opinion; with a roadmap it reads the current milestone and asks whether to plan all of it (one epic per item, in priority and dependency order, with the waves that could run side by side), the next one too, or one item; `M1-M3` plans several milestones, and what is planned is what gets built; after approval asks how to carry the plan out (as usual or through `/apogee:lead`, with subagents, a team or a workflow); `--lead [--team \| --workflow]` answers in advance |
 | `/apogee:start`, `/apogee:finish` | Open and close every unit of work (feature, bugfix, hotfix, research) |
-| `/apogee:release` | Prepare a release from `develop` by the project's scheme: plain `a.b.c`, alpha/beta/rc pre-releases, or a build number for app stores; you run the finish and the tags |
-| `/apogee:roadmap` | Turn a task or a brief (`new`) or a project as it is today (`adopt`) into milestones with a fixed deadline each, release criteria written before the work starts, and deferred items with their target milestone; `check` answers `SHIP` or `NOT YET` with blockers only and, past the deadline, proposes the cut; `add` files a mid-milestone idea in a later one. A script checks structure, caps, dates and that the criteria stay frozen. A milestone is not a release number but carries a target version: `/apogee:release` still derives the number and shows the milestone's status and target beside it; nothing blocks a release. The work loop keeps it current: `/apogee:start` links each branch and `br` epic to an item, `/apogee:finish` ticks it once its epics close, `/apogee:run-plan` builds only the current milestone. `publish` shows it in Linear (pairing a project you filled by hand first, and after that again at every finish), `pull` brings your changes there back as questions, `intake` takes issues from YouTrack on request, and a finished one gets a drafted comment you approve before it is sent |
+| `/apogee:release` | Prepare a release from `develop` by the project's scheme: plain `a.b.c`, alpha/beta/rc pre-releases, or a build number for app stores; `M1` cuts it from the commit that milestone was built at; you run the finish and the tags |
+| `/apogee:roadmap` | Turn a task or a brief (`new`) or a project as it is today (`adopt`) into milestones with a fixed deadline each, release criteria written before the work starts, and deferred items with their target milestone; `check` answers `SHIP` or `NOT YET` with blockers only and, past the deadline, proposes the cut; `add` files a mid-milestone idea in a later one. A script checks structure, caps, dates and that the criteria stay frozen. A milestone is not a release number but carries a target version: `/apogee:release` still derives the number and shows the milestone's status and target beside it; nothing blocks a release. The work loop keeps it current: `/apogee:start` links each branch and `br` epic to an item, `/apogee:finish` ticks it once its epics close, `/apogee:run-plan` builds the milestones the plan covers, one after another, and `close` marks each one built without a release. `publish` shows it in Linear (pairing a project you filled by hand first, and after that again at every finish), `pull` brings your changes there back as questions, `intake` takes issues from YouTrack on request, and a finished one gets a drafted comment you approve before it is sent |
 | `/apogee:ci` | CI for a project on GitHub, GitLab, Gitea or Forgejo: `setup` writes a minimal CI (and, if you want, a release job on tags with notes from `CHANGELOG.md`) from the project's own commands; one read-only script reads what CI says about a commit on any of the four forges. `/apogee:finish` watches the CI of `develop` after its push, `/apogee:release` checks the base before the hand-over and the tag's run after your push; a red run gets its first error and a `bugfix` offered, nothing blocks |
-| `/apogee:run-plan` | Execute an approved `br` plan unattended, epic by epic |
+| `/apogee:run-plan` | Execute an approved `br` plan unattended, epic by epic and milestone by milestone, without releasing |
 | `/apogee:lead` | Lead a task, or `plan` (the last approved plan), on any model: split it, delegate to `worker` agents, verify and commit yourself; `--team` and `--workflow` are the opt-in modes |
 | `/apogee:review-work` | The review loop `finish` runs: tests of the change, `/code-review` for bugs, a rules audit and an intent check, fixes, tests again |
 | `/apogee:update-docs`, `/apogee:public-docs` | Agent context and human docs, respectively |
