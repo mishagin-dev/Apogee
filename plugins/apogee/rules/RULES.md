@@ -41,6 +41,10 @@ This section is for the main session; a subagent follows its own brief and skips
 - **Never pass `model`** on an `Agent` call to an `apogee:*` agent; it overrides the tier. Nor
   `name` or `isolation`, outside `/apogee:lead --team`: with agent teams on, a named agent becomes
   a teammate, and an isolated worktree branches off the default branch, not the work branch.
+- **Give each agent a call name**, at the head of the `description` the user sees
+  (`Scully: review invoice form`): the next one of Mulder, Scully, Skinner, Doggett, Reyes,
+  Krycek, Frohike, Langly, Byers, Kersh that no agent still at work carries; a finished agent
+  frees its name, and past ten a number follows (`Mulder 2`). Reports name agents by it.
 - **A delegated result is a claim.** Read the diff and run the tests yourself before committing.
   Commits, branch moves and pushes stay in the main session.
 

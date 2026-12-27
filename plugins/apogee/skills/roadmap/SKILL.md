@@ -98,7 +98,7 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
 4. **Milestones.** Cut as [slicing.md](references/slicing.md) says: the skeleton is `M1`, later
    milestones add value in order. Write `roadmap.md` with every milestone `planned`.
 5. **Cut pass.** Put the cut questions to every must-have of `M1` yourself. Then call
-   `apogee:reviewer` once, with `subagent_type` and the brief only. The brief gives it the
+   `apogee:reviewer` once, with `subagent_type`, its call name and the brief only. The brief gives it the
    absolute paths of `analysis.md` and the draft `roadmap.md` and of `slicing.md`
    (`${CLAUDE_PLUGIN_ROOT}/skills/roadmap/references/slicing.md`), and asks for an argument to
    defer each must-have of the first milestone, one line each. An item stays only if the
