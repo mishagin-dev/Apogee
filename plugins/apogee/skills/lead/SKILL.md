@@ -118,8 +118,8 @@ alone:
   an IDE server connected, the `projectPath` its calls need.
 - **Do not commit.**
 
-Call each agent with `subagent_type` and the brief only (RULES.md Delegation: no `name`, no
-`isolation`).
+Call each agent with `subagent_type`, a `description` headed by its call name, and the brief
+only (RULES.md Delegation: no `name`, no `isolation`).
 
 Dispatch independent units in one message so they run in parallel. Parallel workers share the
 working tree, so a build or a wide test run can trip over another worker's file mid-edit: give
@@ -151,7 +151,7 @@ an answer only they can give (a dirty tree you cannot explain, open steps of unc
 
 ## 6. Report
 
-At the end, a short tally for the user: each unit, which agent did it, whether it passed on the
+At the end, a short tally for the user: each unit, which agent did it (its call name and type), whether it passed on the
 first try, what you redid by hand, and what the finish did (review findings, merged or not); then
 which units and branches ran in parallel, which ran one after another, and what each of those
 waited for. This is the data the user compares lead and solo modes by; keep it factual.
