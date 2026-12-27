@@ -165,7 +165,7 @@ and cost more; say so and run the ordinary protocol instead.
 
 - **Precondition.** Agent teams need `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`. Not set: say so
   and fall back to the ordinary protocol.
-- **Team.** Two to four teammates, each spawned with a `name` and an Apogee agent type, which
+- **Team.** Two to four teammates, each spawned with a `name` (its call name) and an Apogee agent type, which
   gives it that agent's model and tool limits. A builder is an `apogee:worker` with the brief of
   step 3. A hypothesis goes to an `apogee:reviewer`: the hypothesis, the evidence so far and what
   would refute it; it edits nothing and reports in its own format. Each spawn prompt also says who
@@ -193,7 +193,7 @@ ordinary protocol instead.
 - **Every `agent()` call names an Apogee type**: `agentType: 'apogee:worker'` to build,
   `'apogee:scout'` to read, `'apogee:test-runner'` to run fast checks. The type carries the
   tier and the injected rules; the default workflow agent runs on the session model and gets no
-  Apogee rules. Pass no `model` and no `isolation`.
+  Apogee rules. Its `label` is headed by the call name. Pass no `model` and no `isolation`.
 - **Shared tree.** Units run in parallel only on disjoint file sets, as in step 1; each worker's
   prompt is the brief of step 3. A test-runner prompt gives the exact commands scoped to its
   unit's files and names the other units' files as someone else's, since they may be mid-edit.

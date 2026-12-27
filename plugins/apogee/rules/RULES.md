@@ -44,7 +44,7 @@ This section is for the main session; a subagent follows its own brief and skips
 - **Give each agent a call name**, at the head of the `description` the user sees
   (`Scully: review invoice form`): the next one of Mulder, Scully, Skinner, Doggett, Reyes,
   Krycek, Frohike, Langly, Byers, Kersh that no agent still at work carries; a finished agent
-  frees its name. Reports name agents by it.
+  frees its name, and past ten a number follows (`Mulder 2`). Reports name agents by it.
 - **A delegated result is a claim.** Read the diff and run the tests yourself before committing.
   Commits, branch moves and pushes stay in the main session.
 
