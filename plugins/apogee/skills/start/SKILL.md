@@ -144,6 +144,17 @@ no-op there instead of repointing the shared repositories. Local-only notes (`do
 `.scratch/`) stay in the main checkout, by absolute path: the worktree has none, and closing
 refuses while it holds any. `/apogee:finish` closes it.
 
+## Record the start (feature / bugfix)
+
+Right after either form above, on the new branch (for a zone, inside each zone worktree):
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/finish/scripts/worklog.py" begin
+```
+
+It records when the work started, so the finish can say how long it took. Not for research, hotfix
+or release.
+
 ## Open: hotfix
 
 ```bash
