@@ -98,6 +98,14 @@ This section is for the main session; a subagent follows its own brief and skips
   written to an ignored path needs no `br` step, no branch and no commit.
 - **Working memory** lives in `docs/apogee/`; `docs/apogee/README.md` is its index, and a file
   without an index line is invisible to the next session.
+- **A rules file holds what stays true.** `CLAUDE.md`, root or nested, states decisions,
+  constraints and facts that hold until a decision changes. The stage of the work ("no crates
+  yet", "deferred", "later", "for now") goes to `docs/apogee/ai-context/progress.md`, which is
+  pruned; in a rules file it outlives its truth and is then followed as written.
+- **A memory is rewritten, not appended.** When a saved memory changes, rewrite the whole entry
+  as the rule that holds now, its `description` included: recall reads the description first. No
+  dated log of earlier wordings, no "the text below was wrong"; a memory another one replaces is
+  deleted.
 
 ## Tools
 
