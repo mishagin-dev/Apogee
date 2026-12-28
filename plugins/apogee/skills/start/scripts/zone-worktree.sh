@@ -26,7 +26,10 @@
 #
 # close merges each <path> branch into its develop with git flow from the main checkout (a
 # branch without commits is just deleted), pins the superproject branch to those develops and
-# removes the worktrees. It prints the superproject finish, which the caller runs.
+# removes the worktrees. It prints the superproject finish, which the caller runs. Submodules
+# populated inside a zone path, at any depth, are taken down first, since git does not remove a
+# worktree that has them; uncommitted changes there, or commits that would exist nowhere else,
+# stop close before anything is merged or removed.
 #
 # Stops at the first failing step (-e) and leaves the state for the caller to read.
 set -euo pipefail
@@ -139,6 +142,95 @@ open_zone() {
   echo "$wt"
 }
 
+# The helpers below serve close and read its $wt.
+
+# populated <checkout>: the populated submodules below it at any depth, innermost first.
+populated() {
+  local entry path
+  while IFS= read -r -d '' entry; do
+    case "$entry" in 160000\ *) ;; *) continue ;; esac
+    path=${entry#*$'\t'}
+    [ -e "$1/$path/.git" ] || continue
+    populated "$1/$path"
+    echo "$1/$path"
+  done < <(git -C "$1" ls-files -s -z)
+}
+
+# in_zone <repository> <zone git dir>: the repository is deleted with the zone (a clone made
+# inside it); otherwise the checkout is a linked worktree of a repository that outlives it.
+in_zone() { case "$1/" in "$wt"/*|"$2"/*) return 0 ;; *) return 1 ;; esac; }
+
+# check_commits <label> <git dir> <rev-list arguments>...: dies if they select a commit. The
+# boundary commits of a shallow clone were fetched, so they count as remote without a ref.
+check_commits() {
+  local label=$1 gitdir=$2 file shallow="" out
+  shift 2
+  file=$(git --git-dir="$gitdir" --work-tree=. rev-parse --path-format=absolute --git-path shallow)
+  [ ! -f "$file" ] || shallow=$(cat "$file")
+  out=$(git --git-dir="$gitdir" --work-tree=. rev-list -n 1 --ignore-missing "$@" $shallow)
+  [ -z "$out" ] || die "$label holds commits or a stash that exist nowhere else; push them first"
+}
+
+# check_modules <git dir>: the clones under <git dir>/modules are deleted with it, whether or
+# not their checkout is still there.
+check_modules() {
+  local heads head
+  [ -d "$1/modules" ] || return 0
+  heads=$(find "$1/modules" -type f -name HEAD)
+  while IFS= read -r head; do
+    [ -d "${head%/HEAD}/objects" ] || continue
+    check_commits "${head%/HEAD}" "${head%/HEAD}" HEAD refs/stash --branches --not --remotes
+  done <<< "$heads"
+}
+
+# check_nested <zone path>: dies if taking down the submodules below it would lose work.
+check_nested() {
+  local zonedir dirs dir label gitdir common out
+  zonedir=$(git -C "$wt/$1" rev-parse --absolute-git-dir)
+  dirs=$(populated "$wt/$1")
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    label=${dir#"$wt/"}
+    # The flags override an `ignore` in .gitmodules and a status.showUntrackedFiles setting.
+    out=$(git -C "$dir" status --porcelain --untracked-files=normal --ignore-submodules=dirty)
+    [ -z "$out" ] || die "uncommitted changes in $label"
+    gitdir=$(git -C "$dir" rev-parse --absolute-git-dir)
+    common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir)
+    if in_zone "$common" "$zonedir"; then
+      check_commits "$label" "$gitdir" HEAD refs/stash --branches --not --remotes
+    else
+      check_commits "$label" "$gitdir" HEAD --not --branches --remotes --tags
+    fi
+    check_modules "$gitdir"
+  done <<< "$dirs"
+  check_modules "$zonedir"
+}
+
+# drop_nested <zone path>: empties the submodules below it; only after check_nested. A linked
+# worktree is removed by its own repository, which drops the record; a clone goes with its files.
+# Not `git submodule deinit`: it unregisters the submodule in the config the main checkout shares.
+drop_nested() {
+  local zonedir dirs dir common
+  zonedir=$(git -C "$wt/$1" rev-parse --absolute-git-dir)
+  dirs=$(populated "$wt/$1")
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir)
+    if in_zone "$common" "$zonedir"; then
+      rm -rf -- "$dir"
+    else
+      # --force: git refuses a worktree with submodules otherwise; check_nested found it clean.
+      git --git-dir="$common" --work-tree=. worktree remove --force "$dir"
+      git --git-dir="$common" --work-tree=. worktree prune
+    fi
+    mkdir "$dir"
+  done <<< "$dirs"
+  # Git refuses a worktree whose git dir has modules/, populated or not. Only a linked
+  # worktree's git dir: in a repository's own git dir, modules/ holds its submodules for good.
+  case "$zonedir" in */worktrees/*) ;; *) die "$1 in the zone is not a linked worktree" ;; esac
+  rm -rf -- "$zonedir/modules"
+}
+
 close_zone() {
   local wt
   wt=$(git rev-parse --show-toplevel)
@@ -169,6 +261,8 @@ close_zone() {
 $notes"
   for p in $wpaths $rpaths; do
     live "$p" || continue
+    # First: the status below would report the same work under $p alone.
+    check_nested "$p"
     [ -z "$(git -C "$wt/$p" status --porcelain)" ] || die "uncommitted changes in $p"
   done
   [ "$(git -C "$root" branch --show-current)" = "$(develop_of "$root")" ] ||
@@ -178,6 +272,12 @@ $notes"
     dev=$(develop_of "$root/$p")
     [ "$(git -C "$root/$p" branch --show-current)" = "$dev" ] || die "$p in the main checkout is not on $dev"
     [ -z "$(git -C "$root/$p" status --porcelain)" ] || die "$p in the main checkout has uncommitted changes"
+  done
+
+  # Before the merges, while each index still lists the submodules the checks above read.
+  for p in $wpaths $rpaths; do
+    live "$p" || continue
+    drop_nested "$p"
   done
 
   for p in $wpaths; do
@@ -202,9 +302,11 @@ $notes"
     git -C "$wt" commit -q -m "$msg"
   fi
   for p in $wpaths $rpaths; do
-    live "$p" || continue
-    git -C "$root/$p" worktree remove "$wt/$p"
-    mkdir "$wt/$p"
+    if live "$p"; then
+      git -C "$root/$p" worktree remove "$wt/$p"
+      mkdir "$wt/$p"
+    fi
+    git -C "$root/$p" worktree prune
   done
   git -C "$root" worktree remove "$wt"
   echo "next, from $root: git flow $type finish $slug"
