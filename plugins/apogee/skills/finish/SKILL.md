@@ -123,6 +123,14 @@ tree, a failing gate, open steps), STOP and surface it.
    for open epic steps, fail-closed); never add the prefix outside that loop. A merge conflict →
    STOP, leave the tree as it is, report the files. Worktree + git-flow is unsupported by AVH →
    STOP and point at the main checkout.
+
+   **Work journal** (feature / bugfix), as soon as the finish has merged, before step 8:
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/finish/scripts/worklog.py" record --branch <type>/<slug> \
+     --mode <lead|solo|run-plan> [--item <item>] --data "${CLAUDE_PLUGIN_DATA}"
+   ```
+   The mode is `run-plan` from its loop, `lead` in lead mode, else `solo`; the item is step 1's.
+   Report what it prints. A refusal or failure goes into the report and stops nothing.
 8. **Publish.** If a remote exists: `git push origin develop`, and delete the remote work branch
    (`git push origin --delete <type>/<slug>`) if it was published. In a superproject, push each
    submodule first: after a zone close that is each zone submodule's `develop`
@@ -164,18 +172,10 @@ tree, a failing gate, open steps), STOP and surface it.
    "After finish", says; nothing is sent without their yes, and unattended the draft goes into
    the report.
 
-   **Work journal** (feature / bugfix), once step 7's merge is done, also when step 8 stops:
-   ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/skills/finish/scripts/worklog.py" record --branch <type>/<slug> \
-     --mode <lead|solo|run-plan> [--item <item>] --data "${CLAUDE_PLUGIN_DATA}"
-   ```
-   The mode is `run-plan` from its loop, `lead` in lead mode, else `solo`; the item is step 1's.
-   Report its line. A refusal or failure goes into the report and stops nothing.
-
    **Linear.** When `docs/apogee/roadmap/links.json` exists in the main checkout, bring Linear
    level after the tick: the `publish` steps 1–6 of that reference ("Who runs it"), without
    asking. A failure goes into the report and stops nothing.
-10. **Report:** branch, commit count, one-line summary, the duration line from step 9, docs
+10. **Report:** branch, commit count, one-line summary, the duration line from step 7, docs
     touched, worktrees removed, pushed or not, anything carried forward (low-severity review
     notes, skipped docs and why). Then run
     `bash "${CLAUDE_PLUGIN_ROOT}/skills/cleanup/scripts/inventory.sh" --no-size`. Remove the
