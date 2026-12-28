@@ -2,7 +2,11 @@
 """check-paths: paths named in agent-context files that are no longer on disk.
 
 Usage: check-paths.py [--root DIR] [FILE...]
+       check-paths.py --root WORKTREE --docs MAIN_CHECKOUT
        check-paths.py --test
+
+--docs is for a linked worktree, which holds the code but not the local-only files: they are
+read from the other checkout and checked against the root.
 
 Without FILE: every CLAUDE.md under DIR (default: the current directory) and
 DIR/docs/apogee/ai-context/*.md. A path is an inline code span with a slash, outside fenced
@@ -143,8 +147,8 @@ def elsewhere(path: str, tree: Sequence[str]) -> str:
     return f" (exists as {', '.join(matches[:HINTS_SHOWN])}{more})"
 
 
-def scan(path: str, root: str, tree: Sequence[str]) -> List[Finding]:
-    name = os.path.relpath(path, root)
+def scan(path: str, name: str, root: str, tree: Sequence[str]) -> List[Finding]:
+    """Findings of one file. `name` is where the file stands in the project, relative to the root."""
     try:
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
@@ -154,7 +158,7 @@ def scan(path: str, root: str, tree: Sequence[str]) -> List[Finding]:
     except OSError as error:
         warn(f"skipped {name}: {error.strerror}")
         return []
-    bases = lookup_bases(path, root)
+    bases = lookup_bases(os.path.normpath(os.path.join(root, name)), root)
     findings: List[Finding] = []
     for number, line in prose_lines(text):
         for span in code_spans(line):
@@ -175,26 +179,43 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="check-paths.py",
                                      description="Paths named in agent-context files that are gone.")
     parser.add_argument("--root", default=".")
+    parser.add_argument("--docs", metavar="DIR",
+                        help="read the context files of this checkout, each as if it stood at the "
+                             "same place under the root (a worktree without the local-only files)")
     parser.add_argument("files", nargs="*", metavar="file")
     args = parser.parse_args(argv)
-    if not os.path.isdir(args.root):
-        parser.error(f"not a directory: {args.root}")
+    for directory in (args.root, args.docs):
+        if directory is not None and not os.path.isdir(directory):
+            parser.error(f"not a directory: {directory}")
+    if args.docs and args.files:
+        parser.error("--docs takes no file arguments")
     for named in args.files:
         if not os.path.isfile(named):
             parser.error(f"no such file: {named}")
 
     root = os.path.realpath(args.root)
+    docs = os.path.realpath(args.docs) if args.docs else root
     tree = tree_paths(root)
-    paths = sorted({resolve_file(named) for named in args.files}) if args.files else context_files(root, tree)
-    findings = sorted({finding for path in paths for finding in scan(path, root, tree)})
+    if args.files:
+        paths = sorted({resolve_file(named) for named in args.files})
+        named_paths = [(path, os.path.relpath(path, root)) for path in paths]
+    else:
+        docs_tree = tree if docs == root else tree_paths(docs)
+        named_paths = [(path, os.path.relpath(path, docs)) for path in context_files(docs, docs_tree)]
+    if not named_paths:
+        # Not "OK": nothing was checked, which is what a run against the wrong directory looks like.
+        print(f"no context files under {docs}: nothing checked")
+        return 0
+    findings = sorted({finding for path, name in named_paths for finding in scan(path, name, root, tree)})
     for name, number, span, hint in findings:
         print(f"{name}:{number}: {span}{hint}")
     if not findings:
-        print("OK: no missing paths")
+        print(f"OK: no missing paths in {len(named_paths)} file(s)")
         return 0
     found = sum(1 for finding in findings if finding[3])
     note = f", {found} of them found elsewhere" if found else ""
-    print(f"{len(findings)} missing path(s) in {len({finding[0] for finding in findings})} file(s){note}")
+    print(f"{len(findings)} missing path(s) in {len({finding[0] for finding in findings})} "
+          f"of {len(named_paths)} file(s){note}")
     return 0
 
 
@@ -312,12 +333,12 @@ def run_self_test() -> int:
             "docs/apogee/ai-context/notes.md:1: tools/from-context/",
             "linked/CLAUDE.md:1: gone/linked.sh",
             "pkg/CLAUDE.md:2: lib/gone.txt",
-            "9 missing path(s) in 4 file(s), 2 of them found elsewhere",
+            "9 missing path(s) in 4 of 4 file(s), 2 of them found elsewhere",
         ])
         check("the root defaults to the current directory", cli(root), (code, out, err))
         check("a named file is read alone, no count of found ones when there are none",
               cli(root, "pkg/CLAUDE.md"),
-              (0, ["pkg/CLAUDE.md:2: lib/gone.txt", "1 missing path(s) in 1 file(s)"], ""))
+              (0, ["pkg/CLAUDE.md:2: lib/gone.txt", "1 missing path(s) in 1 of 1 file(s)"], ""))
 
         clean = os.path.join(tmp, "clean")
         write(clean, "src/a.py")
@@ -325,7 +346,20 @@ def run_self_test() -> int:
         with open(os.path.join(clean, "src", "CLAUDE.md"), "wb") as handle:
             handle.write(b"\xff\xfe")
         check("nothing missing, a file that is not UTF-8 is skipped", cli(tmp, "--root", clean),
-              (0, ["OK: no missing paths"], "check-paths.py: skipped src/CLAUDE.md: not UTF-8"))
+              (0, ["OK: no missing paths in 2 file(s)"], "check-paths.py: skipped src/CLAUDE.md: not UTF-8"))
+
+        # A zone worktree: the code is in one checkout, the local-only docs in another.
+        code_tree, docs_tree = os.path.join(tmp, "zone"), os.path.join(tmp, "main")
+        write(code_tree, "pkg/new/mod.py")
+        write(docs_tree, "pkg/old/mod.py")
+        write(docs_tree, "CLAUDE.md", "`pkg/new/mod.py` `pkg/old/mod.py`")
+        write(docs_tree, "pkg/CLAUDE.md", "`new/mod.py` `old/mod.py`")
+        check("--docs reads another checkout's files against the root",
+              cli(tmp, "--root", code_tree, "--docs", docs_tree),
+              (0, ["CLAUDE.md:1: pkg/old/mod.py", "pkg/CLAUDE.md:1: old/mod.py",
+                   "2 missing path(s) in 2 of 2 file(s)"], ""))
+        check("no context file is said, not reported as clean",
+              cli(tmp, "--root", code_tree)[:2], (0, [f"no context files under {os.path.realpath(code_tree)}: nothing checked"]))
 
         code, out, err = cli(tmp, "--root", os.path.join(tmp, "absent"))
         check("a root that is not a directory is a usage error",
