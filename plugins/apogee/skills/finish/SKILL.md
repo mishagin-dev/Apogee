@@ -184,14 +184,20 @@ tree, a failing gate, open steps), STOP and surface it.
     `REMOVE` entries noted `this session` (the session's own worktrees, now merged; not one a
     subagent of this session is still in) as
     `apogee:cleanup` step 3 does, and name them in the report. A `PRUNE` entry is
-    a record whose directory is gone, but the record is still the only name of a detached
-    commit made there. Prune a gitdir here (`git --git-dir=<gitdir> worktree prune -v`, one
-    gitdir per command) only when every `PRUNE` entry it lists is on a branch (its REF is a
-    branch name) or detached at a commit some branch or remote holds
-    (`git --git-dir=<gitdir> branch -a --contains <sha>` prints a line); the report gives the
-    count. A gitdir with an entry that fails this, and any other `REMOVE` entry, are left: add
-    one line with their counts and offer `/apogee:cleanup`. Other worktrees may belong to
-    agents still at work.
+    a record whose directory is not there. The record may still be the only name of a detached
+    commit made in it, and a worktree that was moved by hand or sits on a volume not mounted
+    looks the same, with its index in that record. Prune a gitdir here
+    (`git --git-dir=<gitdir> worktree prune -v`, one gitdir per command) only when every
+    `PRUNE` entry it lists passes both checks:
+    - its PATH is under the project's own `worktrees/` directory, where only zones and this
+      toolkit's worktrees live;
+    - its REF is a branch name, or the commit it is detached at is held by a branch or a
+      remote: `git --git-dir=<gitdir> for-each-ref --contains <sha> refs/heads refs/remotes`
+      prints a line (not `git branch --contains`, which also counts a detached `HEAD`).
+
+    The report gives the count pruned. A gitdir with an entry that fails either check, and any
+    other `REMOVE` entry, are left: add one line with their counts and offer `/apogee:cleanup`.
+    Other worktrees may belong to agents still at work.
 
 ---
 
