@@ -467,4 +467,55 @@ run in_proj bind
 run in_proj bind --apply
 [ "$out" = "nothing to pair" ] && verdict "bind --apply with no pairs" ok || verdict "bind --apply: $out" bad
 
+# The optional estimate, from a roadmap written before it existed to the estimate beside the fact.
+est="$sb/estimate"
+mkdir "$est"
+git -C "$est" init -q -b develop
+git -C "$est" config user.email t@example.com
+git -C "$est" config user.name t
+git -C "$est" config commit.gpgsign false
+git -C "$est" commit -q --allow-empty -m "milestone one"
+cp "$fixtures/clean/analysis.md" "$fixtures/clean/roadmap.md" "$est/"
+expect_rc "a roadmap without an estimate lints clean as it is" 0 python3 "$script" lint "$est"
+expect_rc "actual is refused without an estimate" 1 python3 "$script" actual "$est" M1 --agents 3h --span "a -> b" --why x
+expect_rc "estimate refuses a fraction of an hour" 1 python3 "$script" estimate "$est" M1 --agents 2.5h --owner 1h \
+  --waiting none --developer 6d --basis "calculated: ten steps counted"
+cmp -s "$fixtures/clean/roadmap.md" "$est/roadmap.md" && verdict "a refused estimate writes nothing" ok || verdict "a refused estimate writes nothing" bad
+expect_rc "estimate on a planned milestone" 0 python3 "$script" estimate "$est" M1 --agents 2-4h --owner 1-2h \
+  --waiting "store review, 1-3d" --developer 6-12d --basis "similar: two earlier milestones"
+expect_line "estimate opens the section" "$est/roadmap.md" "### Estimate"
+expect_line "estimate writes the value" "$est/roadmap.md" "- agents: 2-4h"
+run python3 "$script" start "$est" M1 --today 2026-12-14
+[ "$rc" -eq 0 ] && [ -z "$out" ] && verdict "start of an estimated milestone prints no note" ok || verdict "start, estimated (exit $rc): $out" bad
+expect_rc "a started milestone is not re-estimated" 1 python3 "$script" estimate "$est" M1 --agents 3h --owner 1h \
+  --waiting none --developer 6d --basis "calculated: again"
+grep -q -- '--revise' <<<"$out" && verdict "the refusal names --revise" ok || verdict "the refusal: $out" bad
+expect_rc "estimate --revise on a started milestone" 0 python3 "$script" estimate "$est" M1 --revise "two items added" --agents 3-6h --today 2026-12-20
+expect_line "the revision is dated" "$est/roadmap.md" "- revised: 2026-12-20 agents 3-6h: two items added"
+expect_line "the first estimate stays" "$est/roadmap.md" "- agents: 2-4h"
+expect_rc "a revision leaves the freeze clean" 0 python3 "$script" lint "$est"
+expect_rc "actual on a started milestone" 0 python3 "$script" actual "$est" M1 --agents 3h --span "2026-12-20 10:00 -> 13:05" \
+  --developer 8-10d --why "the review found one defect"
+expect_rc "the actual leaves the freeze clean" 0 python3 "$script" lint "$est"
+python3 -c 'import sys
+text = open(sys.argv[1]).read()
+m1, rest = text.split("## M2", 1)
+open(sys.argv[1], "w").write(m1.replace("- [ ] ", "- [x] ") + "## M2" + rest)' "$est/roadmap.md"
+expect_rc "done keeps the estimate" 0 python3 "$script" done "$est" M1
+expect_rc "the done milestone lints clean" 0 python3 "$script" lint "$est"
+run python3 "$script" status "$est" --today 2026-12-20
+grep -qxF '  estimate: agents 2-4h, owner 1-2h, waiting store review, 1-3d, developer 6-12d (similar)' <<<"$out" \
+  && verdict "status shows the estimate" ok || verdict "status, estimate: $out" bad
+grep -qxF '  actual: agents 3h, 2026-12-20 10:00 -> 13:05; developer 8-10d; why: the review found one defect' <<<"$out" \
+  && verdict "status shows the actual beside it" ok || verdict "status, actual: $out" bad
+run python3 "$script" status "$est" --json --today 2026-12-20
+summary=$(python3 -c 'import json, sys
+d = json.loads(sys.stdin.read())
+e = d["built"][0]["estimate"]
+print(d["estimate"], e["waiting_days"], e["in_force"]["agents"], len(e["revised"]))' <<<"$out")
+[ "$summary" = "None 1-3d 3-6h 1" ] && verdict "status --json carries the estimate" ok || verdict "status --json estimate ($summary)" bad
+run python3 "$script" start "$est" M2 --today 2026-12-21
+grep -qx 'note: M2 has no estimate: its budget of 14d rests on nothing recorded' <<<"$out" \
+  && verdict "start notes a milestone with no estimate" ok || verdict "start note (exit $rc): $out" bad
+
 exit "$fail"
