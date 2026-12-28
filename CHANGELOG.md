@@ -4,6 +4,39 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.10.0] - 2026-12-28
+
+### Added
+- Estimates before the work. A plan of more than one branch, and every milestone, states
+  four figures before it is approved: agent work and the owner's time in hours, as ranges,
+  what is waited for, and the developer equivalent in days, with what the figures rest on
+  (`measured`, `similar` or `calculated`). On a project without history the plan says there
+  is nothing to compare with and restates the estimate after the first branch. An estimate
+  promises nothing and blocks nothing; a small fix gets none.
+- Work journal. `/apogee:start` records when a feature or bugfix branch begins and
+  `/apogee:finish` records the merge: duration, time without pauses, commits and changed
+  lines, one row per branch in the project's local `worklog.jsonl` and in a machine-wide
+  copy in the plugin's data directory, so a new project can be estimated from earlier ones.
+  `worklog.py history`, `span <from> <to>` and `backfill` read it. Git only, no time tracker.
+- `apogee:roadmap`: a milestone carries a `### Estimate` section, written by
+  `roadmap.py estimate` and `roadmap.py actual`: the estimate, each revision with its
+  reason, and the fact with a one-line reason at the close. It sits outside the criteria
+  hash, so a started milestone keeps its hash and a roadmap without the section passes
+  `lint` unchanged. `status` prints the estimate, and `start` notes a milestone that has
+  none.
+- `apogee:roadmap`: a milestone's budget in days is derived from its estimate and the
+  owner's hours a day instead of being asked for. A change of scope (`add`) gets the new
+  figures at once.
+- Linear: a milestone's body shows its developer days. Agent hours and the owner's hours
+  stay local.
+- Agent call names. Every delegated agent gets a name from a pool of ten at the head of
+  its call description, with no repeats inside the current work, so reports say who did
+  what.
+
+### Fixed
+- `apogee:roadmap`: lint reports a mistyped `### Estimate` heading and a second estimate
+  section, and `status` shows a revised estimate.
+
 ## [5.9.0] - 2026-12-23
 
 ### Added
