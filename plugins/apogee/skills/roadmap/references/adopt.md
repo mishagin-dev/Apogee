@@ -6,7 +6,7 @@ goes into it. The inventory below is what makes that possible. The grammar is
 
 ## The brief for `apogee:scout`
 
-Call `apogee:scout` once, with `subagent_type` and the brief only. Read-only. The brief asks for,
+Call `apogee:scout` once, with `subagent_type`, its call name and the brief only. Read-only. The brief asks for,
 with the file or command behind each line:
 
 - `docs/apogee/ai-context/spec.md` and `progress.md`: the features and plans the project records.

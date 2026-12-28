@@ -77,6 +77,9 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
   or shrinking items to pass a cap. The caps exist to force the cut.
 - **Criteria are frozen from the start of a milestone.** Changing one needs a dated line under
   Exceptions that says what replaced what and why, then `roadmap.py except`.
+- **An estimate is not a promise** and blocks nothing. Its section is written by
+  `roadmap.py estimate` and `actual`, never by an edit; the first estimate of a started milestone
+  stays, and a change goes in with `--revise`.
 - **Nothing here blocks a release.** The skill states a verdict and names the next step; the
   owner ships or does not.
 - **The owner's decisions go through `AskUserQuestion`** with concrete options, the recommended
@@ -89,7 +92,9 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
    research or planning note written elsewhere, often in Claude Desktop): it is the task, read
    in full, and `analysis.md` links it as its source. Ask through `AskUserQuestion` (up to four
    questions) only what the task leaves open: who uses it, the one outcome that matters, the
-   budget of the first milestone, hard constraints.
+   hours a day the owner gives the project (kept as `Owner's hours a day: <n>` in the Project
+   Rules of `CLAUDE.md`; budgets are derived from it),
+   hard constraints.
 2. **Analysis.** Write `analysis.md` as [analysis.md](references/analysis.md) says. External
    unknowns (a provider's limits, a library's fit) go to `apogee:researcher`, one question per
    brief.
@@ -97,8 +102,13 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
    thin path through every activity.
 4. **Milestones.** Cut as [slicing.md](references/slicing.md) says: the skeleton is `M1`, later
    milestones add value in order. Write `roadmap.md` with every milestone `planned`.
+   Then estimate each milestone as `${CLAUDE_PLUGIN_ROOT}/skills/plan-feature/references/estimate.md`
+   says, from the history
+   (`python3 "${CLAUDE_PLUGIN_ROOT}/skills/finish/scripts/worklog.py" history --all-projects --data "${CLAUDE_PLUGIN_DATA}"`),
+   derive its `budget` from the figures and record them:
+   `roadmap.py estimate <dir> M<n> --agents <h> --owner <h> --waiting <text> --developer <d> --basis <text>`.
 5. **Cut pass.** Put the cut questions to every must-have of `M1` yourself. Then call
-   `apogee:reviewer` once, with `subagent_type` and the brief only. The brief gives it the
+   `apogee:reviewer` once, with `subagent_type`, its call name and the brief only. The brief gives it the
    absolute paths of `analysis.md` and the draft `roadmap.md` and of `slicing.md`
    (`${CLAUDE_PLUGIN_ROOT}/skills/roadmap/references/slicing.md`), and asks for an argument to
    defer each must-have of the first milestone, one line each. An item stays only if the
@@ -108,12 +118,14 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
    through `AskUserQuestion`, to confirm the MVP line: the must-haves of `M1` and what was
    deferred, with the recommended cut first. A second question in the same call sets the
    targets: the proposed `X.Y.Z` of each milestone (for `adopt`, counted up from the project's
-   latest tag), the owner's choice written into `target`.
+   latest tag), the owner's choice written into `target`. The call shows, per milestone, its
+   estimate and the arithmetic of its budget.
 7. **Start.** `roadmap.py start <dir> M1` (per track, with several) writes `started`, `deadline`
    and the criteria hash. Tell the owner the date. Each later milestone starts when the one before
    it is `done`, `shipped` or `dropped`. `start` prints a note for each open question of `analysis.md`
    whose `answer by` is this milestone or an earlier one: put each to the owner, through
-   `AskUserQuestion`, before the work that needs the answer.
+   `AskUserQuestion`, before the work that needs the answer. A note that the milestone has no
+   estimate means its budget rests on nothing: estimate it now, before the work.
 8. **One plan, not two.** In `docs/apogee/ai-context/progress.md`, replace the bodies of `Next
    Steps`, `Future Phases` and `Deferred Work` with one line each, "See `docs/apogee/roadmap/`".
    For `adopt`, what they held was read by the inventory and is now in the analysis or the
@@ -155,6 +167,8 @@ a milestone is overdue or ready, and after a release.
    on. A `released-as` other than the milestone's
    `target` is named in the report; when lint then reports `target-order`, the later targets are
    raised, with the owner's choice of numbers.
+   A milestone recorded `shipped` or set `ready` here that has an estimate and no `actual`
+   gets its fact now ([ship.md](references/ship.md), "The fact").
 3. **Reconcile with br** (beads projects): `roadmap.py audit`. Each finding is a question to the
    owner through `AskUserQuestion`, never a silent fix: an item whose epics are all closed
    (`roadmap.py tick <item>`), a ticked item with an epic still open (untick it, or close the
@@ -185,6 +199,9 @@ a milestone is overdue or ready, and after a release.
 2. **Place it.** Default: the next milestone, or `Later`. Into the current milestone only as a
    swap: something of equal size leaves, and the owner chooses through `AskUserQuestion`.
 3. **Re-lint**, and tell the owner where the idea went and what it displaced, if anything.
+4. **Say the new estimate** of each milestone whose scope changed, in the same message, and
+   record it: `roadmap.py estimate`, with `--revise "<reason>"` for a started one that has an
+   estimate. A `planned` milestone's budget is derived again from the new figures.
 
 In Plan Mode this skill only reads: say where the idea would go, and write after the plan is
 approved.
@@ -216,7 +233,9 @@ decision record, not code. Only the sub-agents named above are called: `apogee:s
 - For `check`: the audit's findings and what the owner chose, `released-as` against `target`,
   the verdict, blockers only, criteria left `UNVERIFIED` and why, known issues
   written, and the next step.
-- For `add`: where the idea went and what it displaced.
+- For `add`: where the idea went, what it displaced, and the estimate it changed.
+- For `new` and `adopt`: each milestone's estimate and how its budget follows from it. For
+  `close`: the estimate, the fact, and in one line why they differ.
 - For `publish`: issues and milestones created and updated, failures, the notes of `sync`. For
   `pull`: each change and what the owner chose. For `intake`: the issues taken and their items.
 - Every owner decision made, and every `[OWNER: confirm]` left open.

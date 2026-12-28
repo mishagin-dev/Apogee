@@ -1,5 +1,5 @@
-"""The lint rules, the criteria freeze hash, and the start, except and status rewrites of the
-roadmap text."""
+"""The lint rules, the criteria freeze hash, the status reading and the rewrites of the roadmap text
+(start, except, done, through, estimate, actual)."""
 
 from __future__ import annotations
 
@@ -9,14 +9,14 @@ from datetime import date, timedelta
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from .model import (
-    AS_IS, AS_IS_VALUES, BACKTICKED, BUDGET_MAX, BUILT, CHECKBOX_PREFIX, CMD_BODY, COMMIT_RE, CRITERIA_MAX,
-    CRITERIA_MIN, CRITERION, CRITERION_BOX, EXCEPTION_ITEM, EXTENSION_DEN, EXTENSION_NUM,
-    FEATURE_LINE, FIELD_ORDER, FINISHED, HASH_RE, KEYWORD, MANUAL_BODY, MILESTONE_HEADING,
-    MILESTONE_REF, MILESTONE_SECTIONS, MODES, MUST_MAX, NEVER_REASON, RISK_ITEM, STATUSES,
+    ACTUAL_STATUSES, AS_IS, AS_IS_VALUES, BACKTICKED, BUDGET_MAX, BUILT, CHECKBOX_PREFIX, CMD_BODY, COMMIT_RE,
+    CRITERIA_MAX, CRITERIA_MIN, CRITERION, CRITERION_BOX, ESTIMATE, ESTIMATE_KEYS, EXCEPTION_ITEM, EXTENSION_DEN,
+    EXTENSION_NUM, FEATURE_LINE, FIELD_ORDER, FIELD_RE, FINISHED, HASH_RE, KEYWORD, MANUAL_BODY, MILESTONE_HEADING,
+    MILESTONE_REF, MILESTONE_SECTIONS, MODES, MUST_MAX, NEVER_REASON, REVISABLE, RISK_ITEM, STATUSES,
     TAG_VERSION, TAIL_SECTIONS, THROUGH, Add, Deferral, Finding, Line, Milestone, Refusal,
-    Roadmap, ScopeItem, first_open, milestone_label, parse_budget, parse_date, parse_deferred,
-    parse_roadmap, parse_scope, parse_version, plural, replace_lines, split_blocks, split_lines,
-    tail_entries,
+    Revision, Roadmap, ScopeItem, actual_parts_problem, actual_problem, estimate_problem, first_open, milestone_label, parse_budget, parse_date,
+    parse_deferred, parse_revision, parse_roadmap, parse_scope, parse_version, plural, replace_lines,
+    splice_lines, split_blocks, split_lines, tail_entries,
 )
 from .codes import NO_CONTEXT, Context, check_titles
 
@@ -277,6 +277,58 @@ def check_risks_exceptions(m: Milestone, add: Add) -> None:
             add(line.no, "exception-form", "an exception line starts with a YYYY-MM-DD date")
 
 
+def check_estimate(m: Milestone, add: Add) -> None:
+    """The optional Estimate section; it is in neither half of the criteria hash."""
+    def report(line: int, message: str) -> None:
+        add(line, "estimate", message)
+
+    # A mistyped heading would hide the estimate in silence; other unknown sections stay ignored.
+    for part in m.parts:
+        title = part.title("### ")
+        if title != ESTIMATE and title.lower().rstrip(":") in ("estimate", "estimates", "estimation"):
+            report(part.head.no, f"the section is '### {ESTIMATE}'")
+    for part in [part for part in m.parts if part.title("### ") == ESTIMATE][1:]:
+        report(part.head.no, f"a milestone has one '### {ESTIMATE}' section")
+    block = m.sections.get(ESTIMATE)
+    if block is None:
+        return
+    head = block.head.no
+    if any(other.head.no > head for other in m.sections.values()):
+        report(head, "### Estimate is the last section of its milestone")
+    if not block.entries():
+        report(head, "the section is empty: write the estimate with roadmap.py estimate, or remove the heading")
+        return
+    for line in block.entries():
+        if not FIELD_RE.match(line.text):
+            report(line.no, "an estimate line is '- <key>: <value>'")
+    lines = m.estimate_lines()
+    keys = [key for _, key, _ in lines]
+    later = keys[len(ESTIMATE_KEYS):]
+    if later[-1:] == ["actual"]:
+        later = later[:-1]
+    if keys[:len(ESTIMATE_KEYS)] != list(ESTIMATE_KEYS) or any(key != "revised" for key in later):
+        report(head, f"the lines are {', '.join(ESTIMATE_KEYS)}, once each and in this order, then any revised lines, "
+                     f"then at most one actual line; found {', '.join(keys) or 'none'}")
+    for line, key, value in lines:
+        problem: Optional[str] = None
+        if key in ESTIMATE_KEYS:
+            problem = estimate_problem(key, value)
+        elif key == "revised":
+            try:
+                parse_revision(value)
+            except ValueError as error:
+                problem = str(error)
+        elif key == "actual":
+            problem = actual_problem(value)
+            status = m.value("status")
+            # One dropped after its start keeps the line as history, like its dates.
+            if status not in ACTUAL_STATUSES and not (status == "dropped" and m.value("started")):
+                report(line.no, f"an actual line belongs to a milestone that is {', '.join(ACTUAL_STATUSES)}, "
+                                f"or dropped after its start, not {status}")
+        if problem:
+            report(line.no, problem)
+
+
 def check_freeze(m: Milestone, add: Add) -> None:
     started = parse_date(m.value("started"))
     stored = m.value("criteria-hash")
@@ -456,6 +508,7 @@ def lint_texts(analysis_text: str, roadmap_text: str, analysis_name: str, roadma
         deferrals[m.num] = check_deferred(m, rm.milestones, add_r)
         check_criteria(m, sum(1 for item in items if not item.nice), add_r)
         check_risks_exceptions(m, add_r)
+        check_estimate(m, add_r)
         check_freeze(m, add_r)
     check_titles(rm.milestones, add_r, ctx)
     tails = check_tails(rm, add_r)
@@ -497,6 +550,142 @@ def start_text(text: str, milestone_id: str, today: date) -> str:
     return replace_lines(text, changes)
 
 
+def refuse_multiline(parts: Dict[str, Optional[str]]) -> None:
+    """A value written into the roadmap is one line of it."""
+    for key, part in parts.items():
+        if part and ("\n" in part or "\r" in part):
+            raise Refusal(f"{key} is one line")
+
+
+def estimate_text(text: str, milestone_id: str, values: Dict[str, Optional[str]], revise: Optional[str],
+                  today: date) -> Tuple[str, str]:
+    """Writes the estimate of a planned milestone, or of a started one that has none. A started one keeps
+    its first five lines, so the fact has something to be compared with, and takes a dated `revised` line."""
+    rm = parse_roadmap(text)
+    target = next((m for m in rm.milestones if m.id == milestone_id), None)
+    if target is None:
+        raise Refusal(f"there is no milestone {milestone_id}")
+    status = target.value("status")
+    if status in FINISHED:
+        raise Refusal(f"{milestone_id} is {status}: the estimate of a finished milestone does not change")
+    given = {key: value.strip() for key, value in values.items() if value is not None}
+    refuse_multiline({**given, "reason": revise})
+    for key, value in given.items():
+        problem = estimate_problem(key, value)
+        if problem:
+            raise Refusal(problem)
+    block = target.sections.get(ESTIMATE)
+    entries = block.entries() if block else []
+    if revise is None:
+        if status != "planned" and entries:
+            raise Refusal(f"{milestone_id} is {status}: change its estimate with --revise \"<reason>\"")
+        missing = [f"--{key}" for key in ESTIMATE_KEYS if key not in given]
+        if missing:
+            raise Refusal(f"an estimate needs all five values; missing {', '.join(missing)}")
+        section = [f"### {ESTIMATE}", *(f"- {key}: {given[key]}" for key in ESTIMATE_KEYS)]
+        message = f"estimated {milestone_id}"
+        if block is not None:
+            last = entries[-1].no if entries else block.head.no
+            return splice_lines(text, block.head.no, last, section), message
+        parts = target.sections.values()
+        end = max([target.head, *(part.head for part in parts), *(line for part in parts for line in part.entries())])
+        return splice_lines(text, end.no, end.no, [end.text, "", *section]), message
+    if status == "planned":
+        raise Refusal(f"{milestone_id} is planned: write its estimate without --revise")
+    if not entries:
+        raise Refusal(f"{milestone_id} has no estimate to revise")
+    if "basis" in given:
+        raise Refusal("a revision changes " + ", ".join(REVISABLE) + "; the basis stays as first written")
+    changes = [(key, given[key]) for key in REVISABLE if key in given]
+    reason = revise.strip()
+    if not changes or not reason:
+        raise Refusal("a revision needs a reason and at least one of " + ", ".join(f"--{key}" for key in REVISABLE))
+    value = f"{today.isoformat()} {', '.join(f'{key} {amount}' for key, amount in changes)}: {reason}"
+    try:
+        read = parse_revision(value)
+    except ValueError:
+        read = None
+    if read is None or read.changes != changes or read.reason != reason:
+        raise Refusal("this revision would not read back as written: a revised waiting text holds no ': ' and no "
+                      "', <key> '")
+    revised = f"- revised: {value}"
+    actual = next((line for line, key, _ in target.estimate_lines() if key == "actual"), None)
+    if actual is not None:
+        return splice_lines(text, actual.no, actual.no, [revised, actual.text]), f"revised {milestone_id}"
+    end = entries[-1]
+    return splice_lines(text, end.no, end.no, [end.text, revised]), f"revised {milestone_id}"
+
+
+def actual_text(text: str, milestone_id: str, agents: str, span: str, developer: Optional[str],
+                why: str) -> Tuple[str, str]:
+    """Writes or replaces the `actual` line, the last of the Estimate section."""
+    rm = parse_roadmap(text)
+    target = next((m for m in rm.milestones if m.id == milestone_id), None)
+    if target is None:
+        raise Refusal(f"there is no milestone {milestone_id}")
+    status = target.value("status")
+    if status not in ACTUAL_STATUSES:
+        raise Refusal(f"{milestone_id} is {status}: only a milestone that is {', '.join(ACTUAL_STATUSES)} has a fact")
+    entries = target.entries(ESTIMATE)
+    if not entries:
+        raise Refusal(f"{milestone_id} has no estimate: nothing to compare with; record an estimate first")
+    agents, span, why = agents.strip(), span.strip(), why.strip()
+    developer = developer.strip() if developer is not None else None
+    refuse_multiline({"agents": agents, "span": span, "developer": developer, "why": why})
+    problem = actual_parts_problem(agents, span, developer, why)
+    if problem:
+        raise Refusal(problem)
+    days = f"developer {developer}; " if developer is not None else ""
+    content = f"- actual: agents {agents}, {span}; {days}why: {why}"
+    message = f"recorded the actual of {milestone_id}"
+    existing = next((line for line, key, _ in target.estimate_lines() if key == "actual"), None)
+    if existing is not None:
+        return replace_lines(text, {existing.no: content}), message
+    end = entries[-1]
+    return splice_lines(text, end.no, end.no, [end.text, content]), message
+
+
+def readable_revisions(values: List[str]) -> List[Revision]:
+    """The `revised` values that parse, in file order; lint reports the others, status only reads."""
+    found: List[Revision] = []
+    for value in values:
+        try:
+            found.append(parse_revision(value))
+        except ValueError:
+            continue
+    return found
+
+
+def estimate_info(m: Milestone) -> Optional[Dict[str, Any]]:
+    """The Estimate section for `status`; None without one, or with one that lacks any of its five lines."""
+    lines = m.estimate_lines()
+    first = {key: value for _, key, value in lines if key in ESTIMATE_KEYS}
+    if len(first) < len(ESTIMATE_KEYS):
+        return None
+    revised = [value for _, key, value in lines if key == "revised"]
+    in_force = {key: first[key] for key in REVISABLE}
+    for revision in readable_revisions(revised):
+        in_force.update(revision.changes)
+    return {
+        "agents": first["agents"],
+        "owner": first["owner"],
+        "waiting": first["waiting"],
+        "developer": first["developer"],
+        "basis": first["basis"],
+        "revised": revised,
+        "actual": next((value for _, key, value in lines if key == "actual"), None),
+        "in_force": in_force,
+    }
+
+
+def estimate_missing_note(text: str, milestone_id: str) -> Optional[str]:
+    """What `start` says about a milestone it started with no Estimate section."""
+    target = next((m for m in parse_roadmap(text).milestones if m.id == milestone_id), None)
+    if target is None or ESTIMATE in target.sections:
+        return None
+    return f"note: {milestone_id} has no estimate: its budget of {target.value('budget')} rests on nothing recorded"
+
+
 def done_text(text: str, milestone_id: str, commit: str) -> Tuple[str, List[str]]:
     """Marks a milestone built without a release: the new text, and the `manual:` criteria nobody
     performed yet, which wait for the owner. A must-have or a `cmd:` criterion left open refuses."""
@@ -515,14 +704,14 @@ def done_text(text: str, milestone_id: str, commit: str) -> Tuple[str, List[str]
         raise Refusal("\n".join([f"{milestone_id} is not built yet; open:", *still_open]))
     following = next((m for m in rm.milestones if m is not target and m.value("status") not in FINISHED), None)
     last = target.fields[-1][0]
-    newline = "\r\n" if "\r\n" in text else "\n"
-    return replace_lines(text, {
+    updated = replace_lines(text, {
         target.line_of("status"): "- status: done",
-        last.no: f"{last.text}{newline}- {BUILT}: {commit}",
         rm.front["current"][0].no: f"current: {following.id}" if following else "current:",
         rm.front["deadline"][0].no: "deadline:",
         rm.front["ready-since"][0].no: "ready-since:",
-    }), [line for line, _ in unticked]
+    })
+    return (splice_lines(updated, last.no, last.no, [last.text, f"- {BUILT}: {commit}"]),
+            [line for line, _ in unticked])
 
 
 def open_criteria(m: Milestone) -> List[Tuple[str, str]]:
@@ -538,7 +727,8 @@ def open_criteria(m: Milestone) -> List[Tuple[str, str]]:
 def built_milestones(milestones: List[Milestone], release_of: Callable[[str], Optional[str]]) -> List[Dict[str, Any]]:
     """The milestones done and not recorded as shipped, each with the release that already holds it, if any."""
     return [{"id": m.id, "name": m.name, "target": m.value("target") or None, "commit": m.value(BUILT),
-             "unverified": [line for line, _ in open_criteria(m)], "released_in": release_of(m.value(BUILT))}
+             "unverified": [line for line, _ in open_criteria(m)], "released_in": release_of(m.value(BUILT)),
+             "estimate": estimate_info(m)}
             for m in milestones if m.value("status") == "done"]
 
 
@@ -556,8 +746,7 @@ def through_text(text: str, milestone_id: str) -> str:
     if THROUGH in rm.front:
         return replace_lines(text, {rm.front[THROUGH][0].no: content})
     last = rm.front["ready-since"][0]
-    newline = "\r\n" if "\r\n" in text else "\n"
-    return replace_lines(text, {last.no: f"{last.text}{newline}{content}"})
+    return splice_lines(text, last.no, last.no, [last.text, content])
 
 
 def unclaimed_tag(tag: Optional[str], current: Optional[Milestone], milestones: List[Milestone],
@@ -578,7 +767,8 @@ def status_info(text: str, track: str, today: date, tag: Callable[[str], Optiona
     if current is None:
         if not built:
             raise Refusal("every milestone is shipped or dropped")
-        return {"track": track, "current": None, "name": None, "target": None, "status": None, "built": built}
+        return {"track": track, "current": None, "name": None, "target": None, "status": None, "estimate": None,
+                "built": built}
     items, _ = parse_scope(current.entries("Scope"))
     boxes = [CRITERION_BOX.match(line.text) for line in current.entries("Release criteria")]
     started, deadline = parse_date(current.value("started")), parse_date(current.value("deadline"))
@@ -603,22 +793,42 @@ def status_info(text: str, track: str, today: date, tag: Callable[[str], Optiona
             "done": sum(1 for b in boxes if b and b.group(1) == "x"),
         },
         "frozen": current.value("status") != "planned",
+        "estimate": estimate_info(current),
         "tag_after_start": unclaimed_tag(tag(started.isoformat()), current, rm.milestones, release_of) if started else None,
         "built": built,
     }
 
 
+def format_estimate(estimate: Optional[Dict[str, Any]]) -> List[str]:
+    """The first estimate, which the actual is compared with, then what the revisions changed and the
+    actual; nothing for a milestone without an estimate."""
+    if estimate is None:
+        return []
+    values = ", ".join(f"{key} {estimate[key]}" for key in REVISABLE)
+    lines = [f"  estimate: {values} ({estimate['basis'].partition(':')[0]})"]
+    revisions = readable_revisions(estimate["revised"])
+    if revisions:
+        changed = {key for revision in revisions for key, _ in revision.changes}
+        now = ", ".join(f"{key} {estimate['in_force'][key]}" for key in REVISABLE if key in changed)
+        lines.append(f"  revised: {now} ({revisions[-1].date}: {revisions[-1].reason})")
+    if estimate["actual"]:
+        lines.append(f"  actual: {estimate['actual']}")
+    return lines
+
+
 def format_built(entry: Dict[str, Any]) -> str:
     label = milestone_label({**entry, "current": entry["id"]})
+    estimate = format_estimate(entry["estimate"])
     if entry["released_in"]:
-        return f"{label}: done, released in {entry['released_in']}, not recorded yet"
+        return "\n".join([f"{label}: done, released in {entry['released_in']}, not recorded yet", *estimate])
     count = len(entry["unverified"])
     left = f", {count} {plural(count, 'criterion', 'criteria')} to verify by hand:" if count else ""
-    return "\n".join([f"{label}: done, not released{left}", *(f"  {line}" for line in entry["unverified"])])
+    return "\n".join([f"{label}: done, not released{left}", *(f"  {line}" for line in entry["unverified"]), *estimate])
 
 
 def format_status(info: Dict[str, Any]) -> str:
-    return "\n".join([format_current(info) if info["current"] else "no milestone in work", *map(format_built, info["built"])])
+    current = [format_current(info), *format_estimate(info["estimate"])] if info["current"] else ["no milestone in work"]
+    return "\n".join([*current, *map(format_built, info["built"])])
 
 
 def format_current(info: Dict[str, Any]) -> str:

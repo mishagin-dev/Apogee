@@ -17,6 +17,11 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
   once per branch. No review of a unit or a round on the way, unless the user asks or the owner
   named the area for a separate review (the project's `CLAUDE.md` or the approved plan); a review
   on the way never replaces the finish's.
+- **Say how long before starting.** A plan of more than one branch, and every milestone, states
+  an estimate before it is approved: agent work and the owner's time in hours, as ranges, what is
+  waited for, the developer equivalent in days, and what the figures rest on (`apogee:plan-feature`,
+  references/estimate.md). A change of scope gets the new figures at once. An estimate promises
+  nothing and blocks nothing.
 - **Track work in `br`** (projects with `.beads/`): the work exists as an issue before code
   changes; claim the step you start, close it when done; one epic per branch via `external_ref`.
   `br` is the project's memory across sessions: code no issue reflects is lost to the next one.
@@ -41,6 +46,10 @@ This section is for the main session; a subagent follows its own brief and skips
 - **Never pass `model`** on an `Agent` call to an `apogee:*` agent; it overrides the tier. Nor
   `name` or `isolation`, outside `/apogee:lead --team`: with agent teams on, a named agent becomes
   a teammate, and an isolated worktree branches off the default branch, not the work branch.
+- **Give each agent a call name**, at the head of the `description` the user sees
+  (`Scully: review invoice form`): the next one of Mulder, Scully, Skinner, Doggett, Reyes,
+  Krycek, Frohike, Langly, Byers, Kersh that no agent still at work carries; a finished agent
+  frees its name, and past ten a number follows (`Mulder 2`). Reports name agents by it.
 - **A delegated result is a claim.** Read the diff and run the tests yourself before committing.
   Commits, branch moves and pushes stay in the main session.
 

@@ -130,7 +130,7 @@ improvise one. Write the report ([findings.md](references/findings.md) "The repo
    touches; or the pairs the user names. Say the choice in one line each before starting.
 3. **One `apogee:tester` per pair, one at a time.** Testers share the app's data and account, so
    they run in turn; in parallel only where the config says the pairs use separate accounts or
-   only read. Native: one tester per device, always. Call the agent with `subagent_type` and the
+   only read. Native: one tester per device, always. Call the agent with `subagent_type`, its call name and the
    brief only. The brief names: the driver reference and `findings.md` by absolute path
    (`${CLAUDE_PLUGIN_ROOT}/skills/qa/references/<file>`), the path `apogee-qa` stands for, the
    profile and the tour in full (copy

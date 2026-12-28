@@ -476,3 +476,40 @@ unchanged.
 **Consequences.** A fault only a person can see in the first milestone may be found after the
 third is built on it; the plan names what is checked by hand, and the owner sizes the range with
 that in mind. `built` is an optional field, so existing roadmaps lint as before.
+
+## Amendment (2026-12-27) — Estimates in hours, and the fact beside them
+
+**Context.** A milestone carried one number, `budget` in days, picked by habit (14, 28). Measured
+on a real project, milestones budgeted at 14 to 28 days were built in one and a half to three
+hours. The number stood for three different things at once: agent work, the owner's time and
+waiting; none was stated, none rested on anything, and nothing compared the plan with the fact.
+Git alone cannot give the fact either: the interval from a branch's first commit to its merge
+misses the work before the first commit, which outside lead mode is most of it.
+
+**Decision.**
+
+1. **Four figures, apart.** A plan of several branches and every milestone state agent work and
+   the owner's time in hours, what is waited for, and the developer equivalent in person-days,
+   each a range in whole units, with a basis: `measured`, `similar` or `calculated`. Agent hours
+   and developer days are never derived from each other. The method is one reference,
+   `plan-feature/references/estimate.md`.
+2. **The budget is derived.** It stays calendar days under the freeze, and follows from the
+   figures and the hours a day the owner gives the project. There is no default.
+3. **Where the figures live.** A milestone's estimate and fact are an optional `### Estimate`
+   section of `roadmap.md`, written by `roadmap.py estimate` and `actual`, checked by lint,
+   outside the criteria hash. The first estimate of a started milestone stays; a change is a
+   dated `revised` line. A separate hand-kept log was rejected: nothing would check it.
+4. **A work journal.** `/apogee:start` records when a branch opens, `/apogee:finish` writes a
+   row when it merges (`finish/scripts/worklog.py`), into the project's local-only
+   `docs/apogee/worklog.jsonl` and a copy in the plugin's data directory, so that a new project
+   can rest on the owner's other ones. Pauses over an hour are listed, never silently removed.
+5. **Linear gets the developer days only.** Agent hours stay local.
+
+**Rejected.** Reference figures shipped in the plugin: they go stale with the next model, while
+the journal renews itself. Hashing the first estimate at the start: it would guard against an
+edit that the rule already forbids, at the price of a second freeze.
+
+**Consequences.** An estimate is not a promise and blocks nothing. The owner's hours and the
+waiting leave no trace in git: their fact is the calendar between the close and the release,
+unless the owner names the hours. On a first project with no journal the figures are a
+calculation until the first branch is merged.

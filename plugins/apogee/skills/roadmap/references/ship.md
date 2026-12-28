@@ -74,7 +74,9 @@ must-have still open ends it at once: nothing is verified or repaired around wor
    criterion itself is never changed to pass, and scope is never moved out to close.
 5. **`roadmap.py done <dir> M<n>`** writes `done` and the commit of `develop`, and prints the
    `manual:` criteria left. They go into the report as the owner's list before the release.
-6. **Linear**, when `links.json` exists: `publish` (trackers.md).
+6. **The fact**, as the section below says. The report shows the estimate, the fact and the
+   reason side by side.
+7. **Linear**, when `links.json` exists: `publish` (trackers.md).
 
 A deadline that has passed does not stop the close: say it in the report. A fault found later in
 a `done` milestone does not reopen it: it is a `bugfix` with `item: none` on `develop`, and
@@ -84,9 +86,27 @@ out with it. Found when its release branch is already open, it is fixed on that 
 **The next milestone** starts only when the approved plan covers it: `planned-through` in the
 roadmap (`roadmap.py through`, written at approval) names it or a later one. Before `roadmap.py start`, reread its part of the plan
 against the code as it is now and correct the steps (add, reword, close a needless one), each
-correction with its reason in the report. Its scope and criteria stay as the owner approved them.
+correction with its reason in the report, and a correction that changes its estimate with the
+new figures (`roadmap.py estimate`) and its budget derived again before `start` freezes it. Its
+scope and criteria stay as the owner approved them.
 An open question `start` prints is answered by the recommended default and logged, or, when the
 answer is hard to undo, the item that needs it is set aside.
+
+## The fact
+
+Recorded once per milestone that has an estimate, when it is closed (`close`) or when `check`
+sets it `ready` or records it `shipped`. A milestone without an estimate has nothing to compare
+with: report the span alone.
+
+1. `python3 "${CLAUDE_PLUGIN_ROOT}/skills/finish/scripts/worklog.py" span <from> <to>` prints
+   the start, the end, the pauses and the time without them. `<to>` is the milestone's `built`
+   commit, else its release tag, else `develop`. `<from>` is the `built` commit of the milestone
+   before, else its `released-as` tag; for the first milestone, the last commit before its
+   `started` date (`git rev-list -1 --before=<started> <to>`), and `-` only when there is none.
+2. `roadmap.py actual <dir> M<n> --agents <hours> --span "<start -> end>" --developer <days>
+   --why "<one line>"`, as "The fact" in
+   `${CLAUDE_PLUGIN_ROOT}/skills/plan-feature/references/estimate.md` says: whole hours, the
+   developer equivalent checked against the volume, and why the fact differs from the estimate.
 
 ## Known issues
 
@@ -113,7 +133,7 @@ The default is to cut. Ask one question through `AskUserQuestion`, three options
 recommended first:
 
 1. **Ship reduced.** Move every unfinished must-have to the next milestone with a Deferred line,
-   and ship what passes. Recommended unless a criterion cannot pass without them.
+   and ship what passes; say the new estimate of the milestone that takes them. Recommended unless a criterion cannot pass without them.
 2. **Extend once**, by at most a quarter of the budget. Offered only when everything left is a
    must-have with no unknowns. Record it under Exceptions with the date, the new deadline (the
    line must name it, or lint refuses the extension) and why;

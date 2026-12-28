@@ -34,7 +34,10 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
   project's `docs/apogee/roadmap/` (local-only), its `roadmap.py` (the one entry point; modules in `scripts/roadmap_lib/`) is
   called by absolute path like `apogee:qa`'s scripts, and it only states a verdict: nothing in it blocks a release. A milestone
   closes as `done` (built, not released) and the approved plan bounds an unattended run; releases stay the operator's. Linear is the
-  human view, written through the `apogee:tracker` agent; YouTrack is read on request only.
+  human view, written through the `apogee:tracker` agent; YouTrack is read on request only. A
+  milestone's estimate and fact are a `### Estimate` section written only by `roadmap.py`,
+  outside the criteria hash; no reference figures are shipped, the work journal
+  (`finish/scripts/worklog.py`) is the basis; Linear gets developer days only.
 - **`apogee:ci` reads CI, it never gates** (ADR 0013): one read-only `forge.py` (absolute path)
   reads runs on GitHub (`gh`), GitLab (`glab`), Gitea/Forgejo (REST, `FORGEJO_TOKEN`/`GITEA_TOKEN`),
   always JSON and exit 0, `unknown` when it cannot read. CI files are assembled from the project's

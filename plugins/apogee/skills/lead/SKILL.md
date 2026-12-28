@@ -59,8 +59,9 @@ before dispatching.
 
 - **Open all of wave 1 at once**: one background call,
   `zone-worktree.sh open <type>/<a> [<path>...] + <type>/<b> [<path>...]` (`/apogee:start` "zone
-  worktree"; without submodules a zone takes no paths). Then publish each branch and link its
-  epic and item as `/apogee:start` does after it opens a branch.
+  worktree"; without submodules a zone takes no paths). Then publish each branch, record its
+  start (`worklog.py begin`, run inside each worktree as `/apogee:start` "Record the start" says) and link
+  its epic and item as `/apogee:start` does after it opens a branch.
 - **Dispatch all of wave 1 in one message**: the units of every branch, each worker briefed with
   its worktree's absolute path, and every `no branch` step (a fact-check to `apogee:researcher`,
   a code question to `apogee:scout`). One after another only for units that change the same
@@ -72,6 +73,9 @@ before dispatching.
 - **What can start now?** After every verified unit and every finish, before anything else,
   check the plan's dependencies and start what they no longer hold back, the next wave's
   branches included, in the same turn. Nothing waits for a whole wave to end.
+- **Restate a calculated estimate** when the first branch is finished: its measured time (the
+  finish's duration line) replaces the calculation, and the figures for the rest are said then.
+  The same when the scope grows: a branch added, a repair round that did not help.
 
 **A plan of whole milestones**, one or several, runs one milestone at a time, its waves as above.
 A milestone still `planned` is started before its first branch (`roadmap.py start`). When its last
@@ -86,7 +90,8 @@ closed, and the criteria left for the owner to verify by hand.
 
 Split the task into units. For each unit, write down its goal and its **file set**. Units whose
 file sets overlap run one after another; disjoint ones run in parallel. Say the split and
-the order before dispatching. A unit smaller than its own brief (a one-line change, a rename in
+the order before dispatching, and for a plan of more than one branch that carries no estimate
+yet, the estimate (`apogee:plan-feature`, references/estimate.md). A unit smaller than its own brief (a one-line change, a rename in
 one file) you do yourself.
 
 The units of one task share one branch and one tree. Only units that are separate tasks get a
@@ -118,8 +123,8 @@ alone:
   an IDE server connected, the `projectPath` its calls need.
 - **Do not commit.**
 
-Call each agent with `subagent_type` and the brief only (RULES.md Delegation: no `name`, no
-`isolation`).
+Call each agent with `subagent_type`, a `description` headed by its call name, and the brief
+only (RULES.md Delegation: no `name`, no `isolation`).
 
 Dispatch independent units in one message so they run in parallel. Parallel workers share the
 working tree, so a build or a wide test run can trip over another worker's file mid-edit: give
@@ -151,10 +156,13 @@ an answer only they can give (a dirty tree you cannot explain, open steps of unc
 
 ## 6. Report
 
-At the end, a short tally for the user: each unit, which agent did it, whether it passed on the
+At the end, a short tally for the user: each unit, which agent did it (its call name and type), whether it passed on the
 first try, what you redid by hand, and what the finish did (review findings, merged or not); then
 which units and branches ran in parallel, which ran one after another, and what each of those
-waited for. This is the data the user compares lead and solo modes by; keep it factual.
+waited for. A plan that carried an estimate gets it beside the fact: per branch the finish's
+duration line, for the whole the time from the first start to the last merge (never the sum of
+branches that ran side by side), and in one line why the two differ. This is the data the user
+compares lead and solo modes by; keep it factual.
 
 ## Team mode (`--team`)
 
@@ -165,7 +173,7 @@ and cost more; say so and run the ordinary protocol instead.
 
 - **Precondition.** Agent teams need `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`. Not set: say so
   and fall back to the ordinary protocol.
-- **Team.** Two to four teammates, each spawned with a `name` and an Apogee agent type, which
+- **Team.** Two to four teammates, each spawned with a `name` (its call name) and an Apogee agent type, which
   gives it that agent's model and tool limits. A builder is an `apogee:worker` with the brief of
   step 3. A hypothesis goes to an `apogee:reviewer`: the hypothesis, the evidence so far and what
   would refute it; it edits nothing and reports in its own format. Each spawn prompt also says who
@@ -193,7 +201,7 @@ ordinary protocol instead.
 - **Every `agent()` call names an Apogee type**: `agentType: 'apogee:worker'` to build,
   `'apogee:scout'` to read, `'apogee:test-runner'` to run fast checks. The type carries the
   tier and the injected rules; the default workflow agent runs on the session model and gets no
-  Apogee rules. Pass no `model` and no `isolation`.
+  Apogee rules. Its `label` is headed by the call name. Pass no `model` and no `isolation`.
 - **Shared tree.** Units run in parallel only on disjoint file sets, as in step 1; each worker's
   prompt is the brief of step 3. A test-runner prompt gives the exact commands scoped to its
   unit's files and names the other units' files as someone else's, since they may be mid-edit.
