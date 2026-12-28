@@ -1,6 +1,6 @@
 ---
 name: lead
-description: "The lead protocol: the main session plans, splits the work into units, delegates them to the tiered agents (apogee:scout, apogee:worker, apogee:reviewer), verifies every result itself and commits. Automatic on a Fable session for a task touching more than two files or code plus tests; /apogee:lead <task> forces it on any model; --team runs the units as an agent team that talks among itself; --workflow runs them through a dynamic workflow script."
+description: "The lead protocol: the main session plans, splits the work into units, delegates them to the tiered agents (apogee:scout, apogee:worker, apogee:reviewer), verifies every result itself and commits. Automatic on a Fable session for a task that splits into two or more units, each worth a brief; /apogee:lead <task> forces it on any model; --team runs the units as an agent team that talks among itself; --workflow runs them through a dynamic workflow script."
 argument-hint: "[--team | --workflow] <task | plan>"
 ---
 
