@@ -221,7 +221,6 @@ drop_nested() {
     else
       # --force: git refuses a worktree with submodules otherwise; check_nested found it clean.
       git --git-dir="$common" --work-tree=. worktree remove --force "$dir"
-      git --git-dir="$common" --work-tree=. worktree prune
     fi
     mkdir "$dir"
   done <<< "$dirs"
@@ -302,11 +301,9 @@ $notes"
     git -C "$wt" commit -q -m "$msg"
   fi
   for p in $wpaths $rpaths; do
-    if live "$p"; then
-      git -C "$root/$p" worktree remove "$wt/$p"
-      mkdir "$wt/$p"
-    fi
-    git -C "$root/$p" worktree prune
+    live "$p" || continue
+    git -C "$root/$p" worktree remove "$wt/$p"
+    mkdir "$wt/$p"
   done
   git -C "$root" worktree remove "$wt"
   echo "next, from $root: git flow $type finish $slug"

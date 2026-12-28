@@ -47,7 +47,8 @@ transcript was written in the last two hours. Without an owner, recent activity 
 
 **Your own leftovers need no question.** `REMOVE` entries noted `this session` are this session's
 merged, clean worktrees: remove them (step 3) without asking, except one a subagent of this
-session is still working in, and report them. The rest of this
+session is still working in, and report them. So do `PRUNE` records whose commit a branch or a
+remote holds, which `/apogee:finish` step 10 prunes by that check. The rest of this
 skill, the question included, is for everything else.
 
 Show the user a summary, not the raw output: `PRUNE` as one count, then every other entry with
