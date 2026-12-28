@@ -20,6 +20,10 @@ AS_IS_VALUES = ("shipped", "working-unreleased", "half-built", "planned", "broke
 MODES = ("new", "adopt")
 MILESTONE_SECTIONS = ("Scope", "Deferred", "Release criteria", "Risks", "Exceptions")
 TAIL_SECTIONS = ("Later", "Never")
+ESTIMATE = "Estimate"  # one more section, optional, last in a milestone
+ESTIMATE_KEYS = ("agents", "owner", "waiting", "developer", "basis")
+REVISABLE = ESTIMATE_KEYS[:4]
+ACTUAL_STATUSES = ("active", "ready", "done", "shipped")
 MUST_MAX = 5
 CRITERIA_MIN, CRITERIA_MAX = 2, 7
 BUDGET_MAX = 42
@@ -60,6 +64,13 @@ ANSWER_BY = re.compile(r"[\s(\[]*answer by:\s*M(\d+)[\s)\]]*")
 ROADMAP_FILE = re.compile(r"^roadmap(?:-([a-z0-9][a-z0-9-]*))?\.md$")
 ITEM_TOKEN = re.compile(rf"^(?:([a-z0-9][a-z0-9-]*):)?({ITEM_ID})$")
 ROADMAP_LABEL = re.compile(rf"^roadmap(?:-([a-z0-9][a-z0-9-]*))?:(none|{ITEM_ID})$")
+BASIS_RE = re.compile(r"^(?:measured|similar|calculated):\s*\S")
+REVISION_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) (.+?): (\S.*)$")
+REVISION_SPLIT = re.compile(rf", (?=(?:{'|'.join(REVISABLE)}) )")  # a comma inside `waiting` stays in it
+ACTUAL_SPAN = r"[^\s;][^;]*"
+ACTUAL_WHY = r"\S.*"
+ACTUAL_RE = re.compile(rf"^agents (?P<agents>[^\s,]+), (?P<span>{ACTUAL_SPAN}); "
+                       rf"(?:developer (?P<developer>[^\s;]+); )?why: (?P<why>{ACTUAL_WHY})$")
 NONE = "none"
 CONFIG_KEY = "apogeeRoadmap"
 ROADMAP_DIR = os.path.join("docs", "apogee", "roadmap")
@@ -107,7 +118,8 @@ class Milestone:
     name: str
     fields: List[Tuple[Line, str, str]]
     stray: List[Line]
-    sections: Dict[str, Block]
+    sections: Dict[str, Block]  # of two sections with one title, the last
+    parts: List[Block]  # every `###` section, in file order
 
     @property
     def id(self) -> str:
@@ -122,6 +134,15 @@ class Milestone:
     def entries(self, section: str) -> List[Line]:
         block = self.sections.get(section)
         return block.entries() if block else []
+
+    def estimate_lines(self) -> List[Tuple[Line, str, str]]:
+        """The `- key: value` lines of the Estimate section; lint reports the lines of another shape."""
+        found: List[Tuple[Line, str, str]] = []
+        for line in self.entries(ESTIMATE):
+            match = FIELD_RE.match(line.text)
+            if match:
+                found.append((line, match.group(1), match.group(2).strip()))
+        return found
 
 
 @dataclass
@@ -182,6 +203,71 @@ def parse_version(value: str, pattern: "re.Pattern[str]" = TARGET_RE) -> Optiona
     return (int(match.group(1)), int(match.group(2)), int(match.group(3))) if match else None
 
 
+def is_amount(value: str, unit: str) -> bool:
+    """`<n>u`, `<n>-<m>u` with n < m, or `<1u`, in whole units."""
+    if value == f"<1{unit}":
+        return True
+    match = re.fullmatch(rf"([1-9]\d*)(?:-([1-9]\d*))?{unit}", value)
+    return match is not None and (match.group(2) is None or int(match.group(1)) < int(match.group(2)))
+
+
+def estimate_problem(key: str, value: str) -> Optional[str]:
+    """What is wrong with the value of one of the five estimate lines, None when nothing is."""
+    if key in ("agents", "owner") and not is_amount(value, "h"):
+        return (f"{key} is whole hours, '<n>h', '<n>-<m>h' (n < m) or '<1h', not {value!r}: no minutes and no "
+                "decimals, that precision does not exist")
+    if key == "developer" and not is_amount(value, "d"):
+        return f"developer is whole person-days, '<n>d', '<n>-<m>d' (n < m) or '<1d', not {value!r}"
+    if key == "waiting" and not value:
+        return "waiting is 'none' or who or what is waited for, ending with ', <n>d' or ', <n>-<m>d' when the term is known"
+    if key == "basis" and not BASIS_RE.match(value):
+        return "basis starts with 'measured:', 'similar:' or 'calculated:', then what the estimate rests on"
+    return None
+
+
+class Revision(NamedTuple):
+    date: str
+    changes: List[Tuple[str, str]]
+    reason: str
+
+
+def parse_revision(value: str) -> Revision:
+    """The value of a `revised` line; ValueError carries what is wrong with it."""
+    shape = (f"a revised line is '<YYYY-MM-DD> <key> <value>[, <key> <value>...]: <reason>', the keys being "
+             f"{', '.join(REVISABLE)}")
+    match = REVISION_RE.match(value)
+    if not match or parse_date(match.group(1)) is None:
+        raise ValueError(shape)
+    changes: Dict[str, str] = {}
+    for part in REVISION_SPLIT.split(match.group(2)):
+        key, _, amount = part.partition(" ")
+        if key not in REVISABLE or key in changes:
+            raise ValueError(shape)
+        problem = estimate_problem(key, amount.strip())
+        if problem:
+            raise ValueError(problem)
+        changes[key] = amount.strip()
+    return Revision(match.group(1), list(changes.items()), match.group(3))
+
+
+def actual_parts_problem(agents: str, span: str, developer: Optional[str], why: str) -> Optional[str]:
+    """What is wrong with the parts of an `actual` line, None when nothing is."""
+    return (estimate_problem("agents", agents)
+            or (None if developer is None else estimate_problem("developer", developer))
+            or (None if re.fullmatch(ACTUAL_SPAN, span) else "--span is a text '<start -> end>' with no ';'")
+            or (None if re.fullmatch(ACTUAL_WHY, why) else
+                "--why says why the fact differs from the estimate, or that it does not"))
+
+
+def actual_problem(value: str) -> Optional[str]:
+    """What is wrong with the value of an `actual` line, None when nothing is."""
+    match = ACTUAL_RE.match(value)
+    if not match:
+        return ("an actual line is 'agents <hours>, <start -> end>; developer <days>; why: <text>', the developer part "
+                "optional and no ';' in the span")
+    return actual_parts_problem(**match.groupdict())
+
+
 def plural(count: int, one: str, many: str) -> str:
     return one if count == 1 else many
 
@@ -215,7 +301,7 @@ def parse_milestone(block: Block, number: int) -> Milestone:
         else:
             stray.append(line)
     sections = {part.title("### "): part for part in parts}
-    return Milestone(block.head, number, name, fields, stray, sections)
+    return Milestone(block.head, number, name, fields, stray, sections, parts)
 
 
 def parse_roadmap(text: str) -> Roadmap:
@@ -279,6 +365,14 @@ def replace_lines(text: str, changes: Dict[int, str]) -> str:
     raw = text.split("\n")
     for line_no, content in changes.items():
         raw[line_no - 1] = content + ("\r" if raw[line_no - 1].endswith("\r") else "")
+    return "\n".join(raw)
+
+
+def splice_lines(text: str, first: int, last: int, content: List[str]) -> str:
+    """Replace the lines `first` to `last`, by number, with `content`, in the line ending of line `last`."""
+    raw = text.split("\n")
+    ending = "\r" if raw[last - 1].endswith("\r") else ""
+    raw[first - 1:last] = [line + ending for line in content]
     return "\n".join(raw)
 
 

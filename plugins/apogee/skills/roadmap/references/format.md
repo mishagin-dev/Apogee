@@ -13,7 +13,7 @@ language the owner talks to the session in: the roadmap is the owner's document,
 person, and it is the one exception to "English on disk". Everything the script reads stays as
 written here: the section headings, the field keys and their values, the ids (`M1`, `F-01`,
 `T-01`), the keywords `cmd:`, `manual:`, `mitigate:`, `accept:`, `answer by:`, `needs`,
-`external:`, `serves`, `as-is`, and `none`, `Later`, `Never`.
+`external:`, `serves`, `as-is`, `measured:`, `similar:`, `calculated:`, `why:`, and `none`, `Later`, `Never`.
 
 ## analysis.md
 
@@ -105,13 +105,23 @@ covers, where an unattended run stops; **[lint]** it names a milestone of the fi
 
 ### Exceptions
 - 2026-12-20 criterion "export works" replaced by "a wrong password is refused": export moved to M2
+
+### Estimate
+- agents: 2-4h
+- owner: 1-2h
+- waiting: store review, 1-3d
+- developer: 6-12d
+- basis: similar: the two earlier milestones of this project
+- revised: 2026-12-20 agents 3-6h: two items added
+- actual: agents 3h, 2026-12-20 10:00 -> 13:05; developer 8-10d; why: the review found one defect
 ```
 
 - **Heading**: `## M<n> <name>: <goal>`; ids run `M1`, `M2`, … in file order with no gap. The
   goal says what a user can do after this milestone that they could not before. **[lint]** The
   only other second-level headings are `## Later` and `## Never`.
 - **Sections**: all five (`Scope`, `Deferred`, `Release criteria`, `Risks`, `Exceptions`) are
-  present, `Exceptions` empty until it is needed. **[lint]**
+  present, `Exceptions` empty until it is needed. **[lint]** `Estimate` is optional, see "The
+  estimate" below.
 - **Fields**, one per line, all eight present, in this order, and `built` after them once
   `roadmap.py done` wrote it. **[lint]**
   - `status`: `planned`, `active`, `ready`, `done`, `shipped` or `dropped`. At most one milestone
@@ -185,6 +195,50 @@ covers, where an unattended run stops; **[lint]** it names a milestone of the fi
   `/apogee:roadmap check` first. Each change is excused by its own record: a later silent one
   trips the rule again. `started` and `budget` are not excused by anything: they never change.
 
+### The estimate
+
+An optional sixth section, `### Estimate`, the last of its milestone: how long it takes and what
+that rests on, then what it took. A milestone without it lints as before; one with it follows the
+rules below, rule id `estimate`. It is not a promise and it blocks nothing: `budget` stays
+calendar days, and the section is in neither half of the criteria hash, so writing, revising and
+completing it leave the freeze as it was.
+
+- **Lines**: `agents`, `owner`, `waiting`, `developer`, `basis`, once each and in this order;
+  then any number of `revised` lines; then at most one `actual` line. **[lint]** An empty section
+  is a finding, and so is one that is not last. **[lint]** So are a second `### Estimate` section
+  and a mistyped heading (`estimate`, `estimates` or `estimation` in any case, with or without a colon, other than `Estimate`), which
+  would otherwise hide the estimate; other unknown sections are ignored. **[lint]**
+  - `agents`: agent work from start to merge, tests, review and fixes included. `owner`: the
+    owner's own time (decisions, manual checks, the release, texts, designs). Both are whole
+    hours: `<n>h`, `<n>-<m>h` (n < m) or `<1h`; no minutes and no decimals. **[lint]**
+  - `waiting`: `none`, or who or what is waited for. A term, given only when it is known, ends the
+    value: `, <n>d`, `, <n>-<m>d` or `, <1d`. **[lint]** for an empty value.
+  - `developer`: the same work for one human developer, in person-days: `<n>d`, `<n>-<m>d` or
+    `<1d`. A reference for clients; it takes no part in the budget. **[lint]**
+  - `basis`: what the numbers rest on, one of three words and then a text. **[lint]**
+    `measured:` this project's own recorded work; `similar:` other work used by analogy;
+    `calculated:` no comparable work, counted bottom-up.
+  - `revised`: `<YYYY-MM-DD> <key> <value>[, <key> <value>...]: <reason>`, the keys being `agents`,
+    `owner`, `waiting` and `developer`, each value as in its own line. **[lint]** The first `: `
+    starts the reason, so a revised `waiting` text holds none.
+  - `actual`: `agents <hours>, <start -> end>; developer <days>; why: <why it differs>`; the
+    `developer` part is optional, the span holds no `;`. Only on an `active`, `ready`, `done` or
+    `shipped` milestone, or a `dropped` one that has `started`: there it is history, like its
+    dates. **[lint]**
+- **`roadmap.py estimate <dir> M<n> --agents <v> --owner <v> --waiting <text> --developer <v>
+  --basis <text>`** writes or replaces the section of a `planned` milestone, and writes the first one of a
+  started milestone that has none. A started one keeps
+  its first estimate, so that the fact has something to be compared with: `--revise "<reason>"`
+  with any of `--agents`, `--owner`, `--waiting`, `--developer` appends a `revised` line dated
+  today. `done`, `shipped` and `dropped` milestones refuse, and so does `--revise` without an
+  estimate.
+- **`roadmap.py actual <dir> M<n> --agents <v> --span "<start -> end>" [--developer <v>]
+  --why "<text>"`** writes or replaces the `actual` line. It refuses a milestone without an
+  estimate.
+
+Both write only when the result lints clean. `start` prints a note for a milestone without an
+estimate and starts it all the same.
+
 ### The tail
 
 ```markdown
@@ -229,7 +283,7 @@ half is not excused by anything, and `except` refuses to record it: the values g
 `deadline` is in neither, since an extension moves it by its own record. A milestone started by an
 older version carries eight hex characters, the first half alone: lint compares those with the
 criteria only, and the next `roadmap.py except` writes the sixteen-character form from the
-`started` and `budget` the file has then.
+`started` and `budget` the file has then. The Estimate section is in neither half.
 
 ## What `status --json` prints
 
@@ -238,7 +292,7 @@ criteria only, and the next `roadmap.py except` writes the sixteen-character for
  "started": "2026-12-14", "deadline": "2026-12-28", "days_left": 3, "ready_since": null,
  "scope": {"must_open": 2, "must_done": 2, "nice_open": 1},
  "criteria": {"open": 2, "done": 0}, "frozen": true, "tag_after_start": null,
- "built": []}
+ "estimate": null, "built": []}
 ```
 
 `days_left` is negative past the deadline. `tag_after_start` is the newest git tag created after
@@ -249,6 +303,28 @@ recorded as shipped: `id`, `name`, `target`, `commit`, `unverified` (the `manual
 open) and `released_in`, the first final version tag that holds the commit; a tag whose
 prefix names another track is skipped. With no milestone in work
 `current` is null and only `built` is filled.
+
+`estimate`, of the current milestone and of each `built` entry, is null without an Estimate
+section (or with one short of its five first lines), otherwise:
+
+```json
+{"agents": "2-4h", "owner": "1-2h", "waiting": "store review, 1-3d",
+ "developer": "6-12d", "basis": "similar: the two earlier milestones of this project",
+ "revised": ["2026-12-20 agents 3-6h: two items added"], "actual": null,
+ "in_force": {"agents": "3-6h", "owner": "1-2h", "waiting": "store review, 1-3d",
+              "developer": "6-12d"}}
+```
+
+The keys beside `in_force` are the first estimate; `in_force` holds the latest value of each after
+the revisions. The human output shows the first estimate, which the actual is compared
+with; after revisions a `revised:` line with the value in force of each key they changed and the
+date and reason of the latest; then the actual, when there is one:
+
+```
+  estimate: agents 2-4h, owner 1-2h, waiting store review, 1-3d, developer 6-12d (similar)
+  revised: agents 3-6h (2026-12-20: two items added)
+  actual: agents 3h, 2026-12-20 10:00 -> 13:05; why: the review found one defect
+```
 
 ## The link to the work
 

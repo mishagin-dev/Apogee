@@ -7,6 +7,12 @@ Usage: roadmap.py lint <dir> [--track NAME]
        roadmap.py except <dir> <milestone-id> [--track NAME] [--today YYYY-MM-DD]
        roadmap.py done <dir> <milestone-id> [--track NAME]
        roadmap.py through <dir> <milestone-id> [--track NAME]
+       roadmap.py estimate <dir> <milestone-id> --agents V --owner V --waiting TEXT --developer V --basis TEXT
+                           [--track NAME]
+       roadmap.py estimate <dir> <milestone-id> --revise REASON [--agents V] [--owner V] [--waiting TEXT]
+                           [--developer V] [--track NAME] [--today YYYY-MM-DD]
+       roadmap.py actual <dir> <milestone-id> --agents V --span "START -> END" [--developer V] --why TEXT
+                         [--track NAME]
        roadmap.py scope [--dir DIR] [--track NAME] [--milestone ID] [--json]
        roadmap.py link <item> [--epic ID] [--branch NAME] [--dir DIR]
        roadmap.py item [--branch NAME | --epic ID] [--dir DIR]
@@ -33,7 +39,8 @@ grammar is in skills/roadmap/references/format.md; every rule marked [lint] ther
   start   refuses unless the milestone is planned, every earlier one is done, shipped or dropped and
           lint is clean; then writes status, started, deadline and criteria-hash into the
           milestone and current and deadline into the frontmatter, and nothing else; prints a note
-          for each open question whose `answer by` is this milestone or an earlier one
+          for each open question whose `answer by` is this milestone or an earlier one, and one
+          when the milestone has no estimate
   except  after a criterion of an active milestone changed and an Exceptions line dated today
           says why: records the new criteria-hash, so the next change trips the freeze again
   done    closes a milestone in work without a release: refuses while a must-have or a `cmd:`
@@ -42,6 +49,11 @@ grammar is in skills/roadmap/references/format.md; every rule marked [lint] ther
           prints the `manual:` criteria left for the owner to verify
   through records the last milestone the approved plan covers (`planned-through`), which is where an
           unattended run stops
+  estimate
+          writes the Estimate section of a planned milestone, or with --revise appends a dated
+          `revised` line to the one of a started milestone, leaving the first estimate as it was
+  actual  writes or replaces the `actual` line of that section, for a milestone started or finished
+          and not dropped
 
 The other commands join the roadmap to the work: an <item> is `<id>` (main track, or the only
 one), `<track>:<id>`, or `none` for technical work. Without --dir they find
@@ -98,8 +110,8 @@ try:
         tokens, tracker_ids,
     )
     from roadmap_lib.lint import (
-        START_REWRITES, criteria_hash, done_text, except_text, through_text, format_status, freeze_hash, lint_texts, start_text,
-        status_info,
+        START_REWRITES, actual_text, criteria_hash, done_text, estimate_missing_note, estimate_text, except_text,
+        format_status, freeze_hash, lint_texts, start_text, status_info, through_text,
     )
     from roadmap_lib.links import (
         LINKS_FILE, Git, Project, audit_info, br_runner, branch_items, epics_by_item, format_audit,
@@ -134,16 +146,23 @@ class Parser(argparse.ArgumentParser):
 def build_parser() -> Parser:
     parser = Parser(prog="roadmap.py", description=__doc__.split("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
-    for name in ("lint", "status", "start", "except", "done", "through"):
+    for name in ("lint", "status", "start", "except", "done", "through", "estimate", "actual"):
         sub = commands.add_parser(name)
         sub.add_argument("dir")
-        if name in ("start", "except", "done", "through"):
+        if name not in ("lint", "status"):
             sub.add_argument("milestone")
         sub.add_argument("--track", default="main")
-        if name not in ("lint", "done", "through"):
+        if name in ("status", "start", "except", "estimate"):
             sub.add_argument("--today", type=iso_date, default=None)
         if name == "status":
             sub.add_argument("--json", action="store_true")
+        if name == "estimate":
+            for flag in ("agents", "owner", "waiting", "developer", "basis", "revise"):
+                sub.add_argument(f"--{flag}", default=None)
+        if name == "actual":
+            for flag in ("agents", "span", "why"):
+                sub.add_argument(f"--{flag}", required=True)
+            sub.add_argument("--developer", default=None)
     for name in ("scope", "link", "item", "ready", "tick", "audit", "sync", "record", "pull", "bind", "yt", "linear"):
         sub = commands.add_parser(name)
         if name in ("link", "yt", "linear"):
@@ -211,6 +230,9 @@ def run_start(args: argparse.Namespace) -> int:
         handle.write(updated)
     for question in due_questions(analysis, int(args.milestone[1:])):
         print(f"note: open question {question}: answer it before the work that needs it")
+    note = estimate_missing_note(updated, args.milestone)
+    if note:
+        print(note)
     return 0
 
 
@@ -250,6 +272,33 @@ def run_through(args: argparse.Namespace) -> int:
         handle.write(updated)
     print(f"the approved plan covers the milestones through {args.milestone}")
     return 0
+
+
+def write_estimate(args: argparse.Namespace, rewrite: Callable[[str], Tuple[str, str]]) -> int:
+    """Rewrites the roadmap for `estimate` and `actual`, and keeps the result only when it lints clean."""
+    roadmap_path = os.path.join(args.dir, roadmap_name(args.track))
+    analysis_path = os.path.join(args.dir, "analysis.md")
+    updated, message = rewrite(read_file(roadmap_path))
+    # Either command may run while the frontmatter still names a milestone that shipped.
+    refuse_findings([f for f in lint_texts(read_file(analysis_path), updated, analysis_path, roadmap_path,
+                                           title_context(args.dir, git_runner(args.dir)),
+                                           sibling_texts(args.dir, args.track))
+                     if f.rule not in START_REWRITES])
+    with open(roadmap_path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(updated)
+    print(message)
+    return 0
+
+
+def run_estimate(args: argparse.Namespace) -> int:
+    values = {key: getattr(args, key) for key in ("agents", "owner", "waiting", "developer", "basis")}
+    return write_estimate(args, lambda text: estimate_text(text, args.milestone, values, args.revise,
+                                                           args.today or date.today()))
+
+
+def run_actual(args: argparse.Namespace) -> int:
+    return write_estimate(args, lambda text: actual_text(text, args.milestone, args.agents, args.span,
+                                                         args.developer, args.why))
 
 
 def report(info: Dict[str, Any], as_json: bool, human: Callable[[Dict[str, Any]], str]) -> None:
@@ -523,6 +572,7 @@ def run_term(args: argparse.Namespace) -> int:
 
 COMMANDS: Dict[str, Callable[[argparse.Namespace], int]] = {
     "lint": run_lint, "status": run_status, "start": run_start, "except": run_except, "done": run_done, "through": run_through,
+    "estimate": run_estimate, "actual": run_actual,
     "scope": run_scope, "link": run_link,
     "item": run_item, "ready": run_ready, "tick": run_tick, "audit": run_audit, "sync": run_sync,
     "record": run_record, "pull": run_pull, "bind": run_bind, "yt": run_yt, "linear": run_yt, "term": run_term,
@@ -549,7 +599,7 @@ def run_self_test() -> int:
     # Imported here so that no other command depends on the self-test module loading.
     from roadmap_lib.selftest import (
         ANALYSIS, ANALYSIS_TWO, LINT_CASES, ROADMAP, ROADMAP_IOS, TODAY, self_test_advance,
-        self_test_links, self_test_tracker,
+        self_test_estimate, self_test_links, self_test_tracker,
     )
 
     failures: List[str] = []
@@ -732,7 +782,9 @@ def run_self_test() -> int:
         check("cli lint missing dir", run(["lint", os.path.join(tmp, "nope")])[0], 2)
         check("cli bad date", run(["status", tmp, "--today", "soon"])[0], 2)
         check("cli start refuses", run(["start", tmp, "M2", "--today", "2026-12-14"])[0], 1)
-        check("cli start", run(["start", tmp, "M1", "--today", "2026-12-14"]), (0, ""))
+        check("cli start, with the note of a milestone that has no estimate",
+              run(["start", tmp, "M1", "--today", "2026-12-14"]),
+              (0, "note: M1 has no estimate: its budget of 10d rests on nothing recorded\n"))
         code, out = run(["status", tmp, "--json", "--today", "2026-12-17"])
         check("cli status json", (code, json.loads(out)["days_left"]), (0, 7))
         check("cli status human", run(["status", tmp, "--today", "2026-12-17"]),
@@ -869,7 +921,8 @@ def run_self_test() -> int:
                 handle.write(text)
         check("start prints a note for each open question that is due, and still starts",
               run(["start", tmp_q, "M1", "--today", "2026-12-14"]),
-              (0, "note: open question Q-02 Which provider? (answer by M1): answer it before the work that needs it\n"))
+              (0, "note: open question Q-02 Which provider? (answer by M1): answer it before the work that needs it\n"
+                  "note: M1 has no estimate: its budget of 10d rests on nothing recorded\n"))
 
     placed_apart = [f.rule for f in lint_texts(ANALYSIS_TWO, ROADMAP, "a", "r", NO_CONTEXT, [ROADMAP_IOS])]
     check("two tracks over one analysis: each lints clean next to the other",
@@ -896,6 +949,7 @@ def run_self_test() -> int:
     self_test_links(started, shipped, check)
     self_test_advance(through, through_text(must_done, "M2"), through_text(built, "M2"), check)
     self_test_tracker(started, check)
+    self_test_estimate(run, check)
 
     for failure in failures:
         print(failure)
