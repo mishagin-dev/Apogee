@@ -62,7 +62,9 @@ else
 fi
 if [ "$(printf '%s' "$out" | grep -o 'Gives:' | wc -l)" -eq 4 ] \
   && [ "$(printf '%s' "$out" | grep -o 'Costs:' | wc -l)" -eq 4 ] \
-  && ! printf '%s' "$out" | grep -q 'Fable session'; then
+  && ! printf '%s' "$out" | grep -q 'Fable session' \
+  && printf '%s' "$out" | grep -q 'two or more units' \
+  && ! printf '%s' "$out" | grep -q 'two files'; then
   pass "plan-approved describes all four options and recommends by the plan's shape"
 else
   fail "plan-approved option descriptions or recommendation rule"

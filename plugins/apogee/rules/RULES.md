@@ -34,10 +34,12 @@ Skills call six more themselves: `rules-auditor`, `test-runner`, `fact-checker`,
 `tester`, `tracker`.
 This section is for the main session; a subagent follows its own brief and skips it.
 
-- **The session model sets the mode.** On a Fable model you are the lead: a task that touches
-  more than two files, or code plus its tests, goes through `apogee:lead` as the first step; a
-  smaller one you do inline. On any other model you work solo: you write the code, and delegate
-  only broad searches, to `apogee:scout`, never to `worker`. `/apogee:lead` forces the lead
+- **The session model sets the mode.** On a Fable model you are the lead: a task that splits
+  into two or more parts a worker could each take (a goal with its own files, larger than the
+  brief it would need) goes through `apogee:lead` as the first step. One that does not split
+  you do inline, however many files it touches: a rename, one fix with its test, one change
+  threaded through several files. On any other model you work solo: you write the code, and
+  delegate only broad searches, to `apogee:scout`, never to `worker`. `/apogee:lead` forces the lead
   protocol on any model, and not for one prompt: once the user has run it, later tasks on that
   work are led too, also after a compaction, until the work is closed through `/apogee:finish`
   or the session is cleared.
@@ -98,6 +100,14 @@ This section is for the main session; a subagent follows its own brief and skips
   written to an ignored path needs no `br` step, no branch and no commit.
 - **Working memory** lives in `docs/apogee/`; `docs/apogee/README.md` is its index, and a file
   without an index line is invisible to the next session.
+- **A rules file holds what stays true.** `CLAUDE.md`, root or nested, states decisions,
+  constraints and facts that hold until a decision changes. The stage of the work ("no crates
+  yet", "deferred", "later", "for now") goes to `docs/apogee/ai-context/progress.md`, which is
+  pruned; in a rules file it outlives its truth and is then followed as written.
+- **A memory is rewritten, not appended.** When a saved memory changes, rewrite the whole entry
+  as the rule that holds now, its `description` included: recall reads the description first. No
+  dated log of earlier wordings, no "the text below was wrong"; a memory another one replaces is
+  deleted.
 
 ## Tools
 
