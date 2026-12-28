@@ -4,6 +4,39 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.10.1] - 2026-12-28
+
+### Added
+- `apogee:update-docs` removes what a branch made false. It reads the docs against the diff,
+  not only the diff against the docs: names the branch added, removed or renamed, words of
+  stage ("not yet", "later", "deferred"), lists and cross-references. It also keeps the nested
+  `CLAUDE.md` files of the directories a branch changed, not the root one alone, and a branch
+  that deleted or renamed a path is no longer skipped.
+- `check-paths.py` (run by `apogee:update-docs`): lists the paths that the `CLAUDE.md` files
+  and the agent-context docs name and that are not on disk, with a hint when the file exists
+  under another directory. It reports and never gates; `--docs` reads the docs of the main
+  checkout against a zone worktree.
+- `/apogee:roadmap close` offers the owner a full audit of the instructions
+  (`/doctor prompt-audit` in Claude Code) once a milestone is built.
+
+### Changed
+- The lead protocol on a Fable session starts when the task splits into two or more parts a
+  worker could each take, not when it touches more than two files. Work that does not split is
+  done inline, however many files it touches. The question after a plan and `/apogee:run-plan`
+  use the same test.
+- Rules: a `CLAUDE.md` holds what stays true until a decision changes, and the stage of the
+  work goes to the progress notes; a saved memory is rewritten whole, description included,
+  not appended to.
+
+### Fixed
+- Zone worktrees: `close` no longer dies on a zone submodule that holds a populated nested
+  submodule. It takes nested checkouts down itself, clones and linked worktrees alike, and
+  stops before any merge when one holds uncommitted changes or commits that are on no remote
+  branch or tag.
+- `/apogee:finish` prunes a stale worktree record itself when the record is under the
+  project's `worktrees/` and its commit is held by a branch or a remote; other records are
+  left for `/apogee:cleanup`.
+
 ## [5.10.0] - 2026-12-28
 
 ### Added
