@@ -140,7 +140,10 @@ in `links.json`, and the next run reads it again.
      YouTrack item gets its own wording: never the
      YouTrack text, which stays in YouTrack.
    - **Milestone**: what the user gets in this version, done when (the release criteria in plain
-     words), what is not included (its Deferred lines).
+     words), what is not included (its Deferred lines). When the milestone has an estimate, one
+     more line: the developer equivalent in days, as the estimate a client would be quoted, with
+     the assumption behind it. Agent hours and the owner's hours never go to Linear: they stay
+     in `roadmap.md`. The body is written once, so a later revision does not reach it.
    - **Sub-issue** (a step of the item's epic; `br` keeps it in English, Linear shows it to the
      owner): the first line `# <title>`, what the step makes true, in the owner's language, with
      no codes (no step numbers, item or `br` ids, file names unless the step is about one file);
