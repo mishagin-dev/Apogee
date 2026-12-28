@@ -156,36 +156,45 @@ populated() {
   done < <(git -C "$1" ls-files -s -z)
 }
 
-# in_zone <repository> <zone git dir>: the repository is deleted with the zone (a clone made
-# inside it); otherwise the checkout is a linked worktree of a repository that outlives it.
-in_zone() { case "$1/" in "$wt"/*|"$2"/*) return 0 ;; *) return 1 ;; esac; }
+# is_clone <checkout>: the main working tree of its own repository, made inside the zone and
+# deleted with it; otherwise a linked worktree of a repository that outlives the zone. Where the
+# git dir lies does not tell: a clone made inside a linked worktree sits under that worktree's.
+is_clone() {
+  local gitdir common
+  gitdir=$(git -C "$1" rev-parse --absolute-git-dir) || die "cannot read the repository of $1"
+  common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir) || die "cannot read the repository of $1"
+  [ "$gitdir" = "$common" ]
+}
 
-# check_commits <label> <git dir> <rev-list arguments>...: dies if they select a commit. The
-# boundary commits of a shallow clone were fetched, so they count as remote without a ref.
+# check_commits <label> <git dir> <remedy> <rev-list arguments>...: dies if they select a commit.
+# The boundary commits of a shallow clone were fetched, so they count as remote without a ref.
 check_commits() {
-  local label=$1 gitdir=$2 file shallow="" out
-  shift 2
+  local label=$1 gitdir=$2 remedy=$3 file shallow="" out
+  shift 3
   file=$(git --git-dir="$gitdir" --work-tree=. rev-parse --path-format=absolute --git-path shallow)
   [ ! -f "$file" ] || shallow=$(cat "$file")
   out=$(git --git-dir="$gitdir" --work-tree=. rev-list -n 1 --ignore-missing "$@" $shallow)
-  [ -z "$out" ] || die "$label holds commits or a stash that exist nowhere else; push them first"
+  [ -z "$out" ] || die "$label holds commits or a stash that are on no remote branch or tag; $remedy"
 }
 
-# check_modules <git dir>: the clones under <git dir>/modules are deleted with it, whether or
-# not their checkout is still there.
+# check_modules <git dir> <checked>: the clones under <git dir>/modules are deleted with it,
+# whether or not their checkout is still there. <checked> lists, one per line, the git dirs
+# already judged through a checkout.
 check_modules() {
   local heads head
   [ -d "$1/modules" ] || return 0
   heads=$(find "$1/modules" -type f -name HEAD)
   while IFS= read -r head; do
     [ -d "${head%/HEAD}/objects" ] || continue
-    check_commits "${head%/HEAD}" "${head%/HEAD}" HEAD refs/stash --branches --not --remotes
+    case $'\n'"$2" in *$'\n'"${head%/HEAD}"$'\n'*) continue ;; esac
+    check_commits "${head%/HEAD}" "${head%/HEAD}" "push them first" \
+      HEAD refs/stash --branches --not --remotes --tags
   done <<< "$heads"
 }
 
 # check_nested <zone path>: dies if taking down the submodules below it would lose work.
 check_nested() {
-  local zonedir dirs dir label gitdir common out
+  local zonedir dirs dir label gitdir out head held checked=""
   zonedir=$(git -C "$wt/$1" rev-parse --absolute-git-dir)
   dirs=$(populated "$wt/$1")
   while IFS= read -r dir; do
@@ -195,15 +204,23 @@ check_nested() {
     out=$(git -C "$dir" status --porcelain --untracked-files=normal --ignore-submodules=dirty)
     [ -z "$out" ] || die "uncommitted changes in $label"
     gitdir=$(git -C "$dir" rev-parse --absolute-git-dir)
-    common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir)
-    if in_zone "$common" "$zonedir"; then
-      check_commits "$label" "$gitdir" HEAD refs/stash --branches --not --remotes
+    if is_clone "$dir"; then
+      # A checked-out commit the main checkout's copy has (a pin fetched by SHA) exists outside
+      # the zone. The parent's pin proves nothing: a commit made here may be staged in it.
+      head=$(git -C "$dir" rev-parse HEAD)
+      held=""
+      if [ -e "$root/$label/.git" ] && git -C "$root/$label" cat-file -e "$head^{commit}" 2>/dev/null; then
+        held=$head
+      fi
+      check_commits "$label" "$gitdir" "push them, or fetch the checked-out commit into the main checkout's copy" \
+        HEAD refs/stash --branches --not --remotes --tags $held
+      checked="$checked$gitdir"$'\n'
     else
-      check_commits "$label" "$gitdir" HEAD --not --branches --remotes --tags
+      check_commits "$label" "$gitdir" "push them or put a branch on them" HEAD --not --branches --remotes --tags
     fi
-    check_modules "$gitdir"
+    check_modules "$gitdir" "$checked"
   done <<< "$dirs"
-  check_modules "$zonedir"
+  check_modules "$zonedir" "$checked"
 }
 
 # drop_nested <zone path>: empties the submodules below it; only after check_nested. A linked
@@ -215,11 +232,11 @@ drop_nested() {
   dirs=$(populated "$wt/$1")
   while IFS= read -r dir; do
     [ -n "$dir" ] || continue
-    common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir)
-    if in_zone "$common" "$zonedir"; then
+    if is_clone "$dir"; then
       rm -rf -- "$dir"
     else
       # --force: git refuses a worktree with submodules otherwise; check_nested found it clean.
+      common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir)
       git --git-dir="$common" --work-tree=. worktree remove --force "$dir"
     fi
     mkdir "$dir"

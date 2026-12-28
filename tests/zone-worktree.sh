@@ -270,9 +270,70 @@ as_clone
 git -C "$NWT/m/deps/n/deps/o" commit -q --allow-empty -m "stranded"
 git -C "$NWT/m/deps/n/deps/o" branch stranded
 git -C "$NWT/m/deps/n/deps/o" checkout -q HEAD~1
+OGIT=$(git -C "$NWT/m/deps/n/deps/o" rev-parse --absolute-git-dir)
 git -C "$NWT/m/deps/n" submodule --quiet deinit -f deps/o
 rc=0; (cd "$NWT" && /bin/bash "$ZONE" close) >/dev/null 2>"$SANDBOX/close.err" || rc=$?
 check "close stops on commits in a deinitialised nested clone" \
   '[ "$rc" -ne 0 ] && grep -qF "modules/deps/o holds commits" "$SANDBOX/close.err" && [ -e "$NWT/m/.git" ]'
+git --git-dir="$OGIT" --work-tree=. push -q origin stranded 2>/dev/null
+nclose "  close succeeds once they are pushed"
+no_records
+
+# A clone made inside a nested linked worktree lives under that worktree's git dir.
+nzone mixed
+git -C "$N" worktree add -q --detach "$NWT/m/deps/n" "$(git -C "$NWT/m" rev-parse HEAD:deps/n)"
+git -C "$NWT/m/deps/n" submodule update -q --init >/dev/null 2>&1
+NGIT=$(git -C "$N" rev-parse --absolute-git-dir)
+OGIT=$(git -C "$NWT/m/deps/n/deps/o" rev-parse --absolute-git-dir)
+check "  (the clone sits under the linked worktree's git dir)" \
+  'case "$OGIT" in "$NGIT"/worktrees/*/modules/deps/o) true ;; *) false ;; esac'
+git -C "$NWT/m/deps/n/deps/o" commit -q --allow-empty -m "stranded in a mixed zone"
+git -C "$NWT/m/deps/n/deps/o" branch mixed
+git -C "$NWT/m/deps/n/deps/o" checkout -q HEAD~1
+nrefused "close stops on commits only a clone in a linked worktree holds" "m/deps/n/deps/o holds commits"
+git -C "$NWT/m/deps/n" submodule --quiet deinit -f deps/o
+nrefused "  and once that clone is deinitialised" "modules/deps/o holds commits"
+git --git-dir="$OGIT" --work-tree=. push -q origin mixed 2>/dev/null
+git -C "$NWT/m/deps/n" submodule update -q --init >/dev/null 2>&1
+nclose "close takes down a clone inside a nested linked worktree"
+no_records
+check "  and no module directory of n's worktree is left" '[ ! -e "$NGIT/worktrees" ]'
+
+nzone staged
+as_clone
+git -C "$NWT/m/deps/n" commit -q --allow-empty -m "staged as the new pin"
+git -C "$NWT/m" commit -q -m "pin it" deps/n
+nrefused "close stops on a nested commit that only the parent's new pin names" "m/deps/n holds commits"
+git -C "$NWT/m/deps/n" push -q origin HEAD:refs/heads/new-pin 2>/dev/null
+nclose "  close succeeds once it is pushed"
+no_records
+git -C "$NROOT/m" submodule update -q --recursive >/dev/null 2>&1
+
+# The last two move m's pin, so no later zone can rely on the earlier one.
+git -C src-n checkout -q -b side
+git -C src-n commit -q --allow-empty -m "release"
+git -C src-n tag release
+git -C src-n checkout -q main
+git -C src-n branch -q -D side
+
+nzone tagged
+as_clone
+git -C "$NWT/m/deps/n" checkout -q release
+git -C "$NWT/m" commit -q -m "pin the release tag" deps/n
+check "  (the tagged pin is on no branch and not in the main checkout)" \
+  '[ -z "$(git -C "$NWT/m/deps/n" branch -r --contains HEAD)" ] && ! git -C "$N" cat-file -e release^{commit} 2>/dev/null'
+nclose "close takes a nested clone pinned at a tag-only commit"
+no_records
+git -C "$NROOT/m" submodule update -q --recursive >/dev/null 2>&1
+
+nzone fetched
+as_clone
+sha=$(git -C "$N" commit-tree -p HEAD -m "only the main copy" "HEAD^{tree}")
+git -C "$N" branch main-only "$sha"
+git -C "$NWT/m/deps/n" fetch -q "$N" main-only
+git -C "$NWT/m/deps/n" checkout -q "$sha"
+git -C "$NWT/m" commit -q -m "pin the main copy's commit" deps/n
+nclose "close takes a nested clone at a commit the main checkout's copy has"
+no_records
 
 [ "$fails" -eq 0 ]
