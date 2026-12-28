@@ -17,6 +17,11 @@ project's `CLAUDE.md` overrides anything here; it holds the project's own facts 
   once per branch. No review of a unit or a round on the way, unless the user asks or the owner
   named the area for a separate review (the project's `CLAUDE.md` or the approved plan); a review
   on the way never replaces the finish's.
+- **Say how long before starting.** A plan of more than one branch, and every milestone, states
+  an estimate before it is approved: agent work and the owner's time in hours, as ranges, what is
+  waited for, the developer equivalent in days, and what the figures rest on (`apogee:plan-feature`,
+  references/estimate.md). A change of scope gets the new figures at once. An estimate promises
+  nothing and blocks nothing.
 - **Track work in `br`** (projects with `.beads/`): the work exists as an issue before code
   changes; claim the step you start, close it when done; one epic per branch via `external_ref`.
   `br` is the project's memory across sessions: code no issue reflects is lost to the next one.

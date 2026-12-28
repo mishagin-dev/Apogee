@@ -210,6 +210,13 @@ choose, all of `develop` or one milestone from the commit it was built at
 (`/apogee:release M1`). Without a roadmap it stops after three epics (`max-epics:` to change); run
 it again to continue.
 
+A plan of several branches, and every milestone, comes with an estimate before you approve it:
+agent work and your own time in hours, what is waited for, the equivalent in developer days to
+quote to a client, and what the figures rest on. They come from how long finished branches of
+this and your other projects took, recorded at each `/apogee:finish`; on a project with no
+history the plan says there is nothing to compare with and restates the figures after the first
+branch. When a milestone closes, the estimate is shown beside the fact.
+
 ---
 
 ## How it works

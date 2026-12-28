@@ -68,13 +68,16 @@ One plan for every open item of the milestone, so the order and the parallelism 
   client). An epic that changes files another epic also changes runs after it. Each such order is
   a dependency in the table, so it is recorded in br and not only written down.
 - **Waves**: epics with no dependency between them and disjoint file sets form a wave. A table
-  closes the plan: wave, epic, item, must or nice, depends on, files. Under a lead the epics of a
+  closes the plan: wave, epic, item, must or nice, depends on, files, agent hours. Under a lead the epics of a
   wave run side by side, a worktree each; `run-plan`, unattended, takes them one after another in
   that order.
 - Research and the second opinion cover the whole plan, not each epic.
 
 A plan of whole milestones, one or several, records its last one at approval,
-`roadmap.py through <dir> M<n>`: a run closes and starts milestones up to it and no further. A
+`roadmap.py through <dir> M<n>`: a run closes and starts milestones up to it and no further. Its
+estimate is recorded then too, per milestone: `roadmap.py estimate <dir> M<n>` with the five
+values for one still `planned` or started without an estimate, and with
+`--revise "planned in detail"` and the values that changed for a started one that has one. A
 plan of single items records nothing and closes no milestone by itself; an end recorded by an
 earlier milestone plan stays in force.
 
@@ -120,12 +123,27 @@ Write the plan as steps, each with:
 - **Depends on**: the steps it needs first, or `none`. A dependency is a real need: an output it
   uses, a file another step also changes. The owner's order ("reliability, then NextDNS") is a
   priority, which decides who goes first when two steps compete, never a dependency unless the
-  owner said one step needs the other.
+  owner said one step needs the other;
+- **Estimate**: for a step that is a branch, its agent hours as a range.
 
 A plan with more than one branch, or with a `no branch` step, ends with **Parallel waves**:
 wave 1 is every step with no dependency, wave 2 what wave 1 unblocks, and so on, each step under
 its branch. A lead starts all of wave 1 at once, so a dependency left out or invented here
 becomes lost time or a conflict there.
+
+**The plan closes with its estimate** when it has more than one branch or covers a milestone; a
+smaller plan has none. Read [references/estimate.md](references/estimate.md), then the history:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/finish/scripts/worklog.py" history --all-projects --data "${CLAUDE_PLUGIN_DATA}"
+```
+
+Five lines follow from it: agent work (with the branches side by side and one after another,
+while the way of carrying the plan out is not chosen), the owner's time and what is needed of
+them, what is waited for, the developer equivalent in days, and the basis: what the figures rest
+on and how far they can be trusted. With nothing to compare with, the plan says so and names the
+first branch after which the figures are stated again. A plan of several milestones gives the
+five lines for each.
 
 **The first call after approval is the mode question** (in a beads project, after recording the
 epic and its steps with the plan-approval hook's commands). One `AskUserQuestion`, four options:

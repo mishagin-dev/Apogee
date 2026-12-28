@@ -44,10 +44,14 @@ input; the owner decides.
 
 ## Budgets
 
-The budget is the owner's calendar time, not agent effort: building is cheap here, review and
-decisions are not. Default 14 days; a small batch 7; never more than 42. Leave the last third of
-the budget for what turns up: size the scope so the planned work fits in about two thirds. A
-milestone that cannot fit gets a smaller scope, not a longer budget.
+The budget is calendar time, and it is derived, never picked. The milestone's estimate comes
+first: agent work and the owner's time in hours, what is waited for
+([estimate.md](../../plan-feature/references/estimate.md)). With the hours a day the owner gives
+the project, "From the figures to a budget" there turns them into days, a third of the budget
+left for what turns up. Agent work is counted in hours; what fills the calendar is the owner's
+review and decisions, and waiting. There is no default number: a budget with no estimate behind
+it is a guess, and `roadmap.py start` says so. Never more than 42. A milestone that cannot fit
+gets a smaller scope, not a longer budget.
 
 ## Release criteria
 
