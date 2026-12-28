@@ -233,3 +233,18 @@ point 8, which this supersedes for the lead).
 - **The report says what ran in parallel**, and why each serial unit waited.
 
 `run-plan` is unchanged: unattended, it builds one branch at a time.
+
+## Amendment (2026-12-28) — the lead starts when the work splits, not by a file count
+
+Decision 2 sent a Fable session into the lead protocol for "a task touching more than two files,
+or code plus tests". The count fired whether or not the work could be divided: a rename across
+five files, or one fix with its test, is one unit, and a lead that briefs a worker for it pays
+for a brief and a verification that buy nothing. An audit of a host project's instructions
+flagged the line as a standing delegation mandate.
+
+- **The trigger is the shape of the work**: two or more units, each larger than the brief it
+  would take. Work that does not split is done inline, however many files it touches.
+- **The question after a plan uses the same rule** (the 2026-12-10 amendment): one unit, solo;
+  two or more, lead with subagents. The file count is gone from both.
+- `/apogee:lead` still forces the protocol, and a unit smaller than its own brief is still the
+  lead's to do itself.

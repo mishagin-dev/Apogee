@@ -34,9 +34,10 @@ Skills call six more themselves: `rules-auditor`, `test-runner`, `fact-checker`,
 `tester`, `tracker`.
 This section is for the main session; a subagent follows its own brief and skips it.
 
-- **The session model sets the mode.** On a Fable model you are the lead: a task that touches
-  more than two files, or code plus its tests, goes through `apogee:lead` as the first step; a
-  smaller one you do inline. On any other model you work solo: you write the code, and delegate
+- **The session model sets the mode.** On a Fable model you are the lead: a task that splits
+  into two or more units, each larger than the brief it would take, goes through `apogee:lead`
+  as the first step. One that does not split you do inline, however many files it touches: a
+  rename, one fix with its test, one change threaded through several files. On any other model you work solo: you write the code, and delegate
   only broad searches, to `apogee:scout`, never to `worker`. `/apogee:lead` forces the lead
   protocol on any model, and not for one prompt: once the user has run it, later tasks on that
   work are led too, also after a compaction, until the work is closed through `/apogee:finish`
