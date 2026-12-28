@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from datetime import date
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -14,7 +15,10 @@ from .codes import (
     NO_CONTEXT, BrKnown, advice, classify, load_terms, make_context, refused, title_problems, tokens,
     tracker_ids,
 )
-from .lint import criterion_ok, start_text
+from .lint import (
+    actual_text, criterion_ok, current_freeze, done_text, estimate_text, format_status, lint_texts, start_text,
+    status_info,
+)
 from .links import (
     Br, Git, Item, Project, audit_info, branch_items, closed, epics_by_item, format_audit,
     format_ready, format_scope, item_of_branch, item_of_epic, item_of_label, link, ready_info,
@@ -185,6 +189,258 @@ LINT_CASES: List[Tuple[str, str, str, str, bool]] = [
     ("target-order", "- target: 1.1.0", "- target: 0.9.0", "r", False),
     ("target-order", "- target: 1.1.0", "- target: 1.0.0", "r", False),
 ]
+
+
+ESTIMATE_VALUES: Dict[str, Optional[str]] = {
+    "agents": "2-4h", "owner": "1-2h", "waiting": "store review, 1-3d", "developer": "6-12d",
+    "basis": "similar: the two earlier milestones of this project",
+}
+ESTIMATE_SECTION = "### Estimate\n" + "".join(f"- {key}: {value}\n" for key, value in ESTIMATE_VALUES.items())
+ACTUAL_LINE = "- actual: agents 3h, 2026-12-20 10:00 -> 13:05; developer 8-10d; why: the review found one defect\n"
+
+
+def self_test_estimate(run: Callable[[List[str]], Tuple[int, str]],
+                       check: Callable[[str, object, object], None]) -> None:
+    """The Estimate section: its lint rule, the two commands that write it, status and the start note."""
+    def rules(roadmap: str) -> List[str]:
+        return [f.rule for f in lint_texts(ANALYSIS, roadmap, "analysis.md", "roadmap.md")]
+
+    def refusal(action: Callable[[], object]) -> str:
+        try:
+            action()
+        except Refusal as exc:
+            return str(exc)
+        return ""
+
+    def with_section(roadmap: str, section: str = ESTIMATE_SECTION) -> str:
+        return roadmap.replace("### Exceptions\n\n## M2", f"### Exceptions\n\n{section}\n## M2", 1)
+
+    started = start_text(ROADMAP, "M1", TODAY)
+    planned, active = with_section(ROADMAP), with_section(started)
+    check("a section of five lines lints clean, planned and started", (rules(planned), rules(active)), ([], []))
+    check("the section is in neither half of the criteria hash", start_text(planned, "M1", TODAY), active)
+
+    def changed(old: str, new: str, base: str = active) -> bool:
+        assert old in base, old
+        return "estimate" in rules(base.replace(old, new, 1))
+
+    check("an empty section", rules(with_section(ROADMAP, "### Estimate\n")), ["estimate"])
+    check("the section is last", rules(ROADMAP.replace("### Exceptions\n", ESTIMATE_SECTION + "\n### Exceptions\n", 1)),
+          ["estimate"])
+    check("five lines, each once, in order",
+          [changed("- owner: 1-2h\n", ""), changed("- owner: 1-2h\n", "- owner: 1-2h\n- owner: 1-2h\n"),
+           changed("- agents: 2-4h\n- owner: 1-2h\n", "- owner: 1-2h\n- agents: 2-4h\n"),
+           changed("- owner: 1-2h\n", "- owner: 1-2h\n- note: x\n"), changed("- owner: 1-2h\n", "- owner: 1-2h\nabout an hour\n")],
+          [True] * 5)
+    hours = ("1.5h", "30m", "1h 30m", "2h-4h", "4-2h", "2-2h", "0h", "3d", "3", "")
+    check("agents and owner are whole hours",
+          [changed("agents: 2-4h", f"agents: {bad}") and changed("owner: 1-2h", f"owner: {bad}") for bad in hours],
+          [True] * len(hours))
+    check("hour values that pass", [changed("agents: 2-4h", f"agents: {good}") for good in ("<1h", "3h", "10-12h")], [False] * 3)
+    check("the finding for a fraction says why", "precision does not exist" in next(
+        f.message for f in lint_texts(ANALYSIS, active.replace("2-4h", "2.5h"), "a", "r")), True)
+    check("developer is whole days",
+          [changed("developer: 6-12d", f"developer: {value}") for value in ("8h", "1.5d", "12-6d", "<1d", "8d")],
+          [True, True, True, False, False])
+    check("waiting is none or a text",
+          [changed("waiting: store review, 1-3d", f"waiting: {value}") for value in ("", "none", "the vendor: a contract")],
+          [True, False, False])
+    check("basis names what it rests on",
+          [changed("similar: the two", f"{value} the two") for value in ("guess:", "similar", "measured:", "calculated:")]
+          + [changed("similar: the two earlier milestones of this project", "similar:")],
+          [True, True, False, False, True])
+
+    def after_basis(line: str, base: str = active) -> bool:
+        return changed("this project\n", f"this project\n{line}\n", base)
+
+    check("a revised line", [after_basis(f"- revised: {value}") for value in (
+        "2026-12-20 agents 3-6h: two items added", "2026-12-20 agents 3-6h, waiting the store, a second round, 2d, owner 2h: why: so",
+        "2026-13-20 agents 3h: x", "2026-12-20 basis 3h: x", "2026-12-20 agents 3.5h: x", "2026-12-20 developer 3h: x",
+        "2026-12-20 agents 3h, agents 4h: x", "2026-12-20 agents 3h", "2026-12-20 agents 3h: ")],
+          [False, False, True, True, True, True, True, True, True])
+    check("an actual line, with and without the developer",
+          [after_basis(ACTUAL_LINE.strip()), after_basis("- actual: agents <1h, one evening; why: as estimated")], [False, False])
+    check("a malformed actual line", [after_basis(f"- actual: {value}") for value in (
+        "agents 3h; why: x", "agents 3h, a -> b", "agents 3h, a -> b; why: ", "agents 3.5h, a -> b; why: x",
+        "agents 3h, a -> b; developer 8 days; why: x", "agents 3h, a -> b; developer 8h; why: x")], [True] * 6)
+    check("actual is the last line, once", [
+        after_basis(f"{ACTUAL_LINE}- revised: 2026-12-20 agents 3h: x"), after_basis(ACTUAL_LINE + ACTUAL_LINE.strip())],
+        [True, True])
+    check("a planned milestone has no actual", after_basis(ACTUAL_LINE.strip(), planned), True)
+
+    written, message = estimate_text(ROADMAP, "M1", ESTIMATE_VALUES, None, TODAY)
+    check("estimate writes the section after Exceptions", (written, message), (planned, "estimated M1"))
+    check("estimate keeps CRLF",
+          estimate_text(ROADMAP.replace("\n", "\r\n"), "M1", ESTIMATE_VALUES, None, TODAY)[0], planned.replace("\n", "\r\n"))
+    check("estimate replaces the section of a planned milestone",
+          estimate_text(with_section(ROADMAP, "### Estimate\n- agents: 9h\n"), "M1", ESTIMATE_VALUES, None, TODAY)[0], planned)
+    second = estimate_text(ROADMAP, "M2", ESTIMATE_VALUES, None, TODAY)[0]
+    check("estimate of the last milestone stays before Later",
+          (f"### Exceptions\n\n{ESTIMATE_SECTION}\n## Later" in second, rules(second)), (True, []))
+    check("estimate needs all five values",
+          refusal(lambda: estimate_text(ROADMAP, "M1", {**ESTIMATE_VALUES, "owner": None, "basis": None}, None, TODAY)),
+          "an estimate needs all five values; missing --owner, --basis")
+    check("estimate refuses a value outside the grammar, two lines and an unknown milestone",
+          [bool(refusal(lambda values=values, m=m: estimate_text(ROADMAP, m, values, None, TODAY))) for values, m in (
+              ({**ESTIMATE_VALUES, "agents": "2.5h"}, "M1"), ({**ESTIMATE_VALUES, "waiting": "x\n## M9"}, "M1"),
+              (ESTIMATE_VALUES, "M9"))], [True] * 3)
+
+    def revise(text: str, values: Dict[str, Optional[str]], reason: str = "two items added") -> str:
+        return estimate_text(text, "M1", values, reason, date(2026, 12, 20))[0]
+
+    check("a started milestone is not re-estimated",
+          refusal(lambda: estimate_text(active, "M1", ESTIMATE_VALUES, None, TODAY)),
+          'M1 is active: change its estimate with --revise "<reason>"')
+    check("nor is a ready one", "--revise" in refusal(lambda: estimate_text(
+        active.replace("- status: active", "- status: ready"), "M1", ESTIMATE_VALUES, None, TODAY)), True)
+    check("a started milestone without an estimate takes its first one, and nothing to revise before it",
+          ("- agents: 2-4h\n" in estimate_text(started, "M1", ESTIMATE_VALUES, None, TODAY)[0],
+           refusal(lambda: revise(started, {"agents": "3h"}))),
+          (True, "M1 has no estimate to revise"))
+    revised = revise(active, {"agents": "3-6h"})
+    line = "- revised: 2026-12-20 agents 3-6h: two items added\n"
+    check("revise appends one dated line and leaves the first estimate",
+          revised, active.replace("this project\n", f"this project\n{line}", 1))
+    m1 = parse_roadmap(revised).milestones[0]
+    check("the criteria hash of a started milestone stays valid after a revision",
+          (rules(revised), m1.value("criteria-hash") == current_freeze(m1)), ([], True))
+    twice = revise(revised, {"waiting": "none", "developer": "8d", "owner": "2h"}, "the review is gone: skipped")
+    check("a second revision follows the first, its keys in the order of the section",
+          "- revised: 2026-12-20 owner 2h, waiting none, developer 8d: the review is gone: skipped\n" in twice
+          and twice.index("agents 3-6h") < twice.index("owner 2h,") and rules(twice) == [], True)
+    check("revise refuses a planned milestone, no value, no reason, the basis, a bad value and a waiting text "
+          "that reads back differently",
+          [bool(refusal(lambda text=text, values=values, why=why: revise(text, values, why))) for text, values, why in (
+              (planned, {"agents": "3h"}, "x"), (active, {}, "x"), (active, {"agents": "3h"}, " "),
+              (active, {"basis": "measured: x"}, "x"), (active, {"agents": "3m"}, "x"),
+              (active, {"waiting": "legal: a contract"}, "x"), (active, {"waiting": "legal, owner 2h"}, "x"))], [True] * 7)
+
+    fact = "2026-12-20 10:00 -> 13:05"
+    done_fact, message = actual_text(revised, "M1", "3h", fact, "8-10d", "the review found one defect")
+    check("actual appends the last line", (done_fact, message),
+          (revised.replace(line, line + ACTUAL_LINE, 1), "recorded the actual of M1"))
+    check("actual lints clean and leaves the criteria hash valid", rules(done_fact), [])
+    replaced = actual_text(done_fact, "M1", "4h", fact, None, "a second pass")[0]
+    check("actual replaces the line, the developer being optional",
+          (replaced.count("- actual:"), f"- actual: agents 4h, {fact}; why: a second pass\n" in replaced, rules(replaced)),
+          (1, True, []))
+    later = revise(done_fact, {"agents": "5h"})
+    check("a revision goes before the actual line",
+          (later.index("agents 5h:") < later.index("- actual:"), rules(later)), (True, []))
+    check("actual keeps CRLF",
+          actual_text(revised.replace("\n", "\r\n"), "M1", "3h", fact, "8-10d", "the review found one defect")[0],
+          done_fact.replace("\n", "\r\n"))
+    check("actual refuses a milestone without an estimate",
+          refusal(lambda: actual_text(started, "M1", "3h", fact, None, "x")),
+          "M1 has no estimate: nothing to compare with; record an estimate first")
+    check("actual refuses a planned milestone, a bad value, a ';' in the span, no why and an unknown milestone",
+          [bool(refusal(lambda args=args: actual_text(*args))) for args in (
+              (planned, "M1", "3h", fact, None, "x"), (active, "M1", "3.5h", fact, None, "x"),
+              (active, "M1", "3h", fact, "8h", "x"), (active, "M1", "3h", "a; b", None, "x"),
+              (active, "M1", "3h", " ", None, "x"), (active, "M1", "3h", fact, None, " "), (active, "M9", "3h", fact, None, "x"))],
+          [True] * 7)
+
+    closed_m1 = done_text(done_fact.replace("- [ ] F-01 One", "- [x] F-01 One").replace("- [ ] It works", "- [x] It works"),
+                          "M1", "a" * 40)[0]
+    check("a done milestone keeps its section, takes an actual and no estimate",
+          (rules(closed_m1), rules(actual_text(closed_m1, "M1", "3h", fact, None, "x")[0]),
+           refusal(lambda: revise(closed_m1, {"agents": "3h"}))),
+          ([], [], "M1 is done: the estimate of a finished milestone does not change"))
+    shipped = closed_m1.replace("- status: done", "- status: shipped").replace("- released-as:\n", "- released-as: 1.0.0\n", 1)
+    dropped = planned.replace("- status: planned", "- status: dropped", 1)
+    check("a shipped one too, a dropped one takes neither",
+          (bool(actual_text(shipped, "M1", "3h", fact, None, "x")),
+           bool(refusal(lambda: actual_text(dropped, "M1", "3h", fact, None, "x"))),
+           bool(refusal(lambda: estimate_text(dropped, "M1", ESTIMATE_VALUES, None, TODAY))),
+           bool(refusal(lambda: estimate_text(shipped, "M1", ESTIMATE_VALUES, None, TODAY)))), (True, True, True, True))
+
+    given_up = done_fact.replace("- status: active", "- status: dropped", 1).replace(
+        "current: M1", "current: M2", 1).replace("\ndeadline: 2026-12-24\n", "\ndeadline:\n", 1)
+    check("a milestone dropped after its start keeps the actual line, and the command still refuses it",
+          (rules(given_up), refusal(lambda: actual_text(given_up, "M1", "3h", fact, None, "x")).split(":")[0]),
+          ([], "M1 is dropped"))
+    check("one dropped before its start has no actual", changed(
+        "this project\n", f"this project\n{ACTUAL_LINE}", dropped.replace("current: M1", "current: M2", 1)), True)
+
+    def heading(title: str) -> List[str]:
+        return [f.message for f in lint_texts(ANALYSIS, active.replace("### Estimate", title, 1), "a", "r")]
+
+    mistyped = ("### estimate", "### Estimates", "### Estimate:", "### ESTIMATE", "### Estimation")
+    check("a mistyped heading is reported", [heading(title) for title in mistyped],
+          [["the section is '### Estimate'"]] * len(mistyped))
+    check("another unknown section stays ignored", rules(ROADMAP.replace("### Exceptions\n", "### Notes\nx\n\n### Exceptions\n", 1)), [])
+    check("a second Estimate section", [f.message for f in lint_texts(
+        ANALYSIS, with_section(ROADMAP, f"{ESTIMATE_SECTION}\n{ESTIMATE_SECTION}"), "a", "r")],
+        ["a milestone has one '### Estimate' section"])
+    check("estimate writes nothing lint would accept beside a mistyped heading", rules(estimate_text(
+        with_section(ROADMAP, "### estimate\n- agents: 9h\n"), "M1", ESTIMATE_VALUES, None, TODAY)[0]), ["estimate"])
+
+    def status(text: str) -> Dict[str, Any]:
+        return status_info(text, "main", TODAY, lambda since: None)
+
+    check("status without a section", (status(started)["estimate"], "estimate" in format_status(status(started))), (None, False))
+    check("status with a section", status(done_fact)["estimate"], {
+        "agents": "2-4h", "owner": "1-2h", "waiting": "store review, 1-3d",
+        "developer": "6-12d", "basis": "similar: the two earlier milestones of this project",
+        "revised": ["2026-12-20 agents 3-6h: two items added"], "actual": ACTUAL_LINE[len("- actual: "):-1],
+        "in_force": {"agents": "3-6h", "owner": "1-2h", "waiting": "store review, 1-3d", "developer": "6-12d"}})
+    check("the latest revision of each value is in force", status(twice)["estimate"]["in_force"],
+          {"agents": "3-6h", "owner": "2h", "waiting": "none", "developer": "8d"})
+    estimate_line = "  estimate: agents 2-4h, owner 1-2h, waiting store review, 1-3d, developer 6-12d (similar)"
+    check("status human lines", format_status(status(active)).split("\n")[1:], [estimate_line])
+    check("status shows the values in force under the first estimate, with the latest reason",
+          format_status(status(twice)).split("\n")[1:],
+          [estimate_line, "  revised: agents 3-6h, owner 2h, waiting none, developer 8d "
+                          "(2026-12-20: the review is gone: skipped)"])
+    check("status human lines of a built milestone",
+          [row for row in format_status(status(closed_m1)).split("\n")
+           if row.startswith(("  estimate", "  revised", "  actual"))],
+          [estimate_line, "  revised: agents 3-6h (2026-12-20: two items added)",
+           "  actual: " + ACTUAL_LINE[len("- actual: "):-1]])
+    check("status json of a built milestone", (status(closed_m1)["estimate"], status(closed_m1)["built"][0]["estimate"]["developer"]),
+          (None, "6-12d"))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "roadmap.md")
+
+        def read() -> str:
+            with open(path, encoding="utf-8", newline="") as handle:
+                return handle.read()
+
+        for name, content in (("analysis.md", ANALYSIS), ("roadmap.md", ROADMAP)):
+            with open(os.path.join(tmp, name), "w", encoding="utf-8", newline="") as handle:
+                handle.write(content)
+        flags = [part for key, value in ESTIMATE_VALUES.items() for part in (f"--{key}", str(value))]
+        check("cli actual before an estimate", (run(["actual", tmp, "M1", "--agents", "3h", "--span", fact, "--why", "x"])[0],
+                                                read()), (1, ROADMAP))
+        check("cli estimate refuses in one line", run(["estimate", tmp, "M1", "--agents", "3h"]),
+              (1, "roadmap.py: an estimate needs all five values; missing --owner, --waiting, --developer, --basis\n"))
+        check("cli estimate", (run(["estimate", tmp, "M1", *flags]), read()), ((0, "estimated M1\n"), planned))
+        check("cli start with an estimate prints no note", run(["start", tmp, "M1", "--today", "2026-12-14"]), (0, ""))
+        check("cli estimate --revise", run(["estimate", tmp, "M1", "--revise", "two items added", "--agents", "3-6h",
+                                            "--today", "2026-12-20"]), (0, "revised M1\n"))
+        check("cli actual", (run(["actual", tmp, "M1", "--agents", "3h", "--span", fact, "--developer", "8-10d",
+                                  "--why", "the review found one defect"]), read()),
+              ((0, "recorded the actual of M1\n"), done_fact))
+        check("cli actual needs why", run(["actual", tmp, "M1", "--agents", "3h", "--span", fact])[0], 2)
+        broken = read().replace("- It breaks. accept: fine", "- It breaks.", 1)
+        with open(path, "w", encoding="utf-8", newline="") as handle:
+            handle.write(broken)
+        code, out = run(["actual", tmp, "M1", "--agents", "5h", "--span", fact, "--why", "x"])
+        check("cli actual writes nothing unless the result lints clean",
+              (code, "risk-form" in out, read() == broken), (1, True, True))
+        # M1 has shipped and the frontmatter still names it, which `start` tolerates.
+        stale = (done_fact.replace("- status: active", "- status: shipped", 1)
+                 .replace("- released-as:\n", "- released-as: 1.0.0\n", 1).replace("- [ ] F-01 One", "- [x] F-01 One")
+                 .replace("\nready-since:\n", "\nready-since: 2026-12-20\n", 1))
+        with open(path, "w", encoding="utf-8", newline="") as handle:
+            handle.write(stale)
+        out = run(["lint", tmp])[1]
+        check("the frontmatter is stale in all three lines", [rule in out for rule in (
+            "frontmatter-current", "frontmatter-deadline", "frontmatter-ready-since")], [True] * 3)
+        check("cli estimate and actual run over a stale frontmatter",
+              (run(["estimate", tmp, "M2", *flags]), run(["actual", tmp, "M1", "--agents", "4h", "--span", fact, "--why", "x"])),
+              ((0, "estimated M2\n"), (0, "recorded the actual of M1\n")))
 
 
 def epic(epic_id: str, status: str = "open", labels: Optional[List[str]] = None, closed_at: str = "") -> Dict[str, Any]:
