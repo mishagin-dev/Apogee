@@ -141,9 +141,12 @@ in `links.json`, and the next run reads it again.
      YouTrack text, which stays in YouTrack.
    - **Milestone**: what the user gets in this version, done when (the release criteria in plain
      words), what is not included (its Deferred lines). When the milestone has an estimate, one
-     more line: the developer equivalent in days, as the estimate a client would be quoted, with
-     the assumption behind it. Agent hours and the owner's hours never go to Linear: they stay
-     in `roadmap.md`. The body is written once, so a later revision does not reach it.
+     more line: the developer equivalent in days (the `developer` line of its Estimate
+     section), as the estimate a client would be quoted, with the assumption behind that figure
+     in the session's own words. Agent hours, the owner's hours and the durations of recorded
+     work never go to Linear, the `basis` line included: they stay in `roadmap.md`. The body is
+     written once, when the milestone is created: an estimate written or revised after that does
+     not reach Linear, and the report says so.
    - **Sub-issue** (a step of the item's epic; `br` keeps it in English, Linear shows it to the
      owner): the first line `# <title>`, what the step makes true, in the owner's language, with
      no codes (no step numbers, item or `br` ids, file names unless the step is about one file);
@@ -166,7 +169,8 @@ in `links.json`, and the next run reads it again.
    that wrote them is the worst judge of what it made up. One `apogee:fact-checker` call, for
    all of them together. Its brief names each body file and, beside it, the sources step 2
    gives for that body: the item's line in the roadmap and its feature in `analysis.md`, the
-   epic to read (`br show <id>`), the milestone's criteria, and for a feature that is as-is
+   epic to read (`br show <id>`), the milestone's criteria and the `developer` line of its
+   Estimate section, and for a feature that is as-is
    its `CHANGELOG.md` entry, commits and tests. It says these sources are what the bodies are
    checked against (planned work has no code yet), and asks one thing: every statement of a body
    that no source supports, or that a source contradicts. A finding is fixed in the body file
