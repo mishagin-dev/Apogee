@@ -77,6 +77,10 @@ must-have still open ends it at once: nothing is verified or repaired around wor
 6. **The fact**, as the section below says. The report shows the estimate, the fact and the
    reason side by side.
 7. **Linear**, when `links.json` exists: `publish` (trackers.md).
+8. **The instructions as a whole.** `apogee:update-docs` checks the rules files against each
+   branch, never all of them against the project, and the memories not at all. The report ends
+   with one line offering the owner that audit now that a milestone is built: in Claude Code,
+   `/doctor prompt-audit`, which they start themselves. Nothing is audited here.
 
 A deadline that has passed does not stop the close: say it in the report. A fault found later in
 a `done` milestone does not reopen it: it is a `bugfix` with `item: none` on `develop`, and
