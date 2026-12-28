@@ -354,6 +354,27 @@ def self_test_estimate(run: Callable[[List[str]], Tuple[int, str]],
            bool(refusal(lambda: estimate_text(dropped, "M1", ESTIMATE_VALUES, None, TODAY))),
            bool(refusal(lambda: estimate_text(shipped, "M1", ESTIMATE_VALUES, None, TODAY)))), (True, True, True, True))
 
+    given_up = done_fact.replace("- status: active", "- status: dropped", 1).replace(
+        "current: M1", "current: M2", 1).replace("\ndeadline: 2026-12-24\n", "\ndeadline:\n", 1)
+    check("a milestone dropped after its start keeps the actual line, and the command still refuses it",
+          (rules(given_up), refusal(lambda: actual_text(given_up, "M1", "3h", fact, None, "x")).split(":")[0]),
+          ([], "M1 is dropped"))
+    check("one dropped before its start has no actual", changed(
+        "this project\n", f"this project\n{ACTUAL_LINE}", dropped.replace("current: M1", "current: M2", 1)), True)
+
+    def heading(title: str) -> List[str]:
+        return [f.message for f in lint_texts(ANALYSIS, active.replace("### Estimate", title, 1), "a", "r")]
+
+    mistyped = ("### estimate", "### Estimates", "### Estimate:", "### ESTIMATE", "### Estimation")
+    check("a mistyped heading is reported", [heading(title) for title in mistyped],
+          [["the section is '### Estimate'"]] * len(mistyped))
+    check("another unknown section stays ignored", rules(ROADMAP.replace("### Exceptions\n", "### Notes\nx\n\n### Exceptions\n", 1)), [])
+    check("a second Estimate section", [f.message for f in lint_texts(
+        ANALYSIS, with_section(ROADMAP, f"{ESTIMATE_SECTION}\n{ESTIMATE_SECTION}"), "a", "r")],
+        ["a milestone has one '### Estimate' section"])
+    check("estimate writes nothing lint would accept beside a mistyped heading", rules(estimate_text(
+        with_section(ROADMAP, "### estimate\n- agents: 9h\n"), "M1", ESTIMATE_VALUES, None, TODAY)[0]), ["estimate"])
+
     def status(text: str) -> Dict[str, Any]:
         return status_info(text, "main", TODAY, lambda since: None)
 
@@ -362,17 +383,27 @@ def self_test_estimate(run: Callable[[List[str]], Tuple[int, str]],
         "agents": "2-4h", "owner": "1-2h", "waiting": "store review, 1-3d", "waiting_days": "1-3d",
         "developer": "6-12d", "basis": "similar: the two earlier milestones of this project",
         "revised": ["2026-12-20 agents 3-6h: two items added"], "actual": ACTUAL_LINE[len("- actual: "):-1],
-        "in_force": {"agents": "3-6h", "owner": "1-2h", "waiting": "store review, 1-3d", "developer": "6-12d"}})
+        "in_force": {"agents": "3-6h", "owner": "1-2h", "waiting": "store review, 1-3d", "developer": "6-12d",
+                     "waiting_days": "1-3d"}})
     check("the latest revision of each value is in force", status(twice)["estimate"]["in_force"],
-          {"agents": "3-6h", "owner": "2h", "waiting": "none", "developer": "8d"})
+          {"agents": "3-6h", "owner": "2h", "waiting": "none", "developer": "8d", "waiting_days": None})
+    moved = revise(active, {"waiting": "the vendor, 5d"}, "the store is out")
+    check("the term in force is the revised one, the top-level one stays the first estimate's",
+          (status(moved)["estimate"]["in_force"]["waiting_days"], status(moved)["estimate"]["waiting_days"]), ("5d", "1-3d"))
     check("a waiting with no known term", [status(active.replace("store review, 1-3d", value))["estimate"]["waiting_days"]
                                            for value in ("none", "the vendor", "a, b", "the vendor, 5d")],
           [None, None, None, "5d"])
     estimate_line = "  estimate: agents 2-4h, owner 1-2h, waiting store review, 1-3d, developer 6-12d (similar)"
     check("status human lines", format_status(status(active)).split("\n")[1:], [estimate_line])
+    check("status shows the values in force under the first estimate, with the latest reason",
+          format_status(status(twice)).split("\n")[1:],
+          [estimate_line, "  revised: agents 3-6h, owner 2h, waiting none, developer 8d "
+                          "(2026-12-20: the review is gone: skipped)"])
     check("status human lines of a built milestone",
-          [row for row in format_status(status(closed_m1)).split("\n") if row.startswith(("  estimate", "  actual"))],
-          [estimate_line, "  actual: " + ACTUAL_LINE[len("- actual: "):-1]])
+          [row for row in format_status(status(closed_m1)).split("\n")
+           if row.startswith(("  estimate", "  revised", "  actual"))],
+          [estimate_line, "  revised: agents 3-6h (2026-12-20: two items added)",
+           "  actual: " + ACTUAL_LINE[len("- actual: "):-1]])
     check("status json of a built milestone", (status(closed_m1)["estimate"], status(closed_m1)["built"][0]["estimate"]["developer"]),
           (None, "6-12d"))
 

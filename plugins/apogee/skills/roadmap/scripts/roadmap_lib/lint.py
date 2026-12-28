@@ -14,7 +14,7 @@ from .model import (
     EXTENSION_NUM, FEATURE_LINE, FIELD_ORDER, FIELD_RE, FINISHED, HASH_RE, KEYWORD, MANUAL_BODY, MILESTONE_HEADING,
     MILESTONE_REF, MILESTONE_SECTIONS, MODES, MUST_MAX, NEVER_REASON, REVISABLE, RISK_ITEM, STATUSES,
     TAG_VERSION, TAIL_SECTIONS, THROUGH, Add, Deferral, Finding, Line, Milestone, Refusal,
-    Roadmap, ScopeItem, actual_problem, estimate_problem, first_open, milestone_label, parse_budget, parse_date,
+    Revision, Roadmap, ScopeItem, actual_problem, estimate_problem, first_open, milestone_label, parse_budget, parse_date,
     parse_deferred, parse_revision, parse_roadmap, parse_scope, parse_version, plural, replace_lines,
     splice_lines, split_blocks, split_lines, tail_entries, waiting_term,
 )
@@ -279,13 +279,19 @@ def check_risks_exceptions(m: Milestone, add: Add) -> None:
 
 def check_estimate(m: Milestone, add: Add) -> None:
     """The optional Estimate section; it is in neither half of the criteria hash."""
-    block = m.sections.get(ESTIMATE)
-    if block is None:
-        return
-
     def report(line: int, message: str) -> None:
         add(line, "estimate", message)
 
+    # A mistyped heading would hide the estimate in silence; other unknown sections stay ignored.
+    for part in m.parts:
+        title = part.title("### ")
+        if title != ESTIMATE and title.lower().rstrip(":") in ("estimate", "estimates", "estimation"):
+            report(part.head.no, f"the section is '### {ESTIMATE}'")
+    for part in [part for part in m.parts if part.title("### ") == ESTIMATE][1:]:
+        report(part.head.no, f"a milestone has one '### {ESTIMATE}' section")
+    block = m.sections.get(ESTIMATE)
+    if block is None:
+        return
     head = block.head.no
     if any(other.head.no > head for other in m.sections.values()):
         report(head, "### Estimate is the last section of its milestone")
@@ -314,9 +320,11 @@ def check_estimate(m: Milestone, add: Add) -> None:
                 problem = str(error)
         elif key == "actual":
             problem = actual_problem(value)
-            if m.value("status") not in ACTUAL_STATUSES:
+            status = m.value("status")
+            # One dropped after its start keeps the line as history, like its dates.
+            if status not in ACTUAL_STATUSES and not (status == "dropped" and m.value("started")):
                 report(line.no, f"an actual line belongs to a milestone that is {', '.join(ACTUAL_STATUSES)}, "
-                                f"not {m.value('status')}")
+                                f"or dropped after its start, not {status}")
         if problem:
             report(line.no, problem)
 
@@ -641,6 +649,17 @@ def actual_text(text: str, milestone_id: str, agents: str, span: str, developer:
     return replace_lines(text, {end.no: f"{end.text}{newline}{content}"}), message
 
 
+def readable_revisions(values: List[str]) -> List[Revision]:
+    """The `revised` values that parse, in file order; lint reports the others, status only reads."""
+    found: List[Revision] = []
+    for value in values:
+        try:
+            found.append(parse_revision(value))
+        except ValueError:
+            continue
+    return found
+
+
 def estimate_info(m: Milestone) -> Optional[Dict[str, Any]]:
     """The Estimate section for `status`; None without one, or with one that lacks any of its five lines."""
     lines = m.estimate_lines()
@@ -649,11 +668,8 @@ def estimate_info(m: Milestone) -> Optional[Dict[str, Any]]:
         return None
     revised = [value for _, key, value in lines if key == "revised"]
     in_force = {key: first[key] for key in REVISABLE}
-    for value in revised:
-        try:
-            in_force.update(parse_revision(value).changes)
-        except ValueError:
-            continue  # lint reports the line; status only reads
+    for revision in readable_revisions(revised):
+        in_force.update(revision.changes)
     return {
         "agents": first["agents"],
         "owner": first["owner"],
@@ -663,7 +679,7 @@ def estimate_info(m: Milestone) -> Optional[Dict[str, Any]]:
         "basis": first["basis"],
         "revised": revised,
         "actual": next((value for _, key, value in lines if key == "actual"), None),
-        "in_force": in_force,
+        "in_force": {**in_force, "waiting_days": waiting_term(in_force["waiting"])},
     }
 
 
@@ -790,11 +806,17 @@ def status_info(text: str, track: str, today: date, tag: Callable[[str], Optiona
 
 
 def format_estimate(estimate: Optional[Dict[str, Any]]) -> List[str]:
-    """The first estimate, which the actual is compared with; nothing for a milestone without one."""
+    """The first estimate, which the actual is compared with, then what the revisions changed and the
+    actual; nothing for a milestone without an estimate."""
     if estimate is None:
         return []
     values = ", ".join(f"{key} {estimate[key]}" for key in REVISABLE)
     lines = [f"  estimate: {values} ({estimate['basis'].partition(':')[0]})"]
+    revisions = readable_revisions(estimate["revised"])
+    if revisions:
+        changed = {key for revision in revisions for key, _ in revision.changes}
+        now = ", ".join(f"{key} {estimate['in_force'][key]}" for key in REVISABLE if key in changed)
+        lines.append(f"  revised: {now} ({revisions[-1].date}: {revisions[-1].reason})")
     if estimate["actual"]:
         lines.append(f"  actual: {estimate['actual']}")
     return lines

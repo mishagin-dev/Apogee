@@ -506,6 +506,8 @@ expect_rc "the done milestone lints clean" 0 python3 "$script" lint "$est"
 run python3 "$script" status "$est" --today 2026-12-20
 grep -qxF '  estimate: agents 2-4h, owner 1-2h, waiting store review, 1-3d, developer 6-12d (similar)' <<<"$out" \
   && verdict "status shows the estimate" ok || verdict "status, estimate: $out" bad
+grep -qxF '  revised: agents 3-6h (2026-12-20: two items added)' <<<"$out" \
+  && verdict "status shows the revision under it" ok || verdict "status, revised: $out" bad
 grep -qxF '  actual: agents 3h, 2026-12-20 10:00 -> 13:05; developer 8-10d; why: the review found one defect' <<<"$out" \
   && verdict "status shows the actual beside it" ok || verdict "status, actual: $out" bad
 run python3 "$script" status "$est" --json --today 2026-12-20

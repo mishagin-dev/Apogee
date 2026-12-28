@@ -116,7 +116,8 @@ class Milestone:
     name: str
     fields: List[Tuple[Line, str, str]]
     stray: List[Line]
-    sections: Dict[str, Block]
+    sections: Dict[str, Block]  # of two sections with one title, the last
+    parts: List[Block]  # every `###` section, in file order
 
     @property
     def id(self) -> str:
@@ -297,7 +298,7 @@ def parse_milestone(block: Block, number: int) -> Milestone:
         else:
             stray.append(line)
     sections = {part.title("### "): part for part in parts}
-    return Milestone(block.head, number, name, fields, stray, sections)
+    return Milestone(block.head, number, name, fields, stray, sections, parts)
 
 
 def parse_roadmap(text: str) -> Roadmap:

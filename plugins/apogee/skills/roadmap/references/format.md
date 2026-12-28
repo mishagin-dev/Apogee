@@ -205,7 +205,9 @@ completing it leave the freeze as it was.
 
 - **Lines**: `agents`, `owner`, `waiting`, `developer`, `basis`, once each and in this order;
   then any number of `revised` lines; then at most one `actual` line. **[lint]** An empty section
-  is a finding, and so is one that is not last. **[lint]**
+  is a finding, and so is one that is not last. **[lint]** So are a second `### Estimate` section
+  and a mistyped heading (`estimate`, `estimates` or `estimation` in any case, with or without a colon, other than `Estimate`), which
+  would otherwise hide the estimate; other unknown sections are ignored. **[lint]**
   - `agents`: agent work from start to merge, tests, review and fixes included. `owner`: the
     owner's own time (decisions, manual checks, the release, texts, designs). Both are whole
     hours: `<n>h`, `<n>-<m>h` (n < m) or `<1h`; no minutes and no decimals. **[lint]**
@@ -221,7 +223,8 @@ completing it leave the freeze as it was.
     starts the reason, so a revised `waiting` text holds none.
   - `actual`: `agents <hours>, <start -> end>; developer <days>; why: <why it differs>`; the
     `developer` part is optional, the span holds no `;`. Only on an `active`, `ready`, `done` or
-    `shipped` milestone. **[lint]**
+    `shipped` milestone, or a `dropped` one that has `started`: there it is history, like its
+    dates. **[lint]**
 - **`roadmap.py estimate <dir> M<n> --agents <v> --owner <v> --waiting <text> --developer <v>
   --basis <text>`** writes or replaces the section of a `planned` milestone, and writes the first one of a
   started milestone that has none. A started one keeps
@@ -309,12 +312,20 @@ section (or with one short of its five first lines), otherwise:
  "developer": "6-12d", "basis": "similar: the two earlier milestones of this project",
  "revised": ["2026-12-20 agents 3-6h: two items added"], "actual": null,
  "in_force": {"agents": "3-6h", "owner": "1-2h", "waiting": "store review, 1-3d",
-              "developer": "6-12d"}}
+              "developer": "6-12d", "waiting_days": "1-3d"}}
 ```
 
 The keys beside `in_force` are the first estimate, `waiting_days` the term its `waiting` ends with
-or null; `in_force` holds the latest value of each after the revisions. The human output shows the
-first estimate and, when there is one, the actual, a line each.
+or null; `in_force` holds the latest value of each after the revisions, its `waiting_days` the term
+of the `waiting` in force. The human output shows the first estimate, which the actual is compared
+with; after revisions a `revised:` line with the value in force of each key they changed and the
+date and reason of the latest; then the actual, when there is one:
+
+```
+  estimate: agents 2-4h, owner 1-2h, waiting store review, 1-3d, developer 6-12d (similar)
+  revised: agents 3-6h (2026-12-20: two items added)
+  actual: agents 3h, 2026-12-20 10:00 -> 13:05; why: the review found one defect
+```
 
 ## The link to the work
 
