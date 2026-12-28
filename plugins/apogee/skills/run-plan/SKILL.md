@@ -211,8 +211,10 @@ milestone later, from its own commit, with `/apogee:release M<n>`.
 - **The user interrupts the session.**
 
 On every exit path, print a structured summary before returning control:
-- Epics processed, branches opened/merged, steps closed, commits made, roadmap items ticked.
-- Milestones closed, each with its commit, what was corrected in the plan of the next one, and the
+- Epics processed, branches opened/merged, steps closed, commits made, roadmap items ticked,
+  and each branch's duration line from its finish.
+- Milestones closed, each with its commit, its estimate beside the fact and why they differ,
+  what was corrected in the plan of the next one, and the
   `manual:` criteria the owner has to verify before a release (`roadmap.py status`).
 - Ready epics left unbuilt, from the last `roadmap.py ready`: `deferred` with where their item
   is, `unlinked` as "not linked: run `/apogee:start` or `roadmap.py link`", `stale` with why.

@@ -59,8 +59,9 @@ before dispatching.
 
 - **Open all of wave 1 at once**: one background call,
   `zone-worktree.sh open <type>/<a> [<path>...] + <type>/<b> [<path>...]` (`/apogee:start` "zone
-  worktree"; without submodules a zone takes no paths). Then publish each branch and link its
-  epic and item as `/apogee:start` does after it opens a branch.
+  worktree"; without submodules a zone takes no paths). Then publish each branch, record its
+  start (`worklog.py begin --branch <type>/<slug>`, `/apogee:start` "Record the start") and link
+  its epic and item as `/apogee:start` does after it opens a branch.
 - **Dispatch all of wave 1 in one message**: the units of every branch, each worker briefed with
   its worktree's absolute path, and every `no branch` step (a fact-check to `apogee:researcher`,
   a code question to `apogee:scout`). One after another only for units that change the same
@@ -72,6 +73,9 @@ before dispatching.
 - **What can start now?** After every verified unit and every finish, before anything else,
   check the plan's dependencies and start what they no longer hold back, the next wave's
   branches included, in the same turn. Nothing waits for a whole wave to end.
+- **Restate a calculated estimate** when the first branch is finished: its measured time (the
+  finish's duration line) replaces the calculation, and the figures for the rest are said then.
+  The same when the scope grows: a branch added, a repair round that did not help.
 
 **A plan of whole milestones**, one or several, runs one milestone at a time, its waves as above.
 A milestone still `planned` is started before its first branch (`roadmap.py start`). When its last
@@ -154,7 +158,10 @@ an answer only they can give (a dirty tree you cannot explain, open steps of unc
 At the end, a short tally for the user: each unit, which agent did it (its call name and type), whether it passed on the
 first try, what you redid by hand, and what the finish did (review findings, merged or not); then
 which units and branches ran in parallel, which ran one after another, and what each of those
-waited for. This is the data the user compares lead and solo modes by; keep it factual.
+waited for. A plan that carried an estimate gets it beside the fact: per branch the finish's
+duration line, for the whole the time from the first start to the last merge (never the sum of
+branches that ran side by side), and in one line why the two differ. This is the data the user
+compares lead and solo modes by; keep it factual.
 
 ## Team mode (`--team`)
 

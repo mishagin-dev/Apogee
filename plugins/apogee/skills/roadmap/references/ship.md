@@ -74,7 +74,15 @@ must-have still open ends it at once: nothing is verified or repaired around wor
    criterion itself is never changed to pass, and scope is never moved out to close.
 5. **`roadmap.py done <dir> M<n>`** writes `done` and the commit of `develop`, and prints the
    `manual:` criteria left. They go into the report as the owner's list before the release.
-6. **Linear**, when `links.json` exists: `publish` (trackers.md).
+6. **The fact.** `python3 "${CLAUDE_PLUGIN_ROOT}/skills/finish/scripts/worklog.py" span <from> <to>`,
+   `<to>` being the commit `done` wrote and `<from>` the `built` commit of the milestone before
+   (`-` for the first): the start, the end, the pauses and the time without them. Then
+   `roadmap.py actual <dir> M<n> --agents <hours> --span "<start -> end>" --developer <days>
+   --why "<one line>"`, as "The fact" in
+   `${CLAUDE_PLUGIN_ROOT}/skills/plan-feature/references/estimate.md` says. The report shows the
+   estimate, the fact and the reason side by side. A milestone without an estimate has nothing
+   to compare with: report the span alone.
+7. **Linear**, when `links.json` exists: `publish` (trackers.md).
 
 A deadline that has passed does not stop the close: say it in the report. A fault found later in
 a `done` milestone does not reopen it: it is a `bugfix` with `item: none` on `develop`, and
@@ -84,7 +92,8 @@ out with it. Found when its release branch is already open, it is fixed on that 
 **The next milestone** starts only when the approved plan covers it: `planned-through` in the
 roadmap (`roadmap.py through`, written at approval) names it or a later one. Before `roadmap.py start`, reread its part of the plan
 against the code as it is now and correct the steps (add, reword, close a needless one), each
-correction with its reason in the report. Its scope and criteria stay as the owner approved them.
+correction with its reason in the report, and a correction that changes its estimate with the
+new figures (`roadmap.py estimate`). Its scope and criteria stay as the owner approved them.
 An open question `start` prints is answered by the recommended default and logged, or, when the
 answer is hard to undo, the item that needs it is set aside.
 
