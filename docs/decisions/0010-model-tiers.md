@@ -46,7 +46,7 @@ Claude Code already has what is needed: a plugin can ship agents with a fixed `m
 
 2. **The session model sets the mode** (`RULES.md` "Delegation").
    - On Fable, a task touching more than two files, or code plus tests, goes through the lead
-     protocol (`skills/lead`).
+     protocol (`skills/lead`). (Superseded by the amendment of 2026-12-28.)
    - On any other model the session works solo and delegates only search, to `scout`; it never
      calls `worker`. This keeps the comparison clean.
    - `/apogee:lead` forces the protocol on any model, so a Fable lead and an Opus lead can be
