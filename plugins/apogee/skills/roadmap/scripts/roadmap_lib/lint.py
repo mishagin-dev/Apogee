@@ -14,9 +14,9 @@ from .model import (
     EXTENSION_NUM, FEATURE_LINE, FIELD_ORDER, FIELD_RE, FINISHED, HASH_RE, KEYWORD, MANUAL_BODY, MILESTONE_HEADING,
     MILESTONE_REF, MILESTONE_SECTIONS, MODES, MUST_MAX, NEVER_REASON, REVISABLE, RISK_ITEM, STATUSES,
     TAG_VERSION, TAIL_SECTIONS, THROUGH, Add, Deferral, Finding, Line, Milestone, Refusal,
-    Revision, Roadmap, ScopeItem, actual_problem, estimate_problem, first_open, milestone_label, parse_budget, parse_date,
+    Revision, Roadmap, ScopeItem, actual_parts_problem, actual_problem, estimate_problem, first_open, milestone_label, parse_budget, parse_date,
     parse_deferred, parse_revision, parse_roadmap, parse_scope, parse_version, plural, replace_lines,
-    splice_lines, split_blocks, split_lines, tail_entries, waiting_term,
+    splice_lines, split_blocks, split_lines, tail_entries,
 )
 from .codes import NO_CONTEXT, Context, check_titles
 
@@ -550,6 +550,13 @@ def start_text(text: str, milestone_id: str, today: date) -> str:
     return replace_lines(text, changes)
 
 
+def refuse_multiline(parts: Dict[str, Optional[str]]) -> None:
+    """A value written into the roadmap is one line of it."""
+    for key, part in parts.items():
+        if part and ("\n" in part or "\r" in part):
+            raise Refusal(f"{key} is one line")
+
+
 def estimate_text(text: str, milestone_id: str, values: Dict[str, Optional[str]], revise: Optional[str],
                   today: date) -> Tuple[str, str]:
     """Writes the estimate of a planned milestone, or of a started one that has none. A started one keeps
@@ -562,16 +569,13 @@ def estimate_text(text: str, milestone_id: str, values: Dict[str, Optional[str]]
     if status in FINISHED:
         raise Refusal(f"{milestone_id} is {status}: the estimate of a finished milestone does not change")
     given = {key: value.strip() for key, value in values.items() if value is not None}
-    for key, value in {**given, "reason": revise or ""}.items():
-        if "\n" in value or "\r" in value:
-            raise Refusal(f"{key} is one line")
+    refuse_multiline({**given, "reason": revise})
     for key, value in given.items():
         problem = estimate_problem(key, value)
         if problem:
             raise Refusal(problem)
     block = target.sections.get(ESTIMATE)
     entries = block.entries() if block else []
-    newline = "\r\n" if "\r\n" in text else "\n"
     if revise is None:
         if status != "planned" and entries:
             raise Refusal(f"{milestone_id} is {status}: change its estimate with --revise \"<reason>\"")
@@ -607,9 +611,9 @@ def estimate_text(text: str, milestone_id: str, values: Dict[str, Optional[str]]
     revised = f"- revised: {value}"
     actual = next((line for line, key, _ in target.estimate_lines() if key == "actual"), None)
     if actual is not None:
-        return replace_lines(text, {actual.no: f"{revised}{newline}{actual.text}"}), f"revised {milestone_id}"
+        return splice_lines(text, actual.no, actual.no, [revised, actual.text]), f"revised {milestone_id}"
     end = entries[-1]
-    return replace_lines(text, {end.no: f"{end.text}{newline}{revised}"}), f"revised {milestone_id}"
+    return splice_lines(text, end.no, end.no, [end.text, revised]), f"revised {milestone_id}"
 
 
 def actual_text(text: str, milestone_id: str, agents: str, span: str, developer: Optional[str],
@@ -627,26 +631,18 @@ def actual_text(text: str, milestone_id: str, agents: str, span: str, developer:
         raise Refusal(f"{milestone_id} has no estimate: nothing to compare with; record an estimate first")
     agents, span, why = agents.strip(), span.strip(), why.strip()
     developer = developer.strip() if developer is not None else None
-    for key, part in (("agents", agents), ("span", span), ("developer", developer or ""), ("why", why)):
-        if "\n" in part or "\r" in part:
-            raise Refusal(f"{key} is one line")
-    problem = estimate_problem("agents", agents) or (
-        estimate_problem("developer", developer) if developer is not None else None)
+    refuse_multiline({"agents": agents, "span": span, "developer": developer, "why": why})
+    problem = actual_parts_problem(agents, span, developer, why)
     if problem:
         raise Refusal(problem)
-    if not span or ";" in span:
-        raise Refusal("--span is a text '<start -> end>' with no ';'")
-    if not why:
-        raise Refusal("--why says why the fact differs from the estimate, or that it does not")
     days = f"developer {developer}; " if developer is not None else ""
     content = f"- actual: agents {agents}, {span}; {days}why: {why}"
     message = f"recorded the actual of {milestone_id}"
     existing = next((line for line, key, _ in target.estimate_lines() if key == "actual"), None)
     if existing is not None:
         return replace_lines(text, {existing.no: content}), message
-    newline = "\r\n" if "\r\n" in text else "\n"
     end = entries[-1]
-    return replace_lines(text, {end.no: f"{end.text}{newline}{content}"}), message
+    return splice_lines(text, end.no, end.no, [end.text, content]), message
 
 
 def readable_revisions(values: List[str]) -> List[Revision]:
@@ -674,12 +670,11 @@ def estimate_info(m: Milestone) -> Optional[Dict[str, Any]]:
         "agents": first["agents"],
         "owner": first["owner"],
         "waiting": first["waiting"],
-        "waiting_days": waiting_term(first["waiting"]),
         "developer": first["developer"],
         "basis": first["basis"],
         "revised": revised,
         "actual": next((value for _, key, value in lines if key == "actual"), None),
-        "in_force": {**in_force, "waiting_days": waiting_term(in_force["waiting"])},
+        "in_force": in_force,
     }
 
 
@@ -709,14 +704,14 @@ def done_text(text: str, milestone_id: str, commit: str) -> Tuple[str, List[str]
         raise Refusal("\n".join([f"{milestone_id} is not built yet; open:", *still_open]))
     following = next((m for m in rm.milestones if m is not target and m.value("status") not in FINISHED), None)
     last = target.fields[-1][0]
-    newline = "\r\n" if "\r\n" in text else "\n"
-    return replace_lines(text, {
+    updated = replace_lines(text, {
         target.line_of("status"): "- status: done",
-        last.no: f"{last.text}{newline}- {BUILT}: {commit}",
         rm.front["current"][0].no: f"current: {following.id}" if following else "current:",
         rm.front["deadline"][0].no: "deadline:",
         rm.front["ready-since"][0].no: "ready-since:",
-    }), [line for line, _ in unticked]
+    })
+    return (splice_lines(updated, last.no, last.no, [last.text, f"- {BUILT}: {commit}"]),
+            [line for line, _ in unticked])
 
 
 def open_criteria(m: Milestone) -> List[Tuple[str, str]]:
@@ -751,8 +746,7 @@ def through_text(text: str, milestone_id: str) -> str:
     if THROUGH in rm.front:
         return replace_lines(text, {rm.front[THROUGH][0].no: content})
     last = rm.front["ready-since"][0]
-    newline = "\r\n" if "\r\n" in text else "\n"
-    return replace_lines(text, {last.no: f"{last.text}{newline}{content}"})
+    return splice_lines(text, last.no, last.no, [last.text, content])
 
 
 def unclaimed_tag(tag: Optional[str], current: Optional[Milestone], milestones: List[Milestone],

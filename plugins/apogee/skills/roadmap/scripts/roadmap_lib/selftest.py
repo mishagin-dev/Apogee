@@ -380,19 +380,12 @@ def self_test_estimate(run: Callable[[List[str]], Tuple[int, str]],
 
     check("status without a section", (status(started)["estimate"], "estimate" in format_status(status(started))), (None, False))
     check("status with a section", status(done_fact)["estimate"], {
-        "agents": "2-4h", "owner": "1-2h", "waiting": "store review, 1-3d", "waiting_days": "1-3d",
+        "agents": "2-4h", "owner": "1-2h", "waiting": "store review, 1-3d",
         "developer": "6-12d", "basis": "similar: the two earlier milestones of this project",
         "revised": ["2026-12-20 agents 3-6h: two items added"], "actual": ACTUAL_LINE[len("- actual: "):-1],
-        "in_force": {"agents": "3-6h", "owner": "1-2h", "waiting": "store review, 1-3d", "developer": "6-12d",
-                     "waiting_days": "1-3d"}})
+        "in_force": {"agents": "3-6h", "owner": "1-2h", "waiting": "store review, 1-3d", "developer": "6-12d"}})
     check("the latest revision of each value is in force", status(twice)["estimate"]["in_force"],
-          {"agents": "3-6h", "owner": "2h", "waiting": "none", "developer": "8d", "waiting_days": None})
-    moved = revise(active, {"waiting": "the vendor, 5d"}, "the store is out")
-    check("the term in force is the revised one, the top-level one stays the first estimate's",
-          (status(moved)["estimate"]["in_force"]["waiting_days"], status(moved)["estimate"]["waiting_days"]), ("5d", "1-3d"))
-    check("a waiting with no known term", [status(active.replace("store review, 1-3d", value))["estimate"]["waiting_days"]
-                                           for value in ("none", "the vendor", "a, b", "the vendor, 5d")],
-          [None, None, None, "5d"])
+          {"agents": "3-6h", "owner": "2h", "waiting": "none", "developer": "8d"})
     estimate_line = "  estimate: agents 2-4h, owner 1-2h, waiting store review, 1-3d, developer 6-12d (similar)"
     check("status human lines", format_status(status(active)).split("\n")[1:], [estimate_line])
     check("status shows the values in force under the first estimate, with the latest reason",
@@ -436,6 +429,18 @@ def self_test_estimate(run: Callable[[List[str]], Tuple[int, str]],
         code, out = run(["actual", tmp, "M1", "--agents", "5h", "--span", fact, "--why", "x"])
         check("cli actual writes nothing unless the result lints clean",
               (code, "risk-form" in out, read() == broken), (1, True, True))
+        # M1 has shipped and the frontmatter still names it, which `start` tolerates.
+        stale = (done_fact.replace("- status: active", "- status: shipped", 1)
+                 .replace("- released-as:\n", "- released-as: 1.0.0\n", 1).replace("- [ ] F-01 One", "- [x] F-01 One")
+                 .replace("\nready-since:\n", "\nready-since: 2026-12-20\n", 1))
+        with open(path, "w", encoding="utf-8", newline="") as handle:
+            handle.write(stale)
+        out = run(["lint", tmp])[1]
+        check("the frontmatter is stale in all three lines", [rule in out for rule in (
+            "frontmatter-current", "frontmatter-deadline", "frontmatter-ready-since")], [True] * 3)
+        check("cli estimate and actual run over a stale frontmatter",
+              (run(["estimate", tmp, "M2", *flags]), run(["actual", tmp, "M1", "--agents", "4h", "--span", fact, "--why", "x"])),
+              ((0, "estimated M2\n"), (0, "recorded the actual of M1\n")))
 
 
 def epic(epic_id: str, status: str = "open", labels: Optional[List[str]] = None, closed_at: str = "") -> Dict[str, Any]:

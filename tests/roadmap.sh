@@ -514,8 +514,8 @@ run python3 "$script" status "$est" --json --today 2026-12-20
 summary=$(python3 -c 'import json, sys
 d = json.loads(sys.stdin.read())
 e = d["built"][0]["estimate"]
-print(d["estimate"], e["waiting_days"], e["in_force"]["agents"], len(e["revised"]))' <<<"$out")
-[ "$summary" = "None 1-3d 3-6h 1" ] && verdict "status --json carries the estimate" ok || verdict "status --json estimate ($summary)" bad
+print(d["estimate"], e["waiting"], e["in_force"]["agents"], len(e["revised"]))' <<<"$out")
+[ "$summary" = "None store review, 1-3d 3-6h 1" ] && verdict "status --json carries the estimate" ok || verdict "status --json estimate ($summary)" bad
 run python3 "$script" start "$est" M2 --today 2026-12-21
 grep -qx 'note: M2 has no estimate: its budget of 14d rests on nothing recorded' <<<"$out" \
   && verdict "start notes a milestone with no estimate" ok || verdict "start note (exit $rc): $out" bad

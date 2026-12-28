@@ -67,8 +67,10 @@ ROADMAP_LABEL = re.compile(rf"^roadmap(?:-([a-z0-9][a-z0-9-]*))?:(none|{ITEM_ID}
 BASIS_RE = re.compile(r"^(?:measured|similar|calculated):\s*\S")
 REVISION_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) (.+?): (\S.*)$")
 REVISION_SPLIT = re.compile(rf", (?=(?:{'|'.join(REVISABLE)}) )")  # a comma inside `waiting` stays in it
-ACTUAL_RE = re.compile(r"^agents (?P<agents>[^\s,]+), (?P<span>[^\s;][^;]*); "
-                       r"(?:developer (?P<developer>[^\s;]+); )?why: (?P<why>\S.*)$")
+ACTUAL_SPAN = r"[^\s;][^;]*"
+ACTUAL_WHY = r"\S.*"
+ACTUAL_RE = re.compile(rf"^agents (?P<agents>[^\s,]+), (?P<span>{ACTUAL_SPAN}); "
+                       rf"(?:developer (?P<developer>[^\s;]+); )?why: (?P<why>{ACTUAL_WHY})$")
 NONE = "none"
 CONFIG_KEY = "apogeeRoadmap"
 ROADMAP_DIR = os.path.join("docs", "apogee", "roadmap")
@@ -209,12 +211,6 @@ def is_amount(value: str, unit: str) -> bool:
     return match is not None and (match.group(2) is None or int(match.group(1)) < int(match.group(2)))
 
 
-def waiting_term(value: str) -> Optional[str]:
-    """The known term of a `waiting` value, in days, after its last comma."""
-    who, _, term = value.rpartition(", ")
-    return term if who and is_amount(term, "d") else None
-
-
 def estimate_problem(key: str, value: str) -> Optional[str]:
     """What is wrong with the value of one of the five estimate lines, None when nothing is."""
     if key in ("agents", "owner") and not is_amount(value, "h"):
@@ -254,15 +250,22 @@ def parse_revision(value: str) -> Revision:
     return Revision(match.group(1), list(changes.items()), match.group(3))
 
 
+def actual_parts_problem(agents: str, span: str, developer: Optional[str], why: str) -> Optional[str]:
+    """What is wrong with the parts of an `actual` line, None when nothing is."""
+    return (estimate_problem("agents", agents)
+            or (None if developer is None else estimate_problem("developer", developer))
+            or (None if re.fullmatch(ACTUAL_SPAN, span) else "--span is a text '<start -> end>' with no ';'")
+            or (None if re.fullmatch(ACTUAL_WHY, why) else
+                "--why says why the fact differs from the estimate, or that it does not"))
+
+
 def actual_problem(value: str) -> Optional[str]:
     """What is wrong with the value of an `actual` line, None when nothing is."""
     match = ACTUAL_RE.match(value)
     if not match:
         return ("an actual line is 'agents <hours>, <start -> end>; developer <days>; why: <text>', the developer part "
                 "optional and no ';' in the span")
-    developer = match.group("developer")
-    return estimate_problem("agents", match.group("agents")) or (
-        estimate_problem("developer", developer) if developer else None)
+    return actual_parts_problem(**match.groupdict())
 
 
 def plural(count: int, one: str, many: str) -> str:

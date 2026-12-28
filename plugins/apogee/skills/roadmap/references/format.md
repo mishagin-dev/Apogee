@@ -308,16 +308,15 @@ prefix names another track is skipped. With no milestone in work
 section (or with one short of its five first lines), otherwise:
 
 ```json
-{"agents": "2-4h", "owner": "1-2h", "waiting": "store review, 1-3d", "waiting_days": "1-3d",
+{"agents": "2-4h", "owner": "1-2h", "waiting": "store review, 1-3d",
  "developer": "6-12d", "basis": "similar: the two earlier milestones of this project",
  "revised": ["2026-12-20 agents 3-6h: two items added"], "actual": null,
  "in_force": {"agents": "3-6h", "owner": "1-2h", "waiting": "store review, 1-3d",
-              "developer": "6-12d", "waiting_days": "1-3d"}}
+              "developer": "6-12d"}}
 ```
 
-The keys beside `in_force` are the first estimate, `waiting_days` the term its `waiting` ends with
-or null; `in_force` holds the latest value of each after the revisions, its `waiting_days` the term
-of the `waiting` in force. The human output shows the first estimate, which the actual is compared
+The keys beside `in_force` are the first estimate; `in_force` holds the latest value of each after
+the revisions. The human output shows the first estimate, which the actual is compared
 with; after revisions a `revised:` line with the value in force of each key they changed and the
 date and reason of the latest; then the actual, when there is one:
 
