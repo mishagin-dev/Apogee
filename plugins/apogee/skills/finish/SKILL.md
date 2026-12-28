@@ -91,8 +91,10 @@ tree, a failing gate, open steps), STOP and surface it.
    pins the superproject branch to them, and removes the worktrees (without submodules it only
    removes the worktree); then run the
    `git flow <type> finish <slug>` it prints, from the main checkout, and go on to step 8. It
-   stops on uncommitted changes, on a main checkout off `develop`, or on a merge conflict:
-   report where, and resolve there before re-running. Any other linked worktree
+   stops on uncommitted changes, on a main checkout off `develop`, on a merge conflict, or on
+   commits or a stash that only a submodule populated inside the zone holds (push them first):
+   report where, and resolve there before re-running. A submodule nested in a zone path is taken
+   down by the close itself, its ignored files (build output) with it. Any other linked worktree
    (`git rev-parse --git-dir` differs from `--git-common-dir`) → STOP and point at the main
    checkout before touching anything. Otherwise, from the main checkout, release the branch from
    linked worktrees: git will
@@ -182,9 +184,21 @@ tree, a failing gate, open steps), STOP and surface it.
     `bash "${CLAUDE_PLUGIN_ROOT}/skills/cleanup/scripts/inventory.sh" --no-size`. Remove the
     `REMOVE` entries noted `this session` (the session's own worktrees, now merged; not one a
     subagent of this session is still in) as
-    `apogee:cleanup` step 3 does, and name them in the report. If other `PRUNE` or `REMOVE`
-    entries remain, add one line with their counts and offer `/apogee:cleanup`; delete none of
-    them here: other worktrees may belong to agents still at work.
+    `apogee:cleanup` step 3 does, and name them in the report. A `PRUNE` entry is
+    a record whose directory is not there. The record may still be the only name of a detached
+    commit made in it, and a worktree that was moved by hand or sits on a volume not mounted
+    looks the same, with its index in that record. Prune a gitdir here
+    (`git --git-dir=<gitdir> worktree prune -v`, one gitdir per command) only when every
+    `PRUNE` entry it lists passes both checks:
+    - its PATH is under the project's own `worktrees/` directory, where only zones and this
+      toolkit's worktrees live;
+    - its REF is a branch name, or the commit it is detached at is held by a branch or a
+      remote: `git --git-dir=<gitdir> for-each-ref --contains <sha> refs/heads refs/remotes`
+      prints a line (not `git branch --contains`, which also counts a detached `HEAD`).
+
+    The report gives the count pruned. A gitdir with an entry that fails either check, and any
+    other `REMOVE` entry, are left: add one line with their counts and offer `/apogee:cleanup`.
+    Other worktrees may belong to agents still at work.
 
 ---
 
