@@ -181,9 +181,12 @@ tree, a failing gate, open steps), STOP and surface it.
     `bash "${CLAUDE_PLUGIN_ROOT}/skills/cleanup/scripts/inventory.sh" --no-size`. Remove the
     `REMOVE` entries noted `this session` (the session's own worktrees, now merged; not one a
     subagent of this session is still in) as
-    `apogee:cleanup` step 3 does, and name them in the report. If other `PRUNE` or `REMOVE`
-    entries remain, add one line with their counts and offer `/apogee:cleanup`; delete none of
-    them here: other worktrees may belong to agents still at work.
+    `apogee:cleanup` step 3 does, and name them in the report. Prune every `PRUNE` entry the
+    same way (`git --git-dir=<gitdir> worktree prune -v`, one gitdir per command), whoever made
+    it: its directory is already gone, so the record holds nothing, and the report gives their
+    count. If other `REMOVE` entries remain, add one line with their count and offer
+    `/apogee:cleanup`; delete none of them here: other worktrees may belong to agents still at
+    work.
 
 ---
 
