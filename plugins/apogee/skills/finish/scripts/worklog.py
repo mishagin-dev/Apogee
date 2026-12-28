@@ -45,8 +45,8 @@ NOW_ENV = "APOGEE_WORKLOG_NOW"
 JOURNAL = "worklog.jsonl"
 PENDING_DIR = "apogee-worklog"
 MERGE_SUBJECT = re.compile(r"^Merge branch '([^']+)'(?: into (\S+))?$")
-ROW_KEYS = ("project", "branch", "type", "started", "start_source", "ended", "minutes", "commits",
-            "files", "insertions", "deletions", "gaps", "mode", "item", "head")
+ROW_KEYS = ("project", "path", "branch", "type", "started", "start_source", "ended", "minutes",
+            "active_minutes", "commits", "files", "insertions", "deletions", "gaps", "mode", "item", "head")
 
 
 class Refusal(Exception):
@@ -216,11 +216,10 @@ def when(text: str) -> str:
 
 
 def worked(row: Row) -> str:
-    """Elapsed time, and the time without pauses when it differs; old rows have only the first."""
-    active = row.get("active_minutes")
-    if active is None or active == row["minutes"]:
+    """Elapsed time, and the time without pauses when it differs."""
+    if row["active_minutes"] == row["minutes"]:
         return duration(row["minutes"])
-    return f"{duration(row['minutes'])} elapsed, {duration(active)} without pauses"
+    return f"{duration(row['minutes'])} elapsed, {duration(row['active_minutes'])} without pauses"
 
 
 def pause_list(gaps: List[List[str]]) -> str:
@@ -283,8 +282,7 @@ def has_journal(root: str) -> bool:
 
 
 def same_project(row: Row, root: str) -> bool:
-    path = row.get("path")
-    return path == root if path else row["project"] == os.path.basename(root)
+    return row["path"] == root
 
 
 def project_rows(root: str, data_dir: Optional[str]) -> List[Row]:
@@ -642,6 +640,7 @@ class Sandbox:
 
 
 def run_self_test() -> int:
+    import copy
     import tempfile
 
     failures: List[str] = []
@@ -751,22 +750,19 @@ def run_self_test() -> int:
               sorted(entry["branch"] for entry in rows()),
               ["bugfix/two", "feature/five", "feature/four", "feature/one", "feature/three"])
 
-        # A second project of the same directory name, then a row written before rows had a path.
+        # A second project of the same directory name.
         namesake = dict(rows()[0], path=os.path.join(tmp, "elsewhere", "proj"), branch="feature/namesake")
         append_rows(os.path.join(data, JOURNAL), [namesake])
         listed = json.loads(repo.cli("history", "--json", "--data", data, "--all-projects")[1])
         check("history: projects are told apart by path",
               [entry["path"] == repo.path for entry in listed], [True] * 5 + [False])
-        old = {key: value for key, value in namesake.items() if key not in ("path", "active_minutes")}
-        check("history: a row without a path or a time without pauses is read",
-              (same_project(old, repo.path), worked(old)), (True, "3h 15m"))
         # A lost journal is rebuilt without repeating anything in the machine-wide copy.
         os.remove(journal)
         repo.cli("backfill", "--data", data)
         held = read_journal(os.path.join(data, JOURNAL))
         os.remove(journal)
         repo.cli("backfill", "--data", data)
-        keys = [(entry.get("path"), entry["branch"], entry["head"]) for entry in held]
+        keys = [(entry["path"], entry["branch"], entry["head"]) for entry in held]
         check("backfill leaves out what the machine-wide copy holds",
               (read_journal(os.path.join(data, JOURNAL)) == held, len(keys) - len(set(keys))), (True, 0))
         with open(journal, "rb") as handle:
@@ -849,6 +845,50 @@ def run_self_test() -> int:
         check("a merge git cannot measure is skipped by history, with one line",
               (code, len(json.loads(out)), len(err.splitlines()), "feature/alien" in err), (0, 2, 1, True))
         check("a merge git cannot measure is skipped by backfill", flow.cli("backfill")[:2], (0, "backfilled 2 rows"))
+
+        again = Sandbox(os.path.join(tmp, "again"))
+        again.commit("base", at("08:00"))
+        again.open("feature/seven", at("09:00"))
+        again.cli("begin", clock=at("09:00"))
+        first = again.commit("s1", at("09:10"))
+        again.git("switch", "-q", "develop")
+        note_path = os.path.join(again.path, ".git", PENDING_DIR, "feature__seven.json")
+
+        def noted() -> Tuple[object, object]:
+            note = read_pending(note_path) or {}
+            return note.get("started"), note.get("head")
+
+        again.cli("snapshot", "--branch", "feature/seven")
+        check("snapshot of a branch that is not checked out", noted(), (at("09:00"), first))
+        again.git("switch", "-q", "feature/seven")
+        second = again.commit("s2", at("09:20"))
+        again.git("switch", "-q", "develop")
+        again.cli("snapshot", "--branch", "feature/seven")
+        check("a second snapshot moves the head to the new commit", noted(), (at("09:00"), second))
+        again.git("merge", "-q", "--no-ff", "--no-edit", "feature/seven", when_=at("09:30"))
+        check("a snapshot after the merge says it keeps the earlier one",
+              again.cli("snapshot", "--branch", "feature/seven"),
+              (0, "snapshot kept for feature/seven: it has nothing beyond develop now", ""))
+        check("a snapshot after the merge keeps the head", noted(), (at("09:00"), second))
+
+        library = Sandbox(os.path.join(tmp, "library"), journal=False)
+        library.commit("base", at("08:00"))
+        above = Sandbox(os.path.join(tmp, "above"))
+        above.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", library.path, "lib")
+        above.git("commit", "-q", "-m", "lib", when_=at("08:10"))
+        inside = copy.copy(above)
+        inside.path = os.path.join(above.path, "lib")
+        inside.open("feature/sub", at("09:00"))
+        inside.cli("begin", clock=at("09:00"))
+        inside.commit("m", at("09:20"))
+        inside.cli("snapshot")
+        inside.merge("feature/sub", at("09:30"))
+        code = inside.cli("record", "--branch", "feature/sub", clock=at("09:30"))[0]
+        check("record inside a submodule writes the superproject's journal",
+              (code, [(entry["project"], entry["path"], entry["branch"], entry["commits"])
+                      for entry in read_journal(journal_path(above.path))],
+               os.path.exists(os.path.join(inside.path, "docs"))),
+              (0, [("above", above.path, "feature/sub", 1)], False))
 
         bare = Sandbox(os.path.join(tmp, "bare"), journal=False)
         bare_data = os.path.join(tmp, "bare-data")
