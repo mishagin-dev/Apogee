@@ -45,6 +45,8 @@ Settled decisions live in `docs/decisions/` (ADRs). Don't relitigate them; cite 
 - **Three versioning schemes** (ADR 0014): `plain`, `prerelease` (alpha/beta/rc tagged on the
   release branch, only the final merges into `main`), `build` (store build number +1 per
   release); the host project's scheme is a `Versioning:` line in its Project Rules.
+- **No full instructions audit in Apogee**: it is Claude Code's `/doctor prompt-audit`, started by
+  the owner (`apogee:roadmap` offers it at a milestone close); don't duplicate it in a skill.
 - **Machinery vs content vs preferences** — respect the boundary (ADR 0002): hooks/skills go in
   `plugins/apogee/`; project templates in `scaffold/`; personal prefs stay in `~/.claude/settings.json`.
 
