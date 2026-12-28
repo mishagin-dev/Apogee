@@ -43,6 +43,10 @@ tree, a failing gate, open steps), STOP and surface it.
    `python3 "${CLAUDE_PLUGIN_ROOT}/skills/roadmap/scripts/roadmap.py"`, run on the branch) prints
    the item `/apogee:start` recorded, or nothing. Keep it for step 9: the record lives in the
    branch's git config, which the git-flow finish deletes with the branch.
+
+   **Work journal** (feature / bugfix only). On the branch, run
+   `python3 "${CLAUDE_PLUGIN_ROOT}/skills/finish/scripts/worklog.py" snapshot`: it keeps the
+   branch's commits for step 9, since the git-flow finish deletes the branch.
 2. **Review loop.** Run `apogee:review-work <base>`: tests of the change, review of the whole
    branch, fixes committed on the branch, tests again. It stops the finish if its tests are still
    red after two repair rounds. Skip only if it already ran in this session and no code was
@@ -106,6 +110,8 @@ tree, a failing gate, open steps), STOP and surface it.
    some worktree, and there `git fetch origin` then `git -C <that worktree> merge --ff-only
    origin/develop` does it. Still refused (local `develop` diverged) → STOP and report. A zone
    close does the same on the main checkout before running the printed finish.
+   Right before the finish (after a zone's close), repeat step 1's snapshot with
+   `--branch <type>/<slug>`: review, docs and the zone's pins have added commits since.
    Then, via the `apogee:git-flow` skill's command map:
    ```bash
    git flow <type> finish <slug>
@@ -158,11 +164,20 @@ tree, a failing gate, open steps), STOP and surface it.
    "After finish", says; nothing is sent without their yes, and unattended the draft goes into
    the report.
 
+   **Work journal** (feature / bugfix), once step 7's merge is done, also when step 8 stops:
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/finish/scripts/worklog.py" record --branch <type>/<slug> \
+     --mode <lead|solo|run-plan> [--item <item>] --data "${CLAUDE_PLUGIN_DATA}"
+   ```
+   The mode is `run-plan` from its loop, `lead` in lead mode, else `solo`; the item is step 1's.
+   Report its line. A refusal or failure goes into the report and stops nothing.
+
    **Linear.** When `docs/apogee/roadmap/links.json` exists in the main checkout, bring Linear
    level after the tick: the `publish` steps 1–6 of that reference ("Who runs it"), without
    asking. A failure goes into the report and stops nothing.
-10. **Report:** branch, commit count, one-line summary, docs touched, worktrees removed, pushed or
-    not, anything carried forward (low-severity review notes, skipped docs and why). Then run
+10. **Report:** branch, commit count, one-line summary, the duration line from step 9, docs
+    touched, worktrees removed, pushed or not, anything carried forward (low-severity review
+    notes, skipped docs and why). Then run
     `bash "${CLAUDE_PLUGIN_ROOT}/skills/cleanup/scripts/inventory.sh" --no-size`. Remove the
     `REMOVE` entries noted `this session` (the session's own worktrees, now merged; not one a
     subagent of this session is still in) as
