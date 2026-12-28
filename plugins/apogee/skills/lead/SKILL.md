@@ -60,7 +60,7 @@ before dispatching.
 - **Open all of wave 1 at once**: one background call,
   `zone-worktree.sh open <type>/<a> [<path>...] + <type>/<b> [<path>...]` (`/apogee:start` "zone
   worktree"; without submodules a zone takes no paths). Then publish each branch, record its
-  start (`worklog.py begin --branch <type>/<slug>`, `/apogee:start` "Record the start") and link
+  start (`worklog.py begin`, run inside each worktree as `/apogee:start` "Record the start" says) and link
   its epic and item as `/apogee:start` does after it opens a branch.
 - **Dispatch all of wave 1 in one message**: the units of every branch, each worker briefed with
   its worktree's absolute path, and every `no branch` step (a fact-check to `apogee:researcher`,
@@ -90,7 +90,8 @@ closed, and the criteria left for the owner to verify by hand.
 
 Split the task into units. For each unit, write down its goal and its **file set**. Units whose
 file sets overlap run one after another; disjoint ones run in parallel. Say the split and
-the order before dispatching. A unit smaller than its own brief (a one-line change, a rename in
+the order before dispatching, and for a plan of more than one branch that carries no estimate
+yet, the estimate (`apogee:plan-feature`, references/estimate.md). A unit smaller than its own brief (a one-line change, a rename in
 one file) you do yourself.
 
 The units of one task share one branch and one tree. Only units that are separate tasks get a

@@ -76,8 +76,8 @@ One plan for every open item of the milestone, so the order and the parallelism 
 A plan of whole milestones, one or several, records its last one at approval,
 `roadmap.py through <dir> M<n>`: a run closes and starts milestones up to it and no further. Its
 estimate is recorded then too, per milestone: `roadmap.py estimate <dir> M<n>` with the five
-values for one still `planned`, and with `--revise "planned in detail"` and the changed values
-for one already started. A
+values for one still `planned` or started without an estimate, and with
+`--revise "planned in detail"` and the values that changed for a started one that has one. A
 plan of single items records nothing and closes no milestone by itself; an end recorded by an
 earlier milestone plan stays in force.
 

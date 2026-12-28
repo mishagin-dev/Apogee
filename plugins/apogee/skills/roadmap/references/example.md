@@ -45,8 +45,8 @@ The targets are the owner's: a new product counts up from 0.1.0 and calls the st
 `/apogee:release` derives, and a milestone named after a version (`M4 1.0`) is the mistake the
 name column avoids.
 
-Each budget follows from the milestone's estimate, not from a habit. `M1`: agents 8-12h, owner
-4-6h (the manual criterion, the review, the release), waiting none, developer 15-25d, basis
+Each budget follows from the milestone's estimate, not from a habit. `M1`: agents 6-12h, owner
+3-6h (the manual criterion, the review, the release), waiting none, developer 12-25d, basis
 `calculated: nothing is built yet, counted from five branches`. At the two hours a day the owner
 gives the project that is nine days of work, and half again for what turns up makes 14d. When the
 first branch is merged, its measured time replaces the calculation and the rest is stated again.

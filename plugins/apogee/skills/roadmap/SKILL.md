@@ -92,7 +92,8 @@ next). With a roadmap: `check`, `add`, `publish`, `intake`, with `pull` named in
    research or planning note written elsewhere, often in Claude Desktop): it is the task, read
    in full, and `analysis.md` links it as its source. Ask through `AskUserQuestion` (up to four
    questions) only what the task leaves open: who uses it, the one outcome that matters, the
-   hours a day the owner gives the project (kept in `analysis.md`; budgets are derived from it),
+   hours a day the owner gives the project (kept as `Owner's hours a day: <n>` in the Project
+   Rules of `CLAUDE.md`; budgets are derived from it),
    hard constraints.
 2. **Analysis.** Write `analysis.md` as [analysis.md](references/analysis.md) says. External
    unknowns (a provider's limits, a library's fit) go to `apogee:researcher`, one question per
@@ -166,6 +167,8 @@ a milestone is overdue or ready, and after a release.
    on. A `released-as` other than the milestone's
    `target` is named in the report; when lint then reports `target-order`, the later targets are
    raised, with the owner's choice of numbers.
+   A milestone recorded `shipped` or set `ready` here that has an estimate and no `actual`
+   gets its fact now ([ship.md](references/ship.md), "The fact").
 3. **Reconcile with br** (beads projects): `roadmap.py audit`. Each finding is a question to the
    owner through `AskUserQuestion`, never a silent fix: an item whose epics are all closed
    (`roadmap.py tick <item>`), a ticked item with an epic still open (untick it, or close the
@@ -197,7 +200,8 @@ a milestone is overdue or ready, and after a release.
    swap: something of equal size leaves, and the owner chooses through `AskUserQuestion`.
 3. **Re-lint**, and tell the owner where the idea went and what it displaced, if anything.
 4. **Say the new estimate** of each milestone whose scope changed, in the same message, and
-   record it: `roadmap.py estimate`, with `--revise "<reason>"` for a started one.
+   record it: `roadmap.py estimate`, with `--revise "<reason>"` for a started one that has an
+   estimate. A `planned` milestone's budget is derived again from the new figures.
 
 In Plan Mode this skill only reads: say where the idea would go, and write after the plan is
 approved.

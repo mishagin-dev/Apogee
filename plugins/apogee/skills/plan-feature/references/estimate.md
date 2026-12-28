@@ -16,20 +16,22 @@ Four figures and what they rest on, each a range in whole units. No minutes and 
 | Owner's time | hours | Decisions, checks done by hand, the release, texts, designs. Listed, so the owner sees what is needed of them |
 | Waiting | who or what | A store review, a client's answer, access from a provider. A term only when it is known; else `none` |
 | Developer equivalent | person-days | The same work done by one developer of middle level who knows the code, with tests and review, without meetings. A reference for quoting to clients |
-| Basis | one of three words | `measured`, `similar` or `calculated`, and the work it rests on |
+| Basis | `<word>: <text>` | `measured`, `similar` or `calculated`, a colon, and the work it rests on |
 
 Agent work and the developer equivalent are counted apart, each by its own method below. Neither
 is ever derived from the other: an agent hour is not a fraction of a developer day.
 
 While the way of carrying the plan out is not chosen, agent work is given twice: with the
-branches of a wave side by side (a lead), and one after another.
+branches of a wave side by side (a lead), and one after another. What is recorded for a
+milestone is the figure of the way chosen, and until then the one after another.
 
 ## Read the history first
 
-`worklog.py history --all-projects` lists the finished branches of this project and of the
-owner's other projects on this machine: start, end, time without pauses, commits, files, lines,
-mode. For milestones, `roadmap.py status --json` gives the `estimate` and `actual` of each built
-one, and `worklog.py span <earlier built commit> <built commit>` the interval of one.
+`worklog.py history --all-projects`, with the `--data` the `SKILL.md` writes, lists the finished
+branches of this project and of the owner's other projects on this machine: start, end, time
+without pauses, commits, files, lines, mode. For milestones, the Estimate sections of the
+finished ones in `roadmap.md` hold each estimate and its `actual`, and `worklog.py span <from>
+<to>` gives the interval of one.
 
 - A row with `start: recorded` is a measurement. A row with `start: first-commit` misses the work
   before the first commit, often most of it: a lower bound, never the figure.
@@ -88,8 +90,9 @@ the default above.
 A milestone's `budget` stays what it was: calendar days, 1 to 42, frozen at the start. It is
 derived, not picked:
 
-1. Hours of work a day: what the owner gives the project, asked once and kept in `analysis.md`.
-   Not answered: ask; unattended, assume two and mark it `[OWNER: confirm]`.
+1. Hours of work a day: what the owner gives the project, asked once and kept as a line of the
+   Project Rules in the project's `CLAUDE.md`, `Owner's hours a day: <n>`. No line: ask and
+   write it; unattended, assume two and mark it `[OWNER: confirm]`.
 2. Days of work: the upper bounds of agent work and of the owner's time, divided by those hours,
    rounded up. Agent work that will run unattended is left out of the sum.
 3. Add the upper bound of a known waiting term.
@@ -101,18 +104,22 @@ in it. A milestone that cannot fit gets a smaller scope, not a longer budget.
 ## When the scope changes
 
 The new figures are said when the change is made, not at the end: an item added or swapped, a
-branch the review made necessary, a repair round that did not help. For a started milestone,
-`roadmap.py estimate <dir> M<n> --revise "<reason>"` with the changed values: the first estimate
-stays, so the fact has something to be compared with.
+branch the review made necessary, a repair round that did not help, in whatever way the plan is
+carried out. A `planned` milestone is estimated again with the five values, and its budget
+derived again before `start` freezes it. A started one that has an estimate takes
+`roadmap.py estimate <dir> M<n> --revise "<reason>"` with the values that changed: the first
+estimate stays, so the fact has something to be compared with. A started one without an
+estimate takes its first, with the five values and no `--revise`.
 
 The Estimate section is written by `roadmap.py` only, never by an edit of the file.
 
 ## The fact
 
 - A branch: `/apogee:finish` records it and reports the line.
-- A milestone, at its close: `worklog.py span`, then `roadmap.py actual` with the agent hours,
-  the start and end, the developer equivalent checked against the volume, and in one line why the
-  fact differs from the estimate. The report shows the estimate, the fact and that line.
+- A milestone, when it is closed or found shipped: `worklog.py span`, then `roadmap.py actual`
+  with the agent hours, the start and end, the developer equivalent checked against the volume,
+  and in one line why the fact differs from the estimate (ship.md of `apogee:roadmap`, "The
+  fact"). The report shows the estimate, the fact and that line.
 - The owner's time and the waiting leave no trace in git. What is known is the calendar: the
   dates of the close and of the release. Hours are written only when the owner names them.
 

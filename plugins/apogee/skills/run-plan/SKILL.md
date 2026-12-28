@@ -190,6 +190,10 @@ follows, one per track:
 - **No entry**: the plan covered single items. The loop ends; the milestone is neither closed nor
   its criteria run.
 
+An estimate the plan carried as `calculated` is stated again when the first epic is finished,
+from its measured time, and again whenever the scope grows (`apogee:plan-feature`,
+references/estimate.md); the figures go into the summary.
+
 Nothing is released on the way: no release branch, no tag. The owner releases any closed
 milestone later, from its own commit, with `/apogee:release M<n>`.
 
